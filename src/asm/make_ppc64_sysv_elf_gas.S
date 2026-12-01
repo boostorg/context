@@ -45,24 +45,19 @@
  *  -------------------------------------------------  *
  *  |  40 |  41 |  42 |  43 |  44 |  45 |  46 |  47 |  *
  *  -------------------------------------------------  *
- *  | 160 | 164 | 168 | 172 | 176 | 180 | 184 | 188 |  *
+ *  | 160 | 164 | 168 | 172 | 176 | 180 |           |  *
  *  -------------------------------------------------  *
- *  |     CR    |     LR    |     PC    | back-chain|  *
+ *  |     CR    |     LR    |     PC    |  (pad/gap) |  *
  *  -------------------------------------------------  *
- *  -------------------------------------------------  *
- *  |  48 |  49 |  50 |  51 |  52 |  53 |  54 |  55 |  *
- *  -------------------------------------------------  *
- *  | 192 | 196 | 200 | 204 | 208 | 212 | 216 | 220 |  *
- *  -------------------------------------------------  *
- *  |  cr saved |  lr saved |  compiler |   linker  |  *
- *  -------------------------------------------------  *
- *  -------------------------------------------------  *
- *  |  56 |  57 |  58 |  59 |  60 |  61 |  62 |  63 |  *
- *  -------------------------------------------------  *
- *  | 224 | 228 | 232 | 236 | 240 | 244 | 248 | 252 |  *
- *  -------------------------------------------------  *
- *  | TOC saved |    FCTX   |    DATA   |           |  *
- *  -------------------------------------------------  *
+ *                                                     *
+ *  8-byte pad at 184-191, then VMX (v20-v31) at       *
+ *  192-383 and FPR (f14-f31) at 384-527.              *
+ *  528-591: linkage/parameter area for the            *
+ *  context-function (back-chain zeroed at 528).       *
+ *                                                     *
+ *  Frame popped by jump_fcontext/ontop_fcontext: 528  *
+ *  bytes (must match their subi/addi).  This file     *
+ *  reserves 528 + 64 = 592.                           *
  *                                                     *
  *******************************************************/
 
@@ -104,9 +99,16 @@ make_fcontext:
     # shift address in R3 to lower 16 byte boundary
     clrrdi  %r3, %r3, 4
 
-    # reserve space for context-data on context-stack
-    # including 64 byte of linkage + parameter area (R1 % 16 == 0)
-    subi  %r3, %r3, 248
+    # reserve space for context-data on context-stack:
+    #   528 = frame popped by jump_fcontext / ontop_fcontext
+    #         (184 GPR/CR/LR/PC + 8 pad + 192 12 VMX x 16 + 144 18 FPR x 8)
+    #   + 64 = linkage + parameter area above the frame.  After the first
+    #         jump pops the 528-byte frame, r1 points at this area and the
+    #         context-function is entered as if it had been called, so the
+    #         back-chain / LR-save words of its prologue land inside the
+    #         allocation instead of above the top of the stack.
+    # (R1 % 16 == 0)
+    subi  %r3, %r3, 592
 
     # third arg of make_fcontext() == address of context-function
     # entry point (ELFv2) or descriptor (ELFv1)
@@ -122,9 +124,10 @@ make_fcontext:
     std  %r4, 0(%r3)
 #endif
 
-    # set back-chain to zero
+    # set back-chain to zero: this is the word at r1 once the first jump has
+    # popped the 528-byte frame (r1 = r3 + 528)
     li   %r0, 0
-    std  %r0, 184(%r3)
+    std  %r0, 528(%r3)
 
 #if _CALL_ELF != 2
     # zero in r3 indicates first jump to context-function
