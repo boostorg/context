@@ -4,7 +4,7 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
-// ppc64le (ELFv2) context-switch register preservation regression tests.
+// ppc64 (ELFv2 little-endian and ELFv1 big-endian) context-switch register preservation regression tests.
 //
 // jump_fcontext/ontop_fcontext must preserve every non-volatile register of
 // the SysV ABI: r14-r31, f14-f31 and v20-v31.  Older versions saved only the
@@ -26,6 +26,8 @@
 //   entry-sp   a new context is entered with a 16-byte aligned SP and a
 //              64-byte linkage area inside the stack allocation, back-chain 0
 //   ontop      ontop_fcontext uses the same frame layout
+//   ontop-first (ELFv1 only) ontop_fcontext on a never-entered context takes
+//              the use_entry_arg path and must resume it via the saved PC
 
 #include <cstdint>
 #include <cstdio>
@@ -35,7 +37,12 @@
 #include <boost/core/lightweight_test.hpp>
 #include <boost/context/detail/fcontext.hpp>
 
-#if defined(__powerpc64__) && defined(_CALL_ELF) && _CALL_ELF == 2
+#if defined(__powerpc64__) && \
+    ((defined(_CALL_ELF) && _CALL_ELF == 2) || defined(_CALL_LINUX))
+
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #if defined(BOOST_CONTEXT_USE_MAP_STACK)
 extern "C" {
@@ -180,6 +187,52 @@ static void test_ontop() {
     BOOST_TEST_EQ((void *)42, t.data);
 }
 
+#if !(defined(_CALL_ELF) && _CALL_ELF == 2)
+// ELFv1 only: ontop_fcontext on a context that was never entered.
+// make_fcontext leaves 0 in the "hidden" slot, so ontop_fcontext takes the
+// use_entry_arg path: it calls fn, reloads CTR from the saved PC (176(r1)),
+// and resumes the context's entry function with fn's result.  Reloading CTR
+// from anywhere else (e.g. the fn descriptor) calls fn a second time and
+// then runs the context's `finish` stub, which _exit(0)s -- silently, with a
+// success status.  So the scenario runs in a child that must exit with a
+// marker status, and the parent checks for it.
+static const int FIRST_ENTRY_OK = 77;
+static int   first_fn_calls    = 0;
+static int   first_entry_calls = 0;
+static void *first_entry_data  = nullptr;
+
+static ctx::transfer_t first_ontop_fn(ctx::transfer_t t) {
+    ++first_fn_calls;
+    t.data = (void *)0x2a;
+    return t;
+}
+
+static void first_entry_fn(ctx::transfer_t t) {
+    ++first_entry_calls;
+    first_entry_data = t.data;
+    ctx::jump_fcontext(t.fctx, nullptr);
+}
+
+static void test_ontop_first_entry() {
+    std::fflush(stdout);
+    pid_t pid = ::fork();
+    if (pid == 0) {
+        test_stack st;
+        ctx::fcontext_t f = ctx::make_fcontext(st.top, STACK_SIZE, first_entry_fn);
+        ctx::ontop_fcontext(f, nullptr, first_ontop_fn);   // no jump_fcontext first
+        bool ok = first_fn_calls == 1 && first_entry_calls == 1 &&
+                  first_entry_data == (void *)0x2a;
+        ::_exit(ok ? FIRST_ENTRY_OK : 1);
+    }
+    int status = 0;
+    BOOST_TEST(pid > 0 && ::waitpid(pid, &status, 0) == pid);
+    bool ok = WIFEXITED(status) && WEXITSTATUS(status) == FIRST_ENTRY_OK;
+    std::printf("[ontop-first] child status=0x%x  %s\n", status,
+                ok ? "PASS" : "FAIL *** ontop_fcontext on a new context did not resume it");
+    BOOST_TEST(ok);
+}
+#endif
+
 int main() {
     // Unbuffered so the output survives a crash (expected on broken asm).
     std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -188,13 +241,16 @@ int main() {
     test_vmx_alignment();
     test_entry_sp();
     test_ontop();
+#if !(defined(_CALL_ELF) && _CALL_ELF == 2)
+    test_ontop_first_entry();
+#endif
     return boost::report_errors();
 }
 
-#else // not ppc64le ELFv2
+#else // not ppc64 SysV ELF
 
 int main() {
-    std::printf("ppc64le ELFv2 only -- skipped\n");
+    std::printf("ppc64 SysV ELF only -- skipped\n");
     return 0;
 }
 

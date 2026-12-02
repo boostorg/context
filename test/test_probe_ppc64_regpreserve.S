@@ -4,7 +4,8 @@
       (See accompanying file LICENSE_1_0.txt or copy at
           http://www.boost.org/LICENSE_1_0.txt)
 
-   ppc64le SysV ELF register-preservation probe for jump_fcontext.
+   ppc64 SysV ELF register-preservation probe for jump_fcontext
+   (ELFv2 little-endian first, ELFv1 big-endian at the end of the file).
 
    These functions are non-leaf (they call jump_fcontext via bl) so they
    MUST set up a proper stack frame and save LR — otherwise jump_fcontext
@@ -198,7 +199,181 @@ probe_entry_sp_ctx:
 
     .size probe_entry_sp_ctx, .-probe_entry_sp_ctx
 
-#endif /* _CALL_ELF == 2 */
+#elif defined(_CALL_LINUX)
+
+/* ---------------------------------------------------------------------------
+   ELFv1 (big-endian ppc64) variants of the same probes.
+
+   Differences from ELFv2 that matter here:
+     - functions are called through .opd descriptors,
+     - jump_fcontext returns its 16-byte transfer_t through a hidden pointer
+       in r3, so its arguments are r3 = &result, r4 = fctx, r5 = data,
+     - a call is "bl sym; nop" (the linker may turn the nop into a TOC reload),
+     - the minimum frame is 48 bytes of linkage + 64 bytes of parameter area.
+   VMX sentinels are moved through memory (lvx/stvx) so no POWER8-only
+   instruction is needed on a default big-endian cpu.
+
+   Frame (160 bytes, r1 stays 16-byte aligned):
+     r1+0..111  : linkage + parameter area
+     r1+112     : transfer_t result written by jump_fcontext (16 bytes)
+     r1+128     : 16-byte aligned scratch for lvx/stvx (and 8-byte scalars)
+   --------------------------------------------------------------------------- */
+
+.file "test_probe_ppc64_regpreserve.S"
+
+/* double probe_fpr_jump(fcontext_t fctx) */
+    .section ".opd","aw"
+    .align 3
+    .globl probe_fpr_jump
+probe_fpr_jump:
+    .quad   .L.probe_fpr_jump,.TOC.@tocbase,0
+    .type   probe_fpr_jump,@function
+    .text
+    .align 2
+.L.probe_fpr_jump:
+    mflr  %r0
+    std   %r0, 16(%r1)
+    stdu  %r1, -160(%r1)
+
+    lis   %r5, 0x4009
+    ori   %r5, %r5, 0x21FB
+    sldi  %r5, %r5, 32
+    lis   %r6, 0x5444
+    ori   %r6, %r6, 0x2D18
+    or    %r5, %r5, %r6
+    std   %r5, 128(%r1)
+    lfd   %f14, 128(%r1)        /* f14 = pi -- NOT saved in prologue */
+
+    mr    %r4, %r3              /* to = fctx */
+    addi  %r3, %r1, 112         /* hidden transfer_t result */
+    li    %r5, 0
+    bl    jump_fcontext
+    nop
+
+    addi  %r1, %r1, 160
+    ld    %r0, 16(%r1)
+    mtlr  %r0
+    fmr   %f1, %f14
+    blr
+
+/* uint64_t probe_vmx_jump(fcontext_t fctx) */
+    .section ".opd","aw"
+    .align 3
+    .globl probe_vmx_jump
+probe_vmx_jump:
+    .quad   .L.probe_vmx_jump,.TOC.@tocbase,0
+    .type   probe_vmx_jump,@function
+    .text
+    .align 2
+.L.probe_vmx_jump:
+    mflr  %r0
+    std   %r0, 16(%r1)
+    stdu  %r1, -160(%r1)
+
+    lis   %r5, 0xDEAD
+    ori   %r5, %r5, 0xBEEF
+    sldi  %r5, %r5, 32
+    lis   %r6, 0xCAFE
+    ori   %r6, %r6, 0xBABE
+    clrldi %r6, %r6, 32
+    or    %r5, %r5, %r6
+    std   %r5, 128(%r1)
+    std   %r5, 136(%r1)
+    addi  %r6, %r1, 128
+    lvx   %v20, 0, %r6          /* v20 = sentinel -- NOT saved in prologue */
+
+    mr    %r4, %r3
+    addi  %r3, %r1, 112
+    li    %r5, 0
+    bl    jump_fcontext
+    nop
+
+    addi  %r6, %r1, 128
+    stvx  %v20, 0, %r6
+    ld    %r3, 128(%r1)         /* first doubleword of v20 */
+    addi  %r1, %r1, 160
+    ld    %r0, 16(%r1)
+    mtlr  %r0
+    blr
+
+/* uint64_t probe_vmx_align_jump(fcontext_t fctx) */
+    .section ".opd","aw"
+    .align 3
+    .globl probe_vmx_align_jump
+probe_vmx_align_jump:
+    .quad   .L.probe_vmx_align_jump,.TOC.@tocbase,0
+    .type   probe_vmx_align_jump,@function
+    .text
+    .align 2
+.L.probe_vmx_align_jump:
+    mflr  %r0
+    std   %r0, 16(%r1)
+    stdu  %r1, -160(%r1)
+
+    vspltisw %v31, -1           /* v31 = all ones */
+
+    mr    %r4, %r3
+    addi  %r3, %r1, 112
+    li    %r5, 0
+    bl    jump_fcontext
+    nop
+
+    addi  %r6, %r1, 128
+    stvx  %v31, 0, %r6
+    ld    %r3, 128(%r1)
+    addi  %r1, %r1, 160
+    ld    %r0, 16(%r1)
+    mtlr  %r0
+    blr
+
+/* void probe_clobber_ctx(transfer_t t)  -- t.fctx arrives in r3 */
+    .section ".opd","aw"
+    .align 3
+    .globl probe_clobber_ctx
+probe_clobber_ctx:
+    .quad   .L.probe_clobber_ctx,.TOC.@tocbase,0
+    .type   probe_clobber_ctx,@function
+    .text
+    .align 2
+.L.probe_clobber_ctx:
+    mflr  %r0
+    std   %r0, 16(%r1)
+    stdu  %r1, -160(%r1)
+
+    mr    %r4, %r3              /* to = t.fctx */
+    li    %r5, 0
+    std   %r5, 128(%r1)
+    std   %r5, 136(%r1)
+    lfd   %f14, 128(%r1)        /* f14 = 0.0 */
+    addi  %r6, %r1, 128
+    lvx   %v20, 0, %r6          /* v20 = 0 */
+    vxor  %v31, %v31, %v31      /* v31 = 0 */
+
+    addi  %r3, %r1, 112         /* hidden result; never written */
+    bl    jump_fcontext         /* switch back; never returns */
+    nop
+    trap
+
+/* void probe_entry_sp_ctx(transfer_t t)
+   No prologue: r1 is exactly the SP a fresh context starts with.  It is
+   passed back as the data argument (r5). */
+    .section ".opd","aw"
+    .align 3
+    .globl probe_entry_sp_ctx
+probe_entry_sp_ctx:
+    .quad   .L.probe_entry_sp_ctx,.TOC.@tocbase,0
+    .type   probe_entry_sp_ctx,@function
+    .text
+    .align 2
+.L.probe_entry_sp_ctx:
+    mr    %r5, %r1              /* data = entry SP */
+    mr    %r4, %r3              /* to = t.fctx */
+    mr    %r3, %r1              /* hidden result; never written */
+    bl    jump_fcontext         /* switch back; never returns */
+    nop
+    trap
+
+#endif /* _CALL_ELF == 2 / ELFv1 */
 
 /* Mark that we don't need executable stack.  */
 .section .note.GNU-stack,"",%progbits
