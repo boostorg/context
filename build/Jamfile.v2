@@ -951,13 +951,77 @@ alias impl_sources
     ;
 
 # fcontext_t with the context switch inlined as GNU inline assembly into the
-# caller (x86_64 SysV ELF only); no separately assembled sources.
+# caller (SysV ELF); no separately assembled sources.
 alias impl_sources
     : fcontext.cpp
     : <context-impl>inline-asm
       <abi>sysv
       <address-model>64
       <architecture>x86
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>32
+      <architecture>x86
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>32
+      <architecture>power
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>power
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>sparc
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>alpha
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>loongarch
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>riscv
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>s390x
       <binary-format>elf
     ;
 

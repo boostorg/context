@@ -146,11 +146,16 @@ message(STATUS "Boost.Context: "
   "suffix ${BOOST_CONTEXT_ASM_SUFFIX}, "
   "implementation ${BOOST_CONTEXT_IMPLEMENTATION}")
 
-# The inline assembly implementation only exists for x86_64 SysV ELF with GCC or Clang
+# The inline assembly implementation exists for the SysV ELF architectures with GCC or Clang
 if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
-  if(NOT (BOOST_CONTEXT_ARCHITECTURE STREQUAL x86_64 AND BOOST_CONTEXT_ABI STREQUAL sysv AND BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
-    message(FATAL_ERROR "Boost.Context: implementation inline-asm requires x86_64/sysv/elf with GCC or Clang")
+  set(_inline_asm_archs x86_64 i386 ppc32 ppc64 riscv64 s390x sparc64 alpha loongarch64)
+  if(NOT (BOOST_CONTEXT_ARCHITECTURE IN_LIST _inline_asm_archs AND BOOST_CONTEXT_ABI STREQUAL sysv AND BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
+    message(FATAL_ERROR "Boost.Context: implementation inline-asm requires sysv/elf on x86_64, i386, ppc32, ppc64, riscv64, s390x, sparc64, alpha or loongarch64 with GCC or Clang")
   endif()
+  if(BOOST_CONTEXT_ARCHITECTURE STREQUAL alpha AND NOT CMAKE_CXX_COMPILER_ID STREQUAL GNU)
+    message(FATAL_ERROR "Boost.Context: implementation inline-asm on alpha requires GCC")
+  endif()
+  unset(_inline_asm_archs)
 endif()
 
 # Enable the right assembler

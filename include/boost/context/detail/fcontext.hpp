@@ -31,7 +31,7 @@ struct transfer_t {
 
 #if defined(BOOST_USE_INLINE_ASM)
 // jump_fcontext() and ontop_fcontext() are inline functions
-# include <boost/context/detail/fcontext_x86_64_sysv_elf_inline.hpp>
+# include <boost/context/detail/fcontext_inline.hpp>
 #endif
 
 namespace boost {

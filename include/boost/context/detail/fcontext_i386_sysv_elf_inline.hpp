@@ -1,0 +1,183 @@
+
+//          Copyright 2026.
+// Distributed under the Boost Software License, Version 1.0.
+//    (See accompanying file LICENSE_1_0.txt or copy at
+//          http://www.boost.org/LICENSE_1_0.txt)
+
+#ifndef BOOST_CONTEXT_DETAIL_FCONTEXT_I386_SYSV_ELF_INLINE_H
+#define BOOST_CONTEXT_DETAIL_FCONTEXT_I386_SYSV_ELF_INLINE_H
+
+// jump_fcontext() and ontop_fcontext() as GNU inline assembly (i386, SysV, ELF).
+// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
+// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
+// (src/fcontext.cpp) and shares the context-data layout defined here.
+//
+// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// eax, ecx, esi and edi carry the switch contract; every other register but esp and ebp
+// is declared clobbered (the resumed context may have changed all of them), so the
+// compiler spills exactly what is live at the call site. The asm itself only saves ebp,
+// the FP control words and (optionally) the TLS stack guard.
+//
+// Context-data. A fcontext_t addresses its lowest byte. It is placed
+// BOOST_CONTEXT_INLINE_FRAME_SIZE bytes below the stack-pointer E the suspended context had
+// at its asm statement:
+//
+//    0x00  mxcsr                  (skipped with BOOST_USE_TSX)
+//    0x04  x87 control-word       (skipped with BOOST_USE_TSX)
+//    0x08  TLS stack guard        (only with BOOST_CONTEXT_TLS_STACK_PROTECTOR)
+//    0x0c  ebp
+//    0x10  resume address         (the `1:` label of the suspending asm statement)
+//
+// A suspended context is entered with eax = fctx of the context that left, esi = its `vp`,
+// ecx = its `fn` (0 for jump_fcontext), ebp restored and esp == E. Every asm statement has
+// this very register contract at its resume label, so a context suspended in one statement
+// is resumable from any other.
+//
+// ontop_fcontext() resumes like jump_fcontext() and passes `fn` along in ecx. The resumed
+// context calls `fn` itself directly behind its asm statement and returns the result in
+// place of the transfer_t it was resumed with. `fn` thus runs on the target stack as an
+// ordinary call from compiler generated code: an exception it throws (resume_with(),
+// forced_unwind of ~fiber()) unwinds through the call frames of the target, and the asm
+// statements need no unwind information. A debugger or profiler that interrupts the
+// context inside the few instructions of the asm statement can not unwind it.
+
+#include <boost/config.hpp>
+
+// needs transfer_t, which fcontext.hpp defines before it includes this header
+#if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
+# error "include <boost/context/detail/fcontext.hpp> instead"
+#endif
+
+#if ! defined(__i386__) || ! defined(__ELF__) || \
+    ! ( defined(__GNUC__) || defined(__clang__) )
+# error "BOOST_USE_INLINE_ASM: only i386 SysV ELF with GCC/Clang"
+#endif
+
+#if defined(__clang__)
+# if __clang_major__ < 12
+#  error "BOOST_USE_INLINE_ASM requires Clang >= 12"
+# endif
+#elif __GNUC__ < 10
+# error "BOOST_USE_INLINE_ASM requires GCC >= 10"
+#endif
+
+// the shadow stack of CET is not maintained by the inline switch
+#if defined(__CET__) && ( __CET__ & 2) && defined(SHADOW_STACK_SYSCALL)
+# error "BOOST_USE_INLINE_ASM does not support CET shadow stack; use context-impl=fcontext"
+#endif
+
+// bytes between the stack-pointer of a suspended context and its context-data
+#define BOOST_CONTEXT_INLINE_FRAME_SIZE 0x20
+
+#define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
+
+// indirect jump target with IBT
+#if defined(__CET__) && ( __CET__ & 1)
+# define BOOST_CONTEXT_INLINE_ENDBR "endbr32\n\t"
+#else
+# define BOOST_CONTEXT_INLINE_ENDBR
+#endif
+
+// MXCSR and x87 control-word
+#if ! defined(BOOST_USE_TSX)
+# define BOOST_CONTEXT_INLINE_SAVE_FPU \
+    "stmxcsr  (%%esp)\n\t" \
+    "fnstcw   0x4(%%esp)\n\t"
+# define BOOST_CONTEXT_INLINE_RESTORE_FPU \
+    "ldmxcsr  (%%esp)\n\t" \
+    "fldcw    0x4(%%esp)\n\t"
+#else
+# define BOOST_CONTEXT_INLINE_SAVE_FPU
+# define BOOST_CONTEXT_INLINE_RESTORE_FPU
+#endif
+
+// stack guard in the TLS record
+#if defined(BOOST_CONTEXT_TLS_STACK_PROTECTOR)
+# define BOOST_CONTEXT_INLINE_SAVE_GUARD \
+    "movl  %%gs:0x14, %%edx\n\t" \
+    "movl  %%edx, 0x8(%%esp)\n\t"
+# define BOOST_CONTEXT_INLINE_RESTORE_GUARD \
+    "movl  0x8(%%esp), %%edx\n\t" \
+    "movl  %%edx, %%gs:0x14\n\t"
+#else
+# define BOOST_CONTEXT_INLINE_SAVE_GUARD
+# define BOOST_CONTEXT_INLINE_RESTORE_GUARD
+#endif
+
+// Everything the SysV ABI treats as caller-saved plus the callee-saved registers that are
+// not preserved by the switch. eax, edi, esi and ecx are operands, esp and ebp are
+// restored by the asm. An asm statement is no call: nothing is implied clobbered.
+#if defined(__SSE__)
+# define BOOST_CONTEXT_INLINE_CLOBBERS_SSE \
+    , "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"
+#else
+# define BOOST_CONTEXT_INLINE_CLOBBERS_SSE
+#endif
+
+// x87 and MMX registers share the physical register stack
+#if defined(__MMX__)
+# define BOOST_CONTEXT_INLINE_CLOBBERS_MMX \
+    , "mm0", "mm1", "mm2", "mm3", "mm4", "mm5", "mm6", "mm7"
+#else
+# define BOOST_CONTEXT_INLINE_CLOBBERS_MMX
+#endif
+
+#define BOOST_CONTEXT_INLINE_CLOBBERS \
+    "ebx", "edx" \
+    BOOST_CONTEXT_INLINE_CLOBBERS_SSE \
+    , "st", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)" \
+    BOOST_CONTEXT_INLINE_CLOBBERS_MMX \
+    , "memory", "cc"
+
+namespace boost {
+namespace context {
+namespace detail {
+
+// Suspends the current context, resumes `to` and returns the fctx of the suspended
+// context. `vp` and `fn` are updated to the values the resuming context passes.
+BOOST_FORCEINLINE
+void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
+    void * target = to;
+    void * fctx;
+    __asm__ __volatile__(
+        // context-data below the stack-pointer of the current context
+        "leal  -" BOOST_CONTEXT_INLINE_FRAME "(%%esp), %%esp\n\t"
+        "call  2f\n\t"
+        "2:\n\t"
+        "popl  %%edx\n\t"
+        "addl  $1f-2b, %%edx\n\t"
+        "movl  %%edx, 0x10(%%esp)\n\t"
+        BOOST_CONTEXT_INLINE_SAVE_FPU
+        BOOST_CONTEXT_INLINE_SAVE_GUARD
+        "movl  %%ebp, 0xc(%%esp)\n\t"
+        // fcontext_t of the suspended context
+        "movl  %%esp, %%eax\n\t"
+        // switch to the target
+        "movl  %%edi, %%esp\n\t"
+        BOOST_CONTEXT_INLINE_RESTORE_FPU
+        BOOST_CONTEXT_INLINE_RESTORE_GUARD
+        "movl  0xc(%%esp), %%ebp\n\t"
+        "movl  0x10(%%esp), %%edx\n\t"
+        "leal  " BOOST_CONTEXT_INLINE_FRAME "(%%esp), %%esp\n\t"
+        "jmp   *%%edx\n"
+        "1:\n\t"
+        BOOST_CONTEXT_INLINE_ENDBR
+        : "=a"( fctx), "+D"( target), "+S"( vp), "+c"( fn)
+        :
+        : BOOST_CONTEXT_INLINE_CLOBBERS);
+    return fctx;
+}
+
+}}}
+
+#undef BOOST_CONTEXT_INLINE_FRAME
+#undef BOOST_CONTEXT_INLINE_ENDBR
+#undef BOOST_CONTEXT_INLINE_SAVE_FPU
+#undef BOOST_CONTEXT_INLINE_RESTORE_FPU
+#undef BOOST_CONTEXT_INLINE_SAVE_GUARD
+#undef BOOST_CONTEXT_INLINE_RESTORE_GUARD
+#undef BOOST_CONTEXT_INLINE_CLOBBERS_SSE
+#undef BOOST_CONTEXT_INLINE_CLOBBERS_MMX
+#undef BOOST_CONTEXT_INLINE_CLOBBERS
+
+#endif // BOOST_CONTEXT_DETAIL_FCONTEXT_I386_SYSV_ELF_INLINE_H

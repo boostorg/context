@@ -1,0 +1,129 @@
+
+//          Copyright 2026.
+// Distributed under the Boost Software License, Version 1.0.
+//    (See accompanying file LICENSE_1_0.txt or copy at
+//          http://www.boost.org/LICENSE_1_0.txt)
+
+#ifndef BOOST_CONTEXT_DETAIL_FCONTEXT_LOONGARCH64_SYSV_ELF_INLINE_H
+#define BOOST_CONTEXT_DETAIL_FCONTEXT_LOONGARCH64_SYSV_ELF_INLINE_H
+
+// jump_fcontext() and ontop_fcontext() as GNU inline assembly (loongarch64, SysV, ELF).
+// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
+// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
+// (src/fcontext.cpp) and shares the context-data layout defined here.
+//
+// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// a0, a1 and a2 carry the switch contract; fp is saved and restored explicitly; every
+// other register except sp, tp and the reserved r21 is declared clobbered (the resumed
+// context may have changed all of them), so the compiler spills exactly what is live at
+// the call site.
+//
+// Context-data. A fcontext_t addresses its lowest byte. It is placed
+// BOOST_CONTEXT_INLINE_FRAME_SIZE bytes below the stack-pointer E the suspended context had
+// at its asm statement:
+//
+//    0x00  fp
+//    0x08  resume address         (the `1:` label of the suspending asm statement)
+//
+// A suspended context is entered with a0 = fctx of the context that left, a1 = its `vp`,
+// a2 = its `fn` (0 for jump_fcontext), fp restored and sp == E. Every asm statement has
+// this very register contract at its resume label, so a context suspended in one statement
+// is resumable from any other.
+//
+// ontop_fcontext() resumes like jump_fcontext() and passes `fn` along in a2. The resumed
+// context calls `fn` itself directly behind its asm statement and returns the result in
+// place of the transfer_t it was resumed with. `fn` thus runs on the target stack as an
+// ordinary call from compiler generated code: an exception it throws (resume_with(),
+// forced_unwind of ~fiber()) unwinds through the call frames of the target, and the asm
+// statements need no unwind information. A debugger or profiler that interrupts the
+// context inside the few instructions of the asm statement can not unwind it.
+
+#include <boost/config.hpp>
+
+// needs transfer_t, which fcontext.hpp defines before it includes this header
+#if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
+# error "include <boost/context/detail/fcontext.hpp> instead"
+#endif
+
+#if ! defined(__loongarch64) || ! defined(__ELF__) || \
+    ! ( defined(__GNUC__) || defined(__clang__) )
+# error "BOOST_USE_INLINE_ASM: only loongarch64 SysV ELF with GCC/Clang"
+#endif
+
+#if defined(__clang__)
+# if __clang_major__ < 16
+#  error "BOOST_USE_INLINE_ASM requires Clang >= 16 on loongarch64"
+# endif
+#elif __GNUC__ < 12
+# error "BOOST_USE_INLINE_ASM requires GCC >= 12 on loongarch64"
+#endif
+
+// bytes between the stack-pointer of a suspended context and its context-data
+#define BOOST_CONTEXT_INLINE_FRAME_SIZE 16
+
+#define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
+
+// Everything the SysV ABI treats as caller-saved plus the callee-saved registers that are
+// not preserved by the switch. a0, a1 and a2 are operands, sp and fp are restored by the
+// asm; tp and r21 are fixed by the ABI and never touched. An asm statement is no call:
+// nothing is implied clobbered.
+#if defined(__loongarch_hard_float)
+# define BOOST_CONTEXT_INLINE_CLOBBERS_FP \
+    , "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7", \
+      "$f8", "$f9", "$f10", "$f11", "$f12", "$f13", "$f14", "$f15", \
+      "$f16", "$f17", "$f18", "$f19", "$f20", "$f21", "$f22", "$f23", \
+      "$f24", "$f25", "$f26", "$f27", "$f28", "$f29", "$f30", "$f31", \
+      "$fcc0", "$fcc1", "$fcc2", "$fcc3", "$fcc4", "$fcc5", "$fcc6", "$fcc7"
+#else
+# define BOOST_CONTEXT_INLINE_CLOBBERS_FP
+#endif
+
+#define BOOST_CONTEXT_INLINE_CLOBBERS \
+    "$ra", "$a3", "$a4", "$a5", "$a6", "$a7", \
+    "$t0", "$t1", "$t2", "$t3", "$t4", "$t5", "$t6", "$t7", "$t8", \
+    "$s0", "$s1", "$s2", "$s3", "$s4", "$s5", "$s6", "$s7", "$s8" \
+    BOOST_CONTEXT_INLINE_CLOBBERS_FP \
+    , "memory"
+
+namespace boost {
+namespace context {
+namespace detail {
+
+// Suspends the current context, resumes `to` and returns the fctx of the suspended
+// context. `vp` and `fn` are updated to the values the resuming context passes.
+BOOST_FORCEINLINE
+void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
+    register void * fctx __asm__("a0") = to;
+    register void * vp_reg __asm__("a1") = vp;
+    register transfer_t (* fn_reg)( transfer_t) __asm__("a2") = fn;
+    __asm__ __volatile__(
+        // context-data below the stack-pointer of the current context
+        "addi.d  $sp, $sp, -" BOOST_CONTEXT_INLINE_FRAME "\n\t"
+        "la.local $t0, 1f\n\t"
+        "st.d   $t0, $sp, 8\n\t"
+        "st.d   $fp, $sp, 0\n\t"
+        // fcontext_t of the suspended context
+        "move   $t0, $a0\n\t"
+        "move   $a0, $sp\n\t"
+        // switch to the target
+        "move   $sp, $t0\n\t"
+        "ld.d   $fp, $sp, 0\n\t"
+        "ld.d   $t0, $sp, 8\n\t"
+        "addi.d  $sp, $sp, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
+        "jr     $t0\n"
+        "1:\n\t"
+        : "+r"( fctx), "+r"( vp_reg), "+r"( fn_reg)
+        :
+        : BOOST_CONTEXT_INLINE_CLOBBERS);
+    vp = vp_reg;
+    fn = fn_reg;
+    return fctx;
+}
+
+}}}
+
+#undef BOOST_CONTEXT_INLINE_FRAME
+#undef BOOST_CONTEXT_INLINE_CLOBBERS_FP
+#undef BOOST_CONTEXT_INLINE_CLOBBERS
+
+#endif // BOOST_CONTEXT_DETAIL_FCONTEXT_LOONGARCH64_SYSV_ELF_INLINE_H

@@ -136,10 +136,10 @@ namespace boost {
 namespace context {
 namespace detail {
 
-// Suspends the current context, resumes `to` and returns the transfer_t the context that
-// resumes the current context passes. `fn` is run on top of `to`.
+// Suspends the current context, resumes `to` and returns the fctx of the suspended
+// context. `vp` and `fn` are updated to the values the resuming context passes.
 BOOST_FORCEINLINE
-transfer_t switch_fcontext( fcontext_t const to, void * vp, transfer_t (* fn)( transfer_t) ) {
+void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
     void * target = to;
     void * fctx;
     __asm__ __volatile__(
@@ -165,23 +165,7 @@ transfer_t switch_fcontext( fcontext_t const to, void * vp, transfer_t (* fn)( t
         : "=a"( fctx), "+S"( vp), "+D"( target), "+c"( fn)
         :
         : BOOST_CONTEXT_INLINE_CLOBBERS);
-    transfer_t t = { fctx, vp };
-    // resumed by ontop_fcontext()
-    if ( BOOST_UNLIKELY( nullptr != fn) ) {
-        t = fn( t);
-    }
-    return t;
-}
-
-BOOST_FORCEINLINE
-transfer_t jump_fcontext( fcontext_t const to, void * vp) {
-    return switch_fcontext( to, vp, nullptr);
-}
-
-// based on an idea of Giovanni Derreta
-BOOST_FORCEINLINE
-transfer_t ontop_fcontext( fcontext_t const to, void * vp, transfer_t (* fn)( transfer_t) ) {
-    return switch_fcontext( to, vp, fn);
+    return fctx;
 }
 
 }}}
