@@ -26,14 +26,21 @@ architectures:
     [[x86_64]        [SYSV,X32|ELF]   [MS|PE]    [SYSV|MACH-O]  [-]]
 ]
 
-On x86_64 Linux (SysV ABI, ELF) with GCC 10 or newer or Clang 12 or newer, an
-optional [link implementation ['inline-asm]] implementation is also available.
-It emits the context switch as GNU inline assembly at the call site instead of
-calling separately assembled functions, while `make_fcontext()` remains in the
-library. Enable it with `BOOST_USE_INLINE_ASM` and b2 property
-`context-impl=inline-asm` (CMake variable
-`BOOST_CONTEXT_IMPLEMENTATION=inline-asm`); the default remains fcontext_t.
-x32 is not supported by the inline-asm implementation.
+On supported targets with GCC 10 or newer or Clang 12 or newer, an optional
+[link implementation ['inline-asm]] implementation is also available. It emits
+the context switch as GNU inline assembly at the call site instead of calling
+separately assembled functions, while `make_fcontext()` remains in the library.
+Enable it with `BOOST_USE_INLINE_ASM` and b2 property `context-impl=inline-asm`
+(CMake variable `BOOST_CONTEXT_IMPLEMENTATION=inline-asm`); the default remains
+fcontext_t.
+
+The inline-assembly implementation covers x86_64 (LP64 and x32), i386,
+arm/arm64 AAPCS, ppc32, ppc64, riscv64, s390x, sparc64, alpha (GCC only) and
+loongarch64 on SysV ELF; x86_64, arm64 (Clang only) and the arm+x86 universal
+build on Apple Mach-O; x86_64 and i386 MS ABI and arm64 AAPCS (Clang only) on
+Windows PE; and x86_64 MS ABI on Cygwin PE. CET shadow stacks are rejected at
+compile time. i386 Mach-O and 32-bit Cygwin are not supported; MSVC `cl` is not
+supported by the inline-assembly implementation.
 
 [note If the architecture is not supported but the platform provides
 [link implementation __ucontext__], __boost_context__ should be

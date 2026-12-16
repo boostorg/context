@@ -16,12 +16,39 @@ support inline assembler.
 Inlined assembler generates code bloating which is not welcome on embedded
 systems.
 The default fcontext_t implementation therefore uses separately assembled
-functions. On x86_64 Linux (SysV ABI, ELF) with GCC 10 or newer or Clang 12 or
-newer an opt-in inline-assembly implementation is available
-(`BOOST_USE_INLINE_ASM`, b2 property `context-impl=inline-asm`); it moves the
-switch code into each call site at the cost of some code bloat and is not the
-default.
+functions. On supported SysV ELF, Apple Mach-O and Windows/Cygwin PE targets
+with GCC 10 or newer or Clang 12 or newer an opt-in inline-assembly
+implementation is available (`BOOST_USE_INLINE_ASM`, b2 property
+`context-impl=inline-asm`); it moves the switch code into each call site at the
+cost of some code bloat and is not the default.
 
+[heading Context-aware context switching (inline-asm)]
+
+The opt-in [link implementation ['inline-asm]] implementation applies the
+context-aware context switching (CACS) technique described in
+[@https://photonlibos.github.io/blog/stackful-coroutine-made-fast 'Stackful
+Coroutine Made Fast'] (Photon libOS): the switch is an asm statement at the call
+site that declares every register it does not restore as clobbered, so the
+compiler saves only the registers live at that site instead of the fixed set
+`jump_fcontext()` saves on every switch, and each call site has its own indirect
+jump for the branch predictor.
+
+__boost_context__ departs from that design where its API requires it: each context
+keeps its own stack; the function passed to `ontop_fcontext()` is called as an
+ordinary C++ call after the asm statement so that exceptions such as
+`forced_unwind` unwind normally; `make_fcontext()` stays in the library; and the
+asm statement still preserves what the separately assembled functions preserve
+beyond the calling convention: the frame pointer, the MXCSR and x87 control
+words, the TLS stack guard (ELF, with `BOOST_CONTEXT_TLS_STACK_PROTECTOR`) and,
+on Windows, the stack and fiber fields of the thread environment block and
+(i386) the SEH exception list.
+
+Where an ABI has callee-saved vector registers (Microsoft x64: XMM6-XMM15) their
+saves move into the prologue of the function containing the switch and are
+amortized only when that function switches several times per call. The
+`preserve_none` calling convention proposed by the same work is not used by the
+library; Clang users may apply it to their own switching functions. In-stack
+generators and stack-address randomization are not part of this implementation.
 
 [heading fcontext_t]
 

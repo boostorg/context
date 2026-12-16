@@ -403,14 +403,16 @@ swapped. Using WinFiber implementation might be an alternative.]
 
 
 [heading inline-asm]
-On x86_64 Linux (SysV ABI, ELF) with GCC 10 or newer or Clang 12 or newer,
-__fib__ can use an opt-in inline-assembly implementation selected with
-`BOOST_USE_INLINE_ASM` and b2 property `context-impl=inline-asm` (CMake
-variable `BOOST_CONTEXT_IMPLEMENTATION=inline-asm`).
+On supported SysV ELF, Apple Mach-O and Windows/Cygwin PE targets with GCC 10
+or newer or Clang 12 or newer, __fib__ can use an opt-in inline-assembly
+implementation selected with `BOOST_USE_INLINE_ASM` and b2 property
+`context-impl=inline-asm` (CMake variable
+`BOOST_CONTEXT_IMPLEMENTATION=inline-asm`). See
+[link architectures Architectures] for the supported targets.
 `jump_fcontext()` and `ontop_fcontext()` are emitted as GNU inline assembly at
 the call site instead of calling separately assembled functions, while
 `make_fcontext()` remains in the library.
-The default remains fcontext_t. CET shadow stacks and x32 are not supported;
+The default remains fcontext_t. CET shadow stacks are not supported;
 [link segmented ['Segmented stacks]] are supported only by __ucontext__.
 
 

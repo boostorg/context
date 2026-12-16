@@ -16,8 +16,8 @@ Tests were executed on dual Intel XEON E5 2620v4 2.2GHz, 16C/32T, 64GB RAM,
 running Linux (x86_64).
 
 [note The opt-in [link implementation ['inline-asm]] implementation available
-on x86_64 Linux emits the switch inline at the call site instead of calling the
-separately assembled functions used by fcontext_t; see
+on supported targets emits the switch inline at the call site instead of
+calling the separately assembled functions used by fcontext_t; see
 [link implementation ['inline-asm]].]
 
 [table Performance of context switch
