@@ -35,12 +35,14 @@ Enable it with `BOOST_USE_INLINE_ASM` and b2 property `context-impl=inline-asm`
 fcontext_t.
 
 The inline-assembly implementation covers x86_64 (LP64 and x32), i386,
-arm/arm64 AAPCS, ppc32, ppc64, riscv64, s390x, sparc64, alpha (GCC only) and
-loongarch64 on SysV ELF; x86_64, arm64 (Clang only) and the arm+x86 universal
-build on Apple Mach-O; x86_64 and i386 MS ABI and arm64 AAPCS (Clang only) on
-Windows PE; and x86_64 MS ABI on Cygwin PE. CET shadow stacks are rejected at
-compile time. i386 Mach-O and 32-bit Cygwin are not supported; MSVC `cl` is not
-supported by the inline-assembly implementation.
+arm/arm64 AAPCS, riscv64, s390x, sparc64, alpha (GCC only) and loongarch64 on
+SysV ELF; ppc32 and ppc64 on SysV ELF, AIX XCOFF (GCC 10 or newer or Clang 12
+or newer, including Open XL) and Darwin Mach-O (GCC only, untested); x86_64,
+arm64 (Clang only) and the arm+x86 universal build on Apple Mach-O; x86_64 and
+i386 MS ABI and arm64 AAPCS (Clang only) on Windows PE; and x86_64 MS ABI on
+Cygwin PE. The ppc32+ppc64 universal Mach-O build stays out-of-line. CET shadow
+stacks are rejected at compile time. i386 Mach-O and 32-bit Cygwin are not
+supported; MSVC `cl` is not supported by the inline-assembly implementation.
 
 [note If the architecture is not supported but the platform provides
 [link implementation __ucontext__], __boost_context__ should be

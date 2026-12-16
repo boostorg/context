@@ -16,8 +16,8 @@ support inline assembler.
 Inlined assembler generates code bloating which is not welcome on embedded
 systems.
 The default fcontext_t implementation therefore uses separately assembled
-functions. On supported SysV ELF, Apple Mach-O and Windows/Cygwin PE targets
-with GCC 10 or newer or Clang 12 or newer an opt-in inline-assembly
+functions. On supported SysV ELF, AIX XCOFF, Apple Mach-O and Windows/Cygwin PE
+targets with GCC 10 or newer or Clang 12 or newer an opt-in inline-assembly
 implementation is available (`BOOST_USE_INLINE_ASM`, b2 property
 `context-impl=inline-asm`); it moves the switch code into each call site at the
 cost of some code bloat and is not the default.

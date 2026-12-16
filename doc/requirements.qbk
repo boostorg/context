@@ -35,12 +35,14 @@ Using [link implementation ['inline-asm]], `jump_fcontext()` and
 `ontop_fcontext()` are emitted as GNU inline assembly at the call site, while
 `make_fcontext()` remains in the library. This implementation requires GCC 10
 or newer or Clang 12 or newer (loongarch64: GCC 12 or newer, Clang 16 or
-newer) and supports x86_64 (LP64 and x32), i386, arm/arm64 AAPCS, ppc32,
-ppc64, riscv64, s390x, sparc64, alpha (GCC only) and loongarch64 on SysV ELF;
-x86_64, arm64 (Clang only) and the arm+x86 universal build on Apple Mach-O;
-x86_64 and i386 MS ABI and arm64 AAPCS (Clang only) on Windows PE; and x86_64
-MS ABI on Cygwin PE. Enable it with `BOOST_USE_INLINE_ASM` and b2 property
-`context-impl=inline-asm` (CMake variable
+newer) and supports x86_64 (LP64 and x32), i386, arm/arm64 AAPCS, riscv64,
+s390x, sparc64, alpha (GCC only) and loongarch64 on SysV ELF; ppc32 and ppc64
+on SysV ELF, AIX XCOFF (GCC 10 or newer or Clang 12 or newer, including Open
+XL) and Darwin Mach-O (GCC only, untested); x86_64, arm64 (Clang only) and the
+arm+x86 universal build on Apple Mach-O; x86_64 and i386 MS ABI and arm64 AAPCS
+(Clang only) on Windows PE; and x86_64 MS ABI on Cygwin PE. The ppc32+ppc64
+universal Mach-O build stays out-of-line. Enable it with `BOOST_USE_INLINE_ASM`
+and b2 property `context-impl=inline-asm` (CMake variable
 `BOOST_CONTEXT_IMPLEMENTATION=inline-asm`); the default remains fcontext_t.
 CET shadow stacks are not supported and are rejected at compile time; i386
 Mach-O, 32-bit Cygwin and MSVC `cl` targets must use another implementation
