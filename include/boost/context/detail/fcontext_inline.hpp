@@ -8,7 +8,7 @@
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_INLINE_H
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (SysV ELF, x86_64 x32 ELF,
-// x86_64 SysV Mach-O, PowerPC SysV XCOFF, x86_64/i386 MS PE and ARM AAPCS
+// x86_64 SysV Mach-O, PowerPC SysV XCOFF/Mach-O, x86_64/i386 MS PE and ARM AAPCS
 // ELF/Mach-O/PE). Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm, CMake:
 // BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
 // (src/fcontext.cpp) and shares the context-data layout defined by the architecture header.
@@ -57,6 +57,10 @@
 # include <boost/context/detail/fcontext_arm64_aapcs_macho_inline.hpp>
 #elif defined(__APPLE__) && defined(__MACH__) && defined(__x86_64__) && ! defined(__ILP32__)
 # include <boost/context/detail/fcontext_x86_64_sysv_macho_inline.hpp>
+#elif defined(__APPLE__) && defined(__MACH__) && defined(__ppc64__)
+# include <boost/context/detail/fcontext_ppc64_sysv_macho_inline.hpp>
+#elif defined(__APPLE__) && defined(__MACH__) && defined(__ppc__)
+# include <boost/context/detail/fcontext_ppc32_sysv_macho_inline.hpp>
 #elif defined(_AIX) && defined(__powerpc64__)
 # include <boost/context/detail/fcontext_ppc64_sysv_xcoff_inline.hpp>
 #elif defined(_AIX)

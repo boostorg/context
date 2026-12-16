@@ -5,11 +5,11 @@
 //          http://www.boost.org/LICENSE_1_0.txt)
 
 // Platform check for the inline assembly implementation: ELF architectures, Apple
-// arm64/x86_64, AIX and Windows arm64/x86_64/i386 with a supported compiler. Mirrors the
-// #error conditions at the top of boost/context/detail/fcontext_inline.hpp and the
-// architecture headers without including any Boost header, so that a compile error in
-// the implementation itself makes the inline-asm tests fail to build instead of silently
-// disabling them.
+// arm64/x86_64/ppc/ppc64, AIX and Windows arm64/x86_64/i386 with a supported compiler.
+// Mirrors the #error conditions at the top of
+// boost/context/detail/fcontext_inline.hpp and the architecture headers without
+// including any Boost header, so that a compile error in the implementation itself makes
+// the inline-asm tests fail to build instead of silently disabling them.
 
 #if ! defined(BOOST_USE_INLINE_ASM)
 # error "BOOST_USE_INLINE_ASM is not defined"
@@ -45,6 +45,10 @@
 #  error "inline assembly context switch on Apple arm64 requires Clang"
 # endif
 #elif defined(__APPLE__) && defined(__MACH__) && defined(__x86_64__) && ! defined(__ILP32__)
+#elif defined(__APPLE__) && defined(__MACH__) && ( defined(__ppc__) || defined(__ppc64__) )
+# if defined(__clang__)
+#  error "inline assembly context switch on Apple PowerPC requires GCC"
+# endif
 #elif defined(_AIX)
 #elif ( defined(_WIN32) || defined(__CYGWIN__) ) && defined(__x86_64__) && ! defined(__ILP32__)
 #elif defined(_WIN32) && defined(__aarch64__) && ! defined(__ILP32__)
@@ -53,7 +57,7 @@
 # endif
 #elif defined(_WIN32) && defined(__i386__)
 #else
-# error "inline assembly context switch requires ELF, Apple arm64/x86_64, AIX or Windows arm64/x86_64/i386"
+# error "inline assembly context switch requires ELF, Apple arm64/x86_64/ppc/ppc64, AIX or Windows arm64/x86_64/i386"
 #endif
 
 #if defined(__alpha__) && defined(__clang__)

@@ -14,6 +14,7 @@
 //   x86_64 LP64:    define CET shadow-stack macros
 //   i386 Windows:   undefine _WIN32
 //   AIX:            undefine _AIX
+//   Apple PowerPC:  undefine __ppc__ and __ppc64__
 //   other supported ELF architectures: invalidate their architecture macro so the
 //                   dispatcher's unsupported-architecture guard fires.
 
@@ -64,6 +65,9 @@
 # elif defined(__loongarch64)
 #  undef __loongarch64
 # endif
+#elif defined(__APPLE__) && defined(__MACH__) && ( defined(__ppc__) || defined(__ppc64__) )
+# undef __ppc__
+# undef __ppc64__
 #elif defined(__APPLE__) && defined(__MACH__) && ( defined(__aarch64__) || defined(__x86_64__) )
 # define __ILP32__ 1
 #elif ( defined(_WIN32) || defined(__CYGWIN__) ) && ( defined(__aarch64__) || defined(__x86_64__) )

@@ -918,7 +918,7 @@ static void set_cw( std::uint16_t v) {
 
 #endif
 
-#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
 
 static std::uint32_t get_fpscr() {
     std::uint64_t v;
@@ -964,7 +964,7 @@ static void other( ctx::transfer_t t) {
     set_mxcsr( other_mxcsr);
     set_cw( other_cw);
 #endif
-#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
     set_fpscr_rn( 2u);
 #endif
 #if defined(__s390x__)
@@ -975,7 +975,7 @@ static void other( ctx::transfer_t t) {
         BOOST_TEST_EQ( get_mxcsr(), other_mxcsr & mxcsr_control);
         BOOST_TEST_EQ( get_cw(), other_cw);
 #endif
-#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
         BOOST_TEST_EQ( get_fpscr() & 3u, 2u);
 #endif
 #if defined(__s390x__)
@@ -1007,7 +1007,7 @@ static void test_registers() {
     set_mxcsr( main_mxcsr);
     set_cw( main_cw);
 #endif
-#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
     set_fpscr_rn( 1u);
 #endif
 #if defined(__s390x__)
@@ -1021,7 +1021,7 @@ static void test_registers() {
     }
 
     // Bit n is set for a corrupted integer a<n>, bit n + 16 for a corrupted double d<n>.
-#if defined(__powerpc64__) && ! defined(BOOST_USE_INLINE_ASM)
+#if ( defined(__powerpc64__) || defined(__ppc64__) ) && ! defined(BOOST_USE_INLINE_ASM)
     // The .S fcontext implementation on ppc64 preserves v31 only; f14-f31 and v20-v30 are
     // not saved, so the compiler may hold live doubles in clobbered FPRs across the switch.
 # define BOOST_CONTEXT_TEST_CHECK_DOUBLE(n)
@@ -1045,7 +1045,7 @@ static void test_registers() {
     set_mxcsr( 0x1f80);
     set_cw( 0x037f);
 #endif
-#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
     BOOST_TEST_EQ( get_fpscr() & 3u, 1u);
     set_fpscr_rn( 0u);
 #endif
