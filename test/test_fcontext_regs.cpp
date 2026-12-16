@@ -19,7 +19,8 @@
 #include <boost/core/lightweight_test.hpp>
 
 #if ( defined(__x86_64__) || defined(__i386__) || \
-      defined(__powerpc__) || ( defined(__riscv) && ( __riscv_xlen == 64) ) || \
+      defined(__powerpc__) || defined(__ppc__) || defined(__ppc64__) || \
+      ( defined(__riscv) && ( __riscv_xlen == 64) ) || \
       defined(__s390x__) || ( defined(__sparc__) && defined(__arch64__) ) || \
       ( defined(__alpha__) && ! defined(__clang__) ) || defined(__loongarch64) || \
       ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__arm__) ) && \
@@ -39,6 +40,18 @@ static volatile double dsrc[ 16];
 #if ! ( defined(__x86_64__) || defined(__i386__) )
 // source of garbage for the floating point registers
 static double garbage_double = 1.5;
+#endif
+
+// register names in the assembler dialect of the target
+#if defined(__ELF__)
+# define BOOST_CONTEXT_TEST_GPR(n) "%%r" #n
+# define BOOST_CONTEXT_TEST_FPR(n) "%%f" #n
+#elif defined(_AIX)
+# define BOOST_CONTEXT_TEST_GPR(n) #n
+# define BOOST_CONTEXT_TEST_FPR(n) #n
+#elif defined(__APPLE__) && defined(__MACH__)
+# define BOOST_CONTEXT_TEST_GPR(n) "r" #n
+# define BOOST_CONTEXT_TEST_FPR(n) "f" #n
 #endif
 
 #if defined(__x86_64__)
@@ -123,115 +136,151 @@ static inline __attribute__(( always_inline )) void trash_registers() {
 # undef BOOST_CONTEXT_TEST_TRASH_FPU
 # undef BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
 
-#elif defined(__powerpc64__)
+#elif defined(__powerpc64__) || defined(__ppc64__)
+
+#if defined(__APPLE__) && defined(__MACH__)
+# define BOOST_CONTEXT_TEST_TRASH_R2 \
+    "mr    " BOOST_CONTEXT_TEST_GPR(2) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+# define BOOST_CONTEXT_TEST_CLOBBER_R2 , "r2"
+#else
+# define BOOST_CONTEXT_TEST_TRASH_R2
+# define BOOST_CONTEXT_TEST_CLOBBER_R2
+#endif
 
 // what another context could have left behind in every clobbered register (r0, r6-r12,
-// r14-r29 and the FPRs); always inlined so that the garbage is in the registers at the
-// switch also without optimization
+// r14-r29, on Darwin r2 and the FPRs); always inlined so that the garbage is in the
+// registers at the switch also without optimization
 static inline __attribute__(( always_inline )) void trash_registers() {
     __asm__ __volatile__(
-        "li    %%r0, 12345\n\t"
-        "mr    %%r6, %%r0\n\t"
-        "mr    %%r7, %%r0\n\t"
-        "mr    %%r8, %%r0\n\t"
-        "mr    %%r9, %%r0\n\t"
-        "mr    %%r10, %%r0\n\t"
-        "mr    %%r11, %%r0\n\t"
-        "mr    %%r12, %%r0\n\t"
-        "mr    %%r14, %%r0\n\t"
-        "mr    %%r15, %%r0\n\t"
-        "mr    %%r16, %%r0\n\t"
-        "mr    %%r17, %%r0\n\t"
-        "mr    %%r18, %%r0\n\t"
-        "mr    %%r19, %%r0\n\t"
-        "mr    %%r20, %%r0\n\t"
-        "mr    %%r21, %%r0\n\t"
-        "mr    %%r22, %%r0\n\t"
-        "mr    %%r23, %%r0\n\t"
-        "mr    %%r24, %%r0\n\t"
-        "mr    %%r25, %%r0\n\t"
-        "mr    %%r26, %%r0\n\t"
-        "mr    %%r27, %%r0\n\t"
-        "mr    %%r28, %%r0\n\t"
-        "mr    %%r29, %%r0\n\t"
-        "lfd   %%f0, 0(%0)\n\t"
-        "fmr   %%f1, %%f0\n\t"
-        "fmr   %%f2, %%f0\n\t"
-        "fmr   %%f3, %%f0\n\t"
-        "fmr   %%f4, %%f0\n\t"
-        "fmr   %%f5, %%f0\n\t"
-        "fmr   %%f6, %%f0\n\t"
-        "fmr   %%f7, %%f0\n\t"
-        "fmr   %%f8, %%f0\n\t"
-        "fmr   %%f9, %%f0\n\t"
-        "fmr   %%f10, %%f0\n\t"
-        "fmr   %%f11, %%f0\n\t"
-        "fmr   %%f12, %%f0\n\t"
-        "fmr   %%f13, %%f0\n\t"
-        "fmr   %%f14, %%f0\n\t"
-        "fmr   %%f15, %%f0\n\t"
-        "fmr   %%f16, %%f0\n\t"
-        "fmr   %%f17, %%f0\n\t"
-        "fmr   %%f18, %%f0\n\t"
-        "fmr   %%f19, %%f0\n\t"
-        "fmr   %%f20, %%f0\n\t"
-        "fmr   %%f21, %%f0\n\t"
-        "fmr   %%f22, %%f0\n\t"
-        "fmr   %%f23, %%f0\n\t"
-        "fmr   %%f24, %%f0\n\t"
-        "fmr   %%f25, %%f0\n\t"
-        "fmr   %%f26, %%f0\n\t"
-        "fmr   %%f27, %%f0\n\t"
-        "fmr   %%f28, %%f0\n\t"
-        "fmr   %%f29, %%f0\n\t"
-        "fmr   %%f30, %%f0\n\t"
-        "fmr   %%f31, %%f0"
+        "li    " BOOST_CONTEXT_TEST_GPR(0) ", 12345\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(6) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(7) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(8) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(9) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(10) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(11) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(12) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(14) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(15) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(16) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(17) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(18) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(19) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(20) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(21) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(22) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(23) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(24) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(25) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(26) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(27) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(28) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(29) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        BOOST_CONTEXT_TEST_TRASH_R2
+        "lfd   " BOOST_CONTEXT_TEST_FPR(0) ", 0(%0)\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(1) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(2) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(3) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(4) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(5) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(6) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(7) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(8) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(9) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(10) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(11) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(12) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(13) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(14) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(15) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(16) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(17) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(18) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(19) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(20) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(21) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(22) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(23) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(24) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(25) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(26) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(27) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(28) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(29) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(30) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
+        "fmr   " BOOST_CONTEXT_TEST_FPR(31) ", " BOOST_CONTEXT_TEST_FPR(0)
         :
         : "r"( & garbage_double)
         : "r0", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "r15", "r16", "r17",
-          "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "r28", "r29",
-          "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7", "fr8", "fr9", "fr10", "fr11",
+          "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "r28", "r29"
+          BOOST_CONTEXT_TEST_CLOBBER_R2
+          , "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7", "fr8", "fr9", "fr10", "fr11",
           "fr12", "fr13", "fr14", "fr15", "fr16", "fr17", "fr18", "fr19", "fr20", "fr21",
           "fr22", "fr23", "fr24", "fr25", "fr26", "fr27", "fr28", "fr29", "fr30", "fr31",
           "memory", "cc");
 }
 
-#elif defined(__powerpc__)
+# undef BOOST_CONTEXT_TEST_TRASH_R2
+# undef BOOST_CONTEXT_TEST_CLOBBER_R2
+
+#elif defined(__powerpc__) || defined(__ppc__)
+
+#if defined(__APPLE__) && defined(__MACH__)
+# define BOOST_CONTEXT_TEST_TRASH_R2 \
+    "mr    " BOOST_CONTEXT_TEST_GPR(2) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+# define BOOST_CONTEXT_TEST_CLOBBER_R2 , "r2"
+#else
+# define BOOST_CONTEXT_TEST_TRASH_R2
+# define BOOST_CONTEXT_TEST_CLOBBER_R2
+#endif
+
+// r13 is callee-saved on 32-bit AIX and clobbered by the inline switch; the out-of-line
+// .S sources do not preserve r13, so the AIX check is limited to BOOST_USE_INLINE_ASM.
+// r13 is likewise callee-saved and clobbered on 32-bit Darwin.
+#if ( defined(__APPLE__) && defined(__MACH__) ) || \
+    ( defined(_AIX) && defined(BOOST_USE_INLINE_ASM) )
+# define BOOST_CONTEXT_TEST_TRASH_R13 \
+    "mr    " BOOST_CONTEXT_TEST_GPR(13) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+# define BOOST_CONTEXT_TEST_CLOBBER_R13 , "r13"
+#else
+# define BOOST_CONTEXT_TEST_TRASH_R13
+# define BOOST_CONTEXT_TEST_CLOBBER_R13
+#endif
 
 #if ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
 # define BOOST_CONTEXT_TEST_TRASH_FPU \
-    "lfd   %%f0, 0(%0)\n\t" \
-    "fmr   %%f1, %%f0\n\t" \
-    "fmr   %%f2, %%f0\n\t" \
-    "fmr   %%f3, %%f0\n\t" \
-    "fmr   %%f4, %%f0\n\t" \
-    "fmr   %%f5, %%f0\n\t" \
-    "fmr   %%f6, %%f0\n\t" \
-    "fmr   %%f7, %%f0\n\t" \
-    "fmr   %%f8, %%f0\n\t" \
-    "fmr   %%f9, %%f0\n\t" \
-    "fmr   %%f10, %%f0\n\t" \
-    "fmr   %%f11, %%f0\n\t" \
-    "fmr   %%f12, %%f0\n\t" \
-    "fmr   %%f13, %%f0\n\t" \
-    "fmr   %%f14, %%f0\n\t" \
-    "fmr   %%f15, %%f0\n\t" \
-    "fmr   %%f16, %%f0\n\t" \
-    "fmr   %%f17, %%f0\n\t" \
-    "fmr   %%f18, %%f0\n\t" \
-    "fmr   %%f19, %%f0\n\t" \
-    "fmr   %%f20, %%f0\n\t" \
-    "fmr   %%f21, %%f0\n\t" \
-    "fmr   %%f22, %%f0\n\t" \
-    "fmr   %%f23, %%f0\n\t" \
-    "fmr   %%f24, %%f0\n\t" \
-    "fmr   %%f25, %%f0\n\t" \
-    "fmr   %%f26, %%f0\n\t" \
-    "fmr   %%f27, %%f0\n\t" \
-    "fmr   %%f28, %%f0\n\t" \
-    "fmr   %%f29, %%f0\n\t" \
-    "fmr   %%f30, %%f0\n\t" \
-    "fmr   %%f31, %%f0\n\t"
+    "lfd   " BOOST_CONTEXT_TEST_FPR(0) ", 0(%0)\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(1) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(2) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(3) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(4) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(5) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(6) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(7) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(8) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(9) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(10) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(11) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(12) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(13) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(14) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(15) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(16) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(17) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(18) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(19) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(20) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(21) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(22) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(23) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(24) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(25) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(26) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(27) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(28) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(29) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(30) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t" \
+    "fmr   " BOOST_CONTEXT_TEST_FPR(31) ", " BOOST_CONTEXT_TEST_FPR(0) "\n\t"
 # define BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS \
     , "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7", "fr8", "fr9", "fr10", \
       "fr11", "fr12", "fr13", "fr14", "fr15", "fr16", "fr17", "fr18", "fr19", "fr20", \
@@ -242,45 +291,54 @@ static inline __attribute__(( always_inline )) void trash_registers() {
 #endif
 
 // what another context could have left behind in every clobbered register (r0, r6-r12,
-// r14-r29 and, on hard-float, the FPRs); always inlined so that the garbage is in the
-// registers at the switch also without optimization
+// r14-r29, on Darwin r2, on 32-bit AIX or Darwin r13 and, on hard-float, the FPRs);
+// always inlined so that the garbage is in the registers at the switch also without
+// optimization
 static inline __attribute__(( always_inline )) void trash_registers() {
     __asm__ __volatile__(
-        "li    %%r0, 12345\n\t"
-        "mr    %%r6, %%r0\n\t"
-        "mr    %%r7, %%r0\n\t"
-        "mr    %%r8, %%r0\n\t"
-        "mr    %%r9, %%r0\n\t"
-        "mr    %%r10, %%r0\n\t"
-        "mr    %%r11, %%r0\n\t"
-        "mr    %%r12, %%r0\n\t"
-        "mr    %%r14, %%r0\n\t"
-        "mr    %%r15, %%r0\n\t"
-        "mr    %%r16, %%r0\n\t"
-        "mr    %%r17, %%r0\n\t"
-        "mr    %%r18, %%r0\n\t"
-        "mr    %%r19, %%r0\n\t"
-        "mr    %%r20, %%r0\n\t"
-        "mr    %%r21, %%r0\n\t"
-        "mr    %%r22, %%r0\n\t"
-        "mr    %%r23, %%r0\n\t"
-        "mr    %%r24, %%r0\n\t"
-        "mr    %%r25, %%r0\n\t"
-        "mr    %%r26, %%r0\n\t"
-        "mr    %%r27, %%r0\n\t"
-        "mr    %%r28, %%r0\n\t"
-        "mr    %%r29, %%r0\n\t"
+        "li    " BOOST_CONTEXT_TEST_GPR(0) ", 12345\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(6) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(7) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(8) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(9) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(10) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(11) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(12) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(14) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(15) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(16) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(17) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(18) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(19) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(20) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(21) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(22) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(23) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(24) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(25) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(26) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(27) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(28) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        "mr    " BOOST_CONTEXT_TEST_GPR(29) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
+        BOOST_CONTEXT_TEST_TRASH_R2
+        BOOST_CONTEXT_TEST_TRASH_R13
         BOOST_CONTEXT_TEST_TRASH_FPU
         :
         : "r"( & garbage_double)
         : "r0", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "r15", "r16", "r17",
           "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "r28", "r29"
           BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
+          BOOST_CONTEXT_TEST_CLOBBER_R2
+          BOOST_CONTEXT_TEST_CLOBBER_R13
           , "memory", "cc");
 }
 
 # undef BOOST_CONTEXT_TEST_TRASH_FPU
 # undef BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
+# undef BOOST_CONTEXT_TEST_TRASH_R2
+# undef BOOST_CONTEXT_TEST_TRASH_R13
+# undef BOOST_CONTEXT_TEST_CLOBBER_R2
+# undef BOOST_CONTEXT_TEST_CLOBBER_R13
 
 #elif defined(__riscv) && ( __riscv_xlen == 64)
 
@@ -860,11 +918,11 @@ static void set_cw( std::uint16_t v) {
 
 #endif
 
-#if defined(__powerpc__) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
 
 static std::uint32_t get_fpscr() {
     std::uint64_t v;
-    __asm__ __volatile__( "mffs %%f0\n\tstfd %%f0, %0" : "=m"( v) : : "fr0", "memory");
+    __asm__ __volatile__( "mffs " BOOST_CONTEXT_TEST_FPR(0) "\n\tstfd " BOOST_CONTEXT_TEST_FPR(0) ", %0" : "=m"( v) : : "fr0", "memory");
     return static_cast< std::uint32_t >( v);
 }
 
@@ -906,7 +964,7 @@ static void other( ctx::transfer_t t) {
     set_mxcsr( other_mxcsr);
     set_cw( other_cw);
 #endif
-#if defined(__powerpc__) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
     set_fpscr_rn( 2u);
 #endif
 #if defined(__s390x__)
@@ -917,7 +975,7 @@ static void other( ctx::transfer_t t) {
         BOOST_TEST_EQ( get_mxcsr(), other_mxcsr & mxcsr_control);
         BOOST_TEST_EQ( get_cw(), other_cw);
 #endif
-#if defined(__powerpc__) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
         BOOST_TEST_EQ( get_fpscr() & 3u, 2u);
 #endif
 #if defined(__s390x__)
@@ -949,7 +1007,7 @@ static void test_registers() {
     set_mxcsr( main_mxcsr);
     set_cw( main_cw);
 #endif
-#if defined(__powerpc__) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
     set_fpscr_rn( 1u);
 #endif
 #if defined(__s390x__)
@@ -987,7 +1045,7 @@ static void test_registers() {
     set_mxcsr( 0x1f80);
     set_cw( 0x037f);
 #endif
-#if defined(__powerpc__) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
     BOOST_TEST_EQ( get_fpscr() & 3u, 1u);
     set_fpscr_rn( 0u);
 #endif
@@ -996,6 +1054,9 @@ static void test_registers() {
     set_fpc( saved_fpc);
 #endif
 }
+
+#undef BOOST_CONTEXT_TEST_GPR
+#undef BOOST_CONTEXT_TEST_FPR
 
 int main() {
     test_registers();

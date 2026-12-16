@@ -75,6 +75,7 @@
 #  error "inline assembly context switch on Apple arm64 requires Clang"
 # endif
 #elif defined(__APPLE__) && defined(__MACH__) && defined(__x86_64__) && ! defined(__ILP32__)
+#elif defined(_AIX)
 #elif ( defined(_WIN32) || defined(__CYGWIN__) ) && defined(__x86_64__) && ! defined(__ILP32__)
 #elif defined(_WIN32) && defined(__aarch64__) && ! defined(__ILP32__)
 # if ! defined(__clang__)
@@ -82,7 +83,7 @@
 # endif
 #elif defined(_WIN32) && defined(__i386__)
 #else
-# error "inline assembly context switch requires ELF, Apple arm64/x86_64 or Windows arm64/x86_64/i386"
+# error "inline assembly context switch requires ELF, Apple arm64/x86_64, AIX or Windows arm64/x86_64/i386"
 #endif
 
 #if defined(__CET__) && ( __CET__ & 2) && defined(SHADOW_STACK_SYSCALL)

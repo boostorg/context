@@ -13,6 +13,7 @@
 //   x32:            define CET shadow-stack macros
 //   x86_64 LP64:    define CET shadow-stack macros
 //   i386 Windows:   undefine _WIN32
+//   AIX:            undefine _AIX
 //   other supported ELF architectures: invalidate their architecture macro so the
 //                   dispatcher's unsupported-architecture guard fires.
 
@@ -69,6 +70,8 @@
 # define __ILP32__ 1
 #elif defined(_WIN32) && defined(__i386__)
 # undef _WIN32
+#elif defined(_AIX)
+# undef _AIX
 #else
 # error "compile-fail guard test requires a supported inline assembly platform"
 #endif

@@ -731,6 +731,125 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 }}}
 
+#elif defined(_AIX) && defined(__powerpc64__)
+
+// ppc64 SysV XCOFF (AIX). The context-function is at E + 112, where the embedded
+// trampoline loads it; E - 128 leaves room for the linkage and parameter save areas of the
+// helper's frame. The trampoline is part of the asm statement below: Clang's AIX
+// integrated assembler does not support the file-scope section and symbol directives of
+// the ELF target.
+namespace boost {
+namespace context {
+namespace detail {
+
+fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
+{
+    // shift address to the lower 16 byte boundary
+    std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
+    // stack-pointer of the new context when the trampoline is entered; the slot at E + 112
+    // holds the context-function
+    std::uintptr_t const E = top - 128;
+    std::uintptr_t * const entry = reinterpret_cast< std::uintptr_t * >( E);
+    // context-data, laid out as the asm statement in inline_switch() expects it
+    std::uintptr_t * const data = reinterpret_cast< std::uintptr_t * >(
+            E - BOOST_CONTEXT_INLINE_FRAME_SIZE);
+
+    // TOC pointer of this module
+    std::uintptr_t toc;
+    __asm__ __volatile__( "mr %0, 2" : "=r"( toc) );
+    data[0] = 0;
+    data[1] = toc;
+    data[2] = 0;
+    data[3] = 0;
+    // code address of the trampoline embedded in the asm statement below
+    std::uintptr_t tramp;
+    __asm__ __volatile__(
+        "bcl   20, 31, L..bc_mk%=\n\t"
+        "L..bc_mk%=:\n\t"
+        "mflr  %0\n\t"
+        "addi  %0, %0, L..bc_tr%=-L..bc_mk%=\n\t"
+        "b     L..bc_end%=\n\t"
+        "L..bc_tr%=:\n\t"
+        "ld    6, 112(1)\n\t"
+        "bl    .boost_context_inline_entry\n\t"
+        "nop\n\t"
+        "trap\n\t"
+        "L..bc_end%=:"
+        : "=b"( tramp) : : "lr");
+    data[4] = tramp;
+    // null back chain and context-function of the trampoline frame
+    entry[0] = 0;
+    entry[14] = reinterpret_cast< std::uintptr_t >( fn);
+
+    return reinterpret_cast< fcontext_t >( data);
+}
+
+}}}
+
+#elif defined(_AIX)
+
+// ppc32 SysV XCOFF (AIX). The context-function is at E + 56, where the embedded
+// trampoline loads it; E - 64 leaves room for the 24 byte linkage and 32 byte parameter
+// save areas of the helper's frame. The trampoline is part of the asm statement below:
+// Clang's AIX integrated assembler does not support the file-scope section and symbol
+// directives of the ELF target.
+namespace boost {
+namespace context {
+namespace detail {
+
+fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
+{
+    // shift address to the lower 16 byte boundary
+    std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
+    // stack-pointer of the new context when the trampoline is entered; the slot at E + 56
+    // holds the context-function
+    std::uintptr_t const E = top - 64;
+    std::uintptr_t * const entry = reinterpret_cast< std::uintptr_t * >( E);
+    // context-data, laid out as the asm statement in inline_switch() expects it
+    std::uintptr_t * const data = reinterpret_cast< std::uintptr_t * >(
+            E - BOOST_CONTEXT_INLINE_FRAME_SIZE);
+    char * const bytes = reinterpret_cast< char * >( data);
+
+    // TOC pointer of this module
+    std::uintptr_t toc;
+    __asm__ __volatile__( "mr %0, 2" : "=r"( toc) );
+    data[0] = 0;
+    data[1] = toc;
+#if ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
+    // floating point control register of the creating thread at byte offset 8
+    std::uint64_t fpscr;
+    __asm__ __volatile__( "mffs 0\n\tstfd 0, %0" : "=m"( fpscr) : : "fr0", "memory" );
+    *reinterpret_cast< std::uint64_t * >( bytes + 8) = fpscr;
+#else
+    *reinterpret_cast< std::uint64_t * >( bytes + 8) = 0;
+#endif
+    data[4] = 0;
+    data[5] = 0;
+    // code address of the trampoline embedded in the asm statement below
+    std::uintptr_t tramp;
+    __asm__ __volatile__(
+        "bcl   20, 31, L..bc_mk%=\n\t"
+        "L..bc_mk%=:\n\t"
+        "mflr  %0\n\t"
+        "addi  %0, %0, L..bc_tr%=-L..bc_mk%=\n\t"
+        "b     L..bc_end%=\n\t"
+        "L..bc_tr%=:\n\t"
+        "lwz   6, 56(1)\n\t"
+        "bl    .boost_context_inline_entry\n\t"
+        "nop\n\t"
+        "trap\n\t"
+        "L..bc_end%=:"
+        : "=b"( tramp) : : "lr");
+    data[6] = tramp;
+    // null back chain and context-function of the trampoline frame
+    entry[0] = 0;
+    entry[14] = reinterpret_cast< std::uintptr_t >( fn);
+
+    return reinterpret_cast< fcontext_t >( data);
+}
+
+}}}
+
 #elif defined(__sparc__) && defined(__arch64__)
 
 // sparc64 SysV ELF. The context-data is the outgoing argument area at real + 128..167;

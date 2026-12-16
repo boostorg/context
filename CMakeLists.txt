@@ -146,11 +146,12 @@ message(STATUS "Boost.Context: "
   "suffix ${BOOST_CONTEXT_ASM_SUFFIX}, "
   "implementation ${BOOST_CONTEXT_IMPLEMENTATION}")
 
-# The inline assembly implementation exists for the SysV ELF architectures, the x86
-# targets (SysV ELF, x86_64 x32 ELF, x86_64 SysV Mach-O, x86_64/i386 MS PE), the combined
-# Mach-O target and the ARM AAPCS targets (arm ELF, arm64 ELF/Mach-O/PE).
+# The inline assembly implementation exists for the SysV ELF architectures, the PowerPC
+# SysV XCOFF targets, the x86 targets (SysV ELF, x86_64 x32 ELF, x86_64 SysV Mach-O,
+# x86_64/i386 MS PE), the combined Mach-O target and the ARM AAPCS targets (arm ELF,
+# arm64 ELF/Mach-O/PE).
 if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
-  set(_inline_asm_archs ppc32 ppc64 riscv64 s390x sparc64 alpha loongarch64)
+  set(_inline_asm_archs riscv64 s390x sparc64 alpha loongarch64)
   set(_inline_asm_x86_targets x86_64/sysv/elf i386/sysv/elf x86_64/sysv/mach-o x86_64/ms/pe i386/ms/pe x86_64/x32/elf)
   if(BOOST_CONTEXT_ARCHITECTURE IN_LIST _inline_asm_archs)
     if(NOT (BOOST_CONTEXT_ABI STREQUAL sysv AND BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
@@ -158,6 +159,17 @@ if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
     endif()
     if(BOOST_CONTEXT_ARCHITECTURE STREQUAL alpha AND NOT CMAKE_CXX_COMPILER_ID STREQUAL GNU)
       message(FATAL_ERROR "Boost.Context: implementation inline-asm on alpha requires GCC")
+    endif()
+  elseif(BOOST_CONTEXT_ARCHITECTURE STREQUAL ppc32 OR BOOST_CONTEXT_ARCHITECTURE STREQUAL ppc64)
+    if(NOT BOOST_CONTEXT_ABI STREQUAL sysv)
+      message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} requires abi sysv (got ${BOOST_CONTEXT_ABI})")
+    endif()
+    if(BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf OR BOOST_CONTEXT_BINARY_FORMAT STREQUAL xcoff)
+      if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} with binary format ${BOOST_CONTEXT_BINARY_FORMAT} requires GCC or Clang (got ${CMAKE_CXX_COMPILER_ID})")
+      endif()
+    else()
+      message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} supports binary formats elf or xcoff (got ${BOOST_CONTEXT_BINARY_FORMAT})")
     endif()
   elseif(BOOST_CONTEXT_ARCHITECTURE STREQUAL x86_64 OR BOOST_CONTEXT_ARCHITECTURE STREQUAL i386)
     set(_inline_asm_target "${BOOST_CONTEXT_ARCHITECTURE}/${BOOST_CONTEXT_ABI}/${BOOST_CONTEXT_BINARY_FORMAT}")
@@ -197,7 +209,7 @@ if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
       message(FATAL_ERROR "Boost.Context: implementation inline-asm on arm64 with abi aapcs supports binary formats elf, mach-o or pe (got ${BOOST_CONTEXT_BINARY_FORMAT})")
     endif()
   else()
-    message(FATAL_ERROR "Boost.Context: implementation inline-asm is not supported for architecture ${BOOST_CONTEXT_ARCHITECTURE} (requires sysv/elf on ppc32, ppc64, riscv64, s390x, sparc64, alpha or loongarch64, aapcs on arm/arm64, combined mach-o with Clang, or one of: ${_inline_asm_x86_targets})")
+    message(FATAL_ERROR "Boost.Context: implementation inline-asm is not supported for architecture ${BOOST_CONTEXT_ARCHITECTURE} (requires sysv/elf or sysv/xcoff on ppc32/ppc64, sysv/elf on riscv64, s390x, sparc64, alpha or loongarch64, aapcs on arm/arm64, combined mach-o with Clang, or one of: ${_inline_asm_x86_targets})")
   endif()
   unset(_inline_asm_archs)
   unset(_inline_asm_x86_targets)
