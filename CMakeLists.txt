@@ -147,11 +147,11 @@ message(STATUS "Boost.Context: "
   "implementation ${BOOST_CONTEXT_IMPLEMENTATION}")
 
 # The inline assembly implementation exists for the SysV ELF architectures, the x86
-# targets (SysV ELF, x86_64 SysV Mach-O, x86_64 MS PE), the combined Mach-O target and
-# the ARM AAPCS targets (arm ELF, arm64 ELF/Mach-O/PE).
+# targets (SysV ELF, x86_64 SysV Mach-O, x86_64/i386 MS PE), the combined Mach-O target
+# and the ARM AAPCS targets (arm ELF, arm64 ELF/Mach-O/PE).
 if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
   set(_inline_asm_archs ppc32 ppc64 riscv64 s390x sparc64 alpha loongarch64)
-  set(_inline_asm_x86_targets x86_64/sysv/elf i386/sysv/elf x86_64/sysv/mach-o x86_64/ms/pe)
+  set(_inline_asm_x86_targets x86_64/sysv/elf i386/sysv/elf x86_64/sysv/mach-o x86_64/ms/pe i386/ms/pe)
   if(BOOST_CONTEXT_ARCHITECTURE IN_LIST _inline_asm_archs)
     if(NOT (BOOST_CONTEXT_ABI STREQUAL sysv AND BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
       message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} requires sysv/elf with GCC or Clang")

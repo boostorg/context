@@ -1063,6 +1063,14 @@ alias impl_sources
       <architecture>x86
       <binary-format>pe
     ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>ms
+      <address-model>32
+      <architecture>x86
+      <binary-format>pe
+    ;
 
 # fcontext_t with the context switch inlined as GNU inline assembly into the
 # caller (ARM AAPCS); no separately assembled sources.

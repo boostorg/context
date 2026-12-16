@@ -272,6 +272,72 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 }}}
 
+#elif defined(__i386__) && defined(_WIN32)
+
+// i386 MS PE. The context-function is at E where the trampoline loads it.
+__asm__(
+    BOOST_CONTEXT_INLINE_ASM_ATT_BEGIN
+    ".text\n"
+    ".def _boost_context_inline_trampoline; .scl 2; .type 32; .endef\n"
+    ".globl _boost_context_inline_trampoline\n"
+    ".p2align 4\n"
+    "_boost_context_inline_trampoline:\n"
+    "    movl    (%esp), %edx\n"
+    "    pushl   %edx\n"
+    "    pushl   %ecx\n"
+    "    pushl   %esi\n"
+    "    pushl   %eax\n"
+    "    call    _boost_context_inline_entry\n"
+    "    hlt\n"
+    BOOST_CONTEXT_INLINE_ASM_ATT_END);
+
+namespace boost {
+namespace context {
+namespace detail {
+
+fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) )
+{
+    // shift address to the lower 16 byte boundary
+    std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
+    // stack-pointer of the new context when the trampoline is entered; the slot holds the
+    // context-function
+    std::uintptr_t * const entry = reinterpret_cast< std::uintptr_t * >( top - 0x10);
+    // SEH record of the new context
+    std::uintptr_t * const record = reinterpret_cast< std::uintptr_t * >( top - 0x8);
+    // context-data, laid out as the asm statement in inline_switch() expects it
+    std::uintptr_t * const data = reinterpret_cast< std::uintptr_t * >(
+            top - 0x10 - BOOST_CONTEXT_INLINE_FRAME_SIZE);
+
+    // MMX control- and status-word and x87 control-word of the creating thread
+    __asm__ __volatile__(
+        "stmxcsr  0x0(%0)\n\t"
+        "fnstcw   0x4(%0)"
+        : : "r"( data) : "memory");
+    // null frame-pointer terminator
+    data[2] = 0;
+    // resume address: entered by jump_fcontext() and ontop_fcontext()
+    data[3] = reinterpret_cast< std::uintptr_t >( boost_context_inline_trampoline);
+    // terminal SEH record (SEHOP)
+    std::uintptr_t * seh;
+    __asm__ __volatile__( "movl %%fs:0x0, %0" : "=r"( seh) );
+    while ( 0xffffffffu != seh[0]) {
+        seh = reinterpret_cast< std::uintptr_t * >( seh[0]);
+    }
+    record[0] = 0xffffffffu;
+    record[1] = seh[1];
+    // TIB fields of the new context
+    data[4] = reinterpret_cast< std::uintptr_t >( record);
+    data[5] = reinterpret_cast< std::uintptr_t >( sp);
+    data[6] = data[7] = reinterpret_cast< std::uintptr_t >( sp) - size;
+    data[8] = 0;
+    // context-function
+    entry[0] = reinterpret_cast< std::uintptr_t >( fn);
+
+    return reinterpret_cast< fcontext_t >( data);
+}
+
+}}}
+
 #elif defined(__x86_64__) && defined(__APPLE__) && defined(__MACH__)
 
 // x86_64 SysV Mach-O. The context-function is at E where the trampoline loads it.

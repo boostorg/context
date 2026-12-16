@@ -9,7 +9,8 @@
 // state below must make including fcontext.hpp fail on every supported target.
 //   64-bit targets: define __ILP32__
 //   ARM32 targets:  force the Thumb-1 macros
-//   i386:           define CET shadow-stack macros
+//   i386:           define CET shadow-stack macros (ELF)
+//   i386 Windows:   undefine _WIN32
 //   other supported ELF architectures: invalidate their architecture macro so the
 //                   dispatcher's unsupported-architecture guard fires.
 
@@ -56,6 +57,8 @@
 # define __ILP32__ 1
 #elif ( defined(_WIN32) || defined(__CYGWIN__) ) && ( defined(__aarch64__) || defined(__x86_64__) )
 # define __ILP32__ 1
+#elif defined(_WIN32) && defined(__i386__)
+# undef _WIN32
 #else
 # error "compile-fail guard test requires a supported inline assembly platform"
 #endif

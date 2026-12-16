@@ -49,6 +49,7 @@
 # if ! defined(__clang__)
 #  error "inline assembly context switch on Windows arm64 requires Clang"
 # endif
+#elif defined(_WIN32) && defined(__i386__)
 #else
 # error "inline assembly context switch requires ELF, Apple arm64/x86_64 or Windows arm64/x86_64/i386"
 #endif
