@@ -15,6 +15,12 @@ support inline assembler.
 'Inline Assembler']].
 Inlined assembler generates code bloating which is not welcome on embedded
 systems.
+The default fcontext_t implementation therefore uses separately assembled
+functions. On x86_64 Linux (SysV ABI, ELF) with GCC 10 or newer or Clang 12 or
+newer an opt-in inline-assembly implementation is available
+(`BOOST_USE_INLINE_ASM`, b2 property `context-impl=inline-asm`); it moves the
+switch code into each call site at the cost of some code bloat and is not the
+default.
 
 
 [heading fcontext_t]

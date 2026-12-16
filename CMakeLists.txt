@@ -131,8 +131,8 @@ else()
   set(_default_impl fcontext)
 endif()
 
-set(BOOST_CONTEXT_IMPLEMENTATION "${_default_impl}" CACHE STRING "Boost.Context implementation (fcontext, ucontext, winfib)")
-set_property(CACHE BOOST_CONTEXT_IMPLEMENTATION PROPERTY STRINGS fcontext ucontext winfib)
+set(BOOST_CONTEXT_IMPLEMENTATION "${_default_impl}" CACHE STRING "Boost.Context implementation (fcontext, ucontext, winfib, inline-asm)")
+set_property(CACHE BOOST_CONTEXT_IMPLEMENTATION PROPERTY STRINGS fcontext ucontext winfib inline-asm)
 
 unset(_default_impl)
 
@@ -145,6 +145,13 @@ message(STATUS "Boost.Context: "
   "assembler ${BOOST_CONTEXT_ASSEMBLER}, "
   "suffix ${BOOST_CONTEXT_ASM_SUFFIX}, "
   "implementation ${BOOST_CONTEXT_IMPLEMENTATION}")
+
+# The inline assembly implementation only exists for x86_64 SysV ELF with GCC or Clang
+if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
+  if(NOT (BOOST_CONTEXT_ARCHITECTURE STREQUAL x86_64 AND BOOST_CONTEXT_ABI STREQUAL sysv AND BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
+    message(FATAL_ERROR "Boost.Context: implementation inline-asm requires x86_64/sysv/elf with GCC or Clang")
+  endif()
+endif()
 
 # Enable the right assembler
 set(ASM_LANGUAGE)
@@ -211,6 +218,8 @@ if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "fcontext")
 
   enable_language(${ASM_LANGUAGE})
   set_source_files_properties(${ASM_SOURCES} PROPERTIES LANGUAGE ${ASM_LANGUAGE})
+elseif(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
+  set(IMPL_SOURCES src/fcontext.cpp)
 else()
   set(IMPL_SOURCES
     src/continuation.cpp
@@ -268,6 +277,10 @@ endif()
 
 if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "winfib")
   target_compile_definitions(boost_context PUBLIC BOOST_USE_WINFIB=)
+endif()
+
+if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
+  target_compile_definitions(boost_context PUBLIC BOOST_USE_INLINE_ASM=)
 endif()
 
 if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/CMakeLists.txt")

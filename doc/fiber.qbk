@@ -388,7 +388,7 @@ The data (character) is transferred between the two fibers.
 
 
 [#implementation]
-[section Implementations: fcontext_t, ucontext_t and WinFiber]
+[section Implementations: fcontext_t, inline-asm, ucontext_t and WinFiber]
 
 [heading fcontext_t]
 The implementation uses __fcontext__ per default. fcontext_t is based on
@@ -400,6 +400,18 @@ performance than __ucontext__
 [note Because the TIB (thread information block on Windows) is not fully
 described in the MSDN, it might be possible that not all required TIB-parts are
 swapped. Using WinFiber implementation might be an alternative.]
+
+
+[heading inline-asm]
+On x86_64 Linux (SysV ABI, ELF) with GCC 10 or newer or Clang 12 or newer,
+__fib__ can use an opt-in inline-assembly implementation selected with
+`BOOST_USE_INLINE_ASM` and b2 property `context-impl=inline-asm` (CMake
+variable `BOOST_CONTEXT_IMPLEMENTATION=inline-asm`).
+`jump_fcontext()` and `ontop_fcontext()` are emitted as GNU inline assembly at
+the call site instead of calling separately assembled functions, while
+`make_fcontext()` remains in the library.
+The default remains fcontext_t. CET shadow stacks and x32 are not supported;
+[link segmented ['Segmented stacks]] are supported only by __ucontext__.
 
 
 [heading ucontext_t]

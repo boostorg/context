@@ -34,6 +34,11 @@ All functions and classes are contained in the namespace __context_ns__.
 
 [note This library requires C++11!]
 
+[note On x86_64 Linux (SysV ABI, ELF) with GCC 10 or newer or Clang 12 or
+newer, an opt-in [link implementation ['inline-asm]] implementation of the
+context switch is available as an alternative to the default fcontext_t
+implementation.]
+
 [important Windows using fcontext_t: turn off global program optimization (/GL) and change /EHsc (compiler
 assumes that functions declared as extern "C" never throw a C++ exception) to /EHs (tells
 compiler assumes that functions declared as extern "C" may throw an exception).]

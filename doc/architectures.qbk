@@ -26,6 +26,15 @@ architectures:
     [[x86_64]        [SYSV,X32|ELF]   [MS|PE]    [SYSV|MACH-O]  [-]]
 ]
 
+On x86_64 Linux (SysV ABI, ELF) with GCC 10 or newer or Clang 12 or newer, an
+optional [link implementation ['inline-asm]] implementation is also available.
+It emits the context switch as GNU inline assembly at the call site instead of
+calling separately assembled functions, while `make_fcontext()` remains in the
+library. Enable it with `BOOST_USE_INLINE_ASM` and b2 property
+`context-impl=inline-asm` (CMake variable
+`BOOST_CONTEXT_IMPLEMENTATION=inline-asm`); the default remains fcontext_t.
+x32 is not supported by the inline-asm implementation.
+
 [note If the architecture is not supported but the platform provides
 [link implementation __ucontext__], __boost_context__ should be
 compiled with `BOOST_USE_UCONTEXT` and b2 property `context-impl=ucontext`.]

@@ -30,6 +30,18 @@ bjam command line.]
 assumes that functions declared as extern "C" never throw a C++ exception) to /EHs (tells
 compiler assumes that functions declared as extern "C" may throw an exception).]
 
+[heading inline-asm]
+Using [link implementation ['inline-asm]], `jump_fcontext()` and
+`ontop_fcontext()` are emitted as GNU inline assembly at the call site, while
+`make_fcontext()` remains in the library. This implementation requires x86_64
+Linux with the SysV ABI and ELF binary format, GCC 10 or newer or Clang 12 or
+newer. Enable it with `BOOST_USE_INLINE_ASM` and b2 property
+`context-impl=inline-asm` (CMake variable
+`BOOST_CONTEXT_IMPLEMENTATION=inline-asm`); the default remains fcontext_t.
+CET shadow stacks and x32 are not supported and are rejected at compile time;
+other targets and ABIs must use fcontext_t (or ucontext_t where available).
+[link segmented ['Segmented stacks]] are not supported with inline-asm.
+
 Because this library uses C++11 extensively, it requires a compatible compiler.
 Known minimum working versions are as follows: Microsoft Visual Studio 2015
 (msvc-14.0), GCC 4.8 (with -std=c++11), Clang 3.4 (with -std=c++11). Other

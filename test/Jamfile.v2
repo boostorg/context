@@ -75,6 +75,15 @@ rule fcontext-impl ( properties * )
 obj is_libstdcxx : is_libstdcxx.cpp ;
 explicit is_libstdcxx ;
 
+# architecture and address-model are not known yet when a <conditional> rule runs for a
+# default build, so ask the compiler whether the inline assembly implementation applies
+obj is_inline_asm_supported : is_inline_asm_supported.cpp : <define>BOOST_USE_INLINE_ASM ;
+explicit is_inline_asm_supported ;
+
+local only-when-inline-asm-is-supported =
+    [ check-target-builds is_inline_asm_supported "inline assembly context switch" : : <build>no ]
+  ;
+
 local only-when-segmented-stack-is-available =
     [ check-has-flag <cxxflags>-fsplit-stack : <segmented-stacks>on : <build>no ]
     [ check-target-builds is_libstdcxx "is libstdc++" : : <build>no ]
@@ -133,6 +142,25 @@ test-suite minimal :
 
 [ run test_fiber.cpp :
     : :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    [ requires cxx11_auto_declarations
+               cxx11_constexpr
+               cxx11_defaulted_functions
+               cxx11_final
+               cxx11_hdr_thread
+               cxx11_hdr_tuple
+               cxx11_lambdas
+               cxx11_noexcept
+               cxx11_nullptr
+               cxx11_rvalue_references
+               cxx11_template_aliases
+               cxx11_thread_local
+               cxx11_variadic_templates ]
+    : test_fiber_inline_asm ]
+
+[ run test_fiber.cpp :
+    : :
     <conditional>@native-impl
     [ requires cxx11_auto_declarations
                cxx11_constexpr
@@ -188,6 +216,25 @@ test-suite minimal :
 
 [ run test_callcc.cpp :
     : :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    [ requires cxx11_auto_declarations
+               cxx11_constexpr
+               cxx11_defaulted_functions
+               cxx11_final
+               cxx11_hdr_thread
+               cxx11_hdr_tuple
+               cxx11_lambdas
+               cxx11_noexcept
+               cxx11_nullptr
+               cxx11_rvalue_references
+               cxx11_template_aliases
+               cxx11_thread_local
+               cxx11_variadic_templates ]
+    : test_callcc_inline_asm ]
+
+[ run test_callcc.cpp :
+    : :
     <conditional>@native-impl
     [ requires cxx11_auto_declarations
                cxx11_constexpr
@@ -231,6 +278,22 @@ test-suite fc :
 [ run test_fcontext.cpp :
     : :
     ]
+
+[ run test_fcontext.cpp :
+    : :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_inline_asm ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_regs_inline_asm ]
 
 [ run test_fp_terminator.cpp :
     : :
