@@ -16,12 +16,25 @@ import toolset ;
 import config : requires ;
 import boost-context-features ;
 
+rule default_context_impl ( properties * )
+{
+    # Windows ARM64 uses WinFiber unless inline assembly is explicitly requested.
+    if ( <target-os>windows in $(properties) &&
+         <architecture>arm in $(properties) &&
+         <address-model>64 in $(properties) &&
+         ! ( <context-impl>inline-asm in $(properties) ) )
+    {
+        return <context-impl>winfib ;
+    }
+    return ;
+}
+
 project
     : common-requirements <library>$(boost_dependencies)
     : requirements
       <conditional>@boost-context-features.default_abi
       <conditional>@boost-context-features.default_binary_format
-      <target-os>windows,<architecture>arm,<address-model>64:<context-impl>winfib
+      <conditional>@default_context_impl
       <target-os>windows:<define>_WIN32_WINNT=0x0601
       <target-os>linux,<toolset>gcc,<segmented-stacks>on:<cxxflags>-fsplit-stack
       <target-os>linux,<toolset>gcc,<segmented-stacks>on:<cxxflags>-DBOOST_USE_SEGMENTED_STACKS
@@ -1023,6 +1036,41 @@ alias impl_sources
       <address-model>64
       <architecture>s390x
       <binary-format>elf
+    ;
+
+# fcontext_t with the context switch inlined as GNU inline assembly into the
+# caller (ARM AAPCS); no separately assembled sources.
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>aapcs
+      <address-model>64
+      <architecture>arm
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>aapcs
+      <address-model>32
+      <architecture>arm
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>aapcs
+      <address-model>64
+      <architecture>arm
+      <binary-format>mach-o
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>aapcs
+      <address-model>64
+      <architecture>arm
+      <binary-format>pe
     ;
 
 # ucontext_t

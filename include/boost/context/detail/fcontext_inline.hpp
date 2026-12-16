@@ -7,23 +7,24 @@
 #ifndef BOOST_CONTEXT_DETAIL_FCONTEXT_INLINE_H
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_INLINE_H
 
-// jump_fcontext() and ontop_fcontext() as GNU inline assembly (SysV ABI, ELF).
-// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
+// jump_fcontext() and ontop_fcontext() as GNU inline assembly (SysV ELF and ARM AAPCS
+// ELF/Mach-O/PE). Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
 // CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
 // (src/fcontext.cpp) and shares the context-data layout defined by the architecture header.
 //
 // Each architecture supplies `inline_switch()` and the layout of the context-data in
-// boost/context/detail/fcontext_<arch>_sysv_elf_inline.hpp.
+// boost/context/detail/fcontext_<arch>_<abi>_<format>_inline.hpp.
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
 # error "include <boost/context/detail/fcontext.hpp> instead"
 #endif
 
-#if ! ( defined(__GNUC__) || defined(__clang__) ) || ! defined(__ELF__)
-# error "BOOST_USE_INLINE_ASM: requires GCC or Clang and the ELF binary format"
+#if ! ( defined(__GNUC__) || defined(__clang__) )
+# error "BOOST_USE_INLINE_ASM: requires GCC or Clang"
 #endif
 
+#if defined(__ELF__)
 #if defined(__x86_64__) && ! defined(__ILP32__)
 # include <boost/context/detail/fcontext_x86_64_sysv_elf_inline.hpp>
 #elif defined(__i386__)
@@ -42,8 +43,19 @@
 # include <boost/context/detail/fcontext_alpha_sysv_elf_inline.hpp>
 #elif defined(__loongarch64)
 # include <boost/context/detail/fcontext_loongarch64_sysv_elf_inline.hpp>
+#elif defined(__aarch64__) && ! defined(__ILP32__)
+# include <boost/context/detail/fcontext_arm64_aapcs_elf_inline.hpp>
+#elif defined(__arm__)
+# include <boost/context/detail/fcontext_arm_aapcs_elf_inline.hpp>
 #else
 # error "BOOST_USE_INLINE_ASM: unsupported architecture; use context-impl=fcontext"
+#endif
+#elif defined(__APPLE__) && defined(__MACH__) && defined(__aarch64__) && ! defined(__ILP32__)
+# include <boost/context/detail/fcontext_arm64_aapcs_macho_inline.hpp>
+#elif defined(_WIN32) && defined(__aarch64__) && ! defined(__ILP32__)
+# include <boost/context/detail/fcontext_arm64_aapcs_pe_inline.hpp>
+#else
+# error "BOOST_USE_INLINE_ASM: unsupported platform; use context-impl=fcontext"
 #endif
 
 namespace boost {

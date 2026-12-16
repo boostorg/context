@@ -21,7 +21,8 @@
 #if ( ( defined(__x86_64__) && ! defined(__ILP32__) ) || defined(__i386__) || \
       defined(__powerpc__) || ( defined(__riscv) && ( __riscv_xlen == 64) ) || \
       defined(__s390x__) || ( defined(__sparc__) && defined(__arch64__) ) || \
-      ( defined(__alpha__) && ! defined(__clang__) ) || defined(__loongarch64) ) && \
+      ( defined(__alpha__) && ! defined(__clang__) ) || defined(__loongarch64) || \
+      ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__arm__) ) && \
     ( defined(__GNUC__) || defined(__clang__) ) && ! defined(_WIN32)
 
 #include <cstddef>
@@ -650,6 +651,180 @@ static inline __attribute__(( always_inline )) void trash_registers() {
           "$f21", "$f22", "$f23", "$f24", "$f25", "$f26", "$f27", "$f28", "$f29", "$f30",
           "memory");
 }
+
+#elif defined(__aarch64__) && ! defined(__ILP32__)
+
+#if defined(__APPLE__) || defined(__ANDROID__) || defined(__Fuchsia__)
+# define BOOST_CONTEXT_TEST_ARM64_X18
+# define BOOST_CONTEXT_TEST_ARM64_X18_CLOBBER
+#else
+# define BOOST_CONTEXT_TEST_ARM64_X18 "mov   x18, x3\n\t"
+# define BOOST_CONTEXT_TEST_ARM64_X18_CLOBBER , "x18"
+#endif
+
+// what another context could have left behind in every clobbered register (x3-x17,
+// x19-x28, x30 and v0-v31); always inlined so that the garbage is in the registers at
+// the switch also without optimization
+static inline __attribute__(( always_inline )) void trash_registers() {
+    __asm__ __volatile__(
+        "movz  x3, #0xdead\n\t"
+        "movk  x3, #0xbeef, lsl #16\n\t"
+        "movk  x3, #0xdead, lsl #32\n\t"
+        "movk  x3, #0xbeef, lsl #48\n\t"
+        "mov   x4, x3\n\t"
+        "mov   x5, x3\n\t"
+        "mov   x6, x3\n\t"
+        "mov   x7, x3\n\t"
+        "mov   x8, x3\n\t"
+        "mov   x9, x3\n\t"
+        "mov   x10, x3\n\t"
+        "mov   x11, x3\n\t"
+        "mov   x12, x3\n\t"
+        "mov   x13, x3\n\t"
+        "mov   x14, x3\n\t"
+        "mov   x15, x3\n\t"
+        "mov   x16, x3\n\t"
+        "mov   x17, x3\n\t"
+        BOOST_CONTEXT_TEST_ARM64_X18
+        "mov   x19, x3\n\t"
+        "mov   x20, x3\n\t"
+        "mov   x21, x3\n\t"
+        "mov   x22, x3\n\t"
+        "mov   x23, x3\n\t"
+        "mov   x24, x3\n\t"
+        "mov   x25, x3\n\t"
+        "mov   x26, x3\n\t"
+        "mov   x27, x3\n\t"
+        "mov   x28, x3\n\t"
+        "mov   x30, x3\n\t"
+        "fmov  d0, x3\n\t"
+        "fmov  d1, x3\n\t"
+        "fmov  d2, x3\n\t"
+        "fmov  d3, x3\n\t"
+        "fmov  d4, x3\n\t"
+        "fmov  d5, x3\n\t"
+        "fmov  d6, x3\n\t"
+        "fmov  d7, x3\n\t"
+        "fmov  d8, x3\n\t"
+        "fmov  d9, x3\n\t"
+        "fmov  d10, x3\n\t"
+        "fmov  d11, x3\n\t"
+        "fmov  d12, x3\n\t"
+        "fmov  d13, x3\n\t"
+        "fmov  d14, x3\n\t"
+        "fmov  d15, x3\n\t"
+        "fmov  d16, x3\n\t"
+        "fmov  d17, x3\n\t"
+        "fmov  d18, x3\n\t"
+        "fmov  d19, x3\n\t"
+        "fmov  d20, x3\n\t"
+        "fmov  d21, x3\n\t"
+        "fmov  d22, x3\n\t"
+        "fmov  d23, x3\n\t"
+        "fmov  d24, x3\n\t"
+        "fmov  d25, x3\n\t"
+        "fmov  d26, x3\n\t"
+        "fmov  d27, x3\n\t"
+        "fmov  d28, x3\n\t"
+        "fmov  d29, x3\n\t"
+        "fmov  d30, x3\n\t"
+        "fmov  d31, x3"
+        :
+        :
+        : "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14",
+          "x15", "x16", "x17" BOOST_CONTEXT_TEST_ARM64_X18_CLOBBER, "x19", "x20", "x21",
+          "x22", "x23", "x24", "x25", "x26", "x27", "x28", "x30", "v0", "v1", "v2", "v3",
+          "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15",
+          "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", "v24", "v25", "v26",
+          "v27", "v28", "v29", "v30", "v31", "memory", "cc");
+}
+
+# undef BOOST_CONTEXT_TEST_ARM64_X18
+# undef BOOST_CONTEXT_TEST_ARM64_X18_CLOBBER
+
+#elif defined(__arm__)
+
+#if defined(__VFP_FP__) && ! defined(__SOFTFP__)
+# define BOOST_CONTEXT_TEST_TRASH_FPU \
+    "vldr  d0, [%0]\n\t" \
+    "vldr  d1, [%0]\n\t" \
+    "vldr  d2, [%0]\n\t" \
+    "vldr  d3, [%0]\n\t" \
+    "vldr  d4, [%0]\n\t" \
+    "vldr  d5, [%0]\n\t" \
+    "vldr  d6, [%0]\n\t" \
+    "vldr  d7, [%0]\n\t" \
+    "vldr  d8, [%0]\n\t" \
+    "vldr  d9, [%0]\n\t" \
+    "vldr  d10, [%0]\n\t" \
+    "vldr  d11, [%0]\n\t" \
+    "vldr  d12, [%0]\n\t" \
+    "vldr  d13, [%0]\n\t" \
+    "vldr  d14, [%0]\n\t" \
+    "vldr  d15, [%0]\n\t" \
+    BOOST_CONTEXT_TEST_TRASH_FPU_D16
+# if defined(__ARM_NEON)
+#  define BOOST_CONTEXT_TEST_TRASH_FPU_D16 \
+    "vldr  d16, [%0]\n\t" \
+    "vldr  d17, [%0]\n\t" \
+    "vldr  d18, [%0]\n\t" \
+    "vldr  d19, [%0]\n\t" \
+    "vldr  d20, [%0]\n\t" \
+    "vldr  d21, [%0]\n\t" \
+    "vldr  d22, [%0]\n\t" \
+    "vldr  d23, [%0]\n\t" \
+    "vldr  d24, [%0]\n\t" \
+    "vldr  d25, [%0]\n\t" \
+    "vldr  d26, [%0]\n\t" \
+    "vldr  d27, [%0]\n\t" \
+    "vldr  d28, [%0]\n\t" \
+    "vldr  d29, [%0]\n\t" \
+    "vldr  d30, [%0]\n\t" \
+    "vldr  d31, [%0]\n\t"
+# else
+#  define BOOST_CONTEXT_TEST_TRASH_FPU_D16
+# endif
+# define BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS \
+    , "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9", "d10", "d11", \
+      "d12", "d13", "d14", "d15", "d16", "d17", "d18", "d19", "d20", "d21", "d22", \
+      "d23", "d24", "d25", "d26", "d27", "d28", "d29", "d30", "d31"
+#else
+# define BOOST_CONTEXT_TEST_TRASH_FPU
+# define BOOST_CONTEXT_TEST_TRASH_FPU_D16
+# define BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
+#endif
+
+// what another context could have left behind in every clobbered register (r3-r6,
+// r8, r10, r12, r14 and, in VFP mode, the D registers); always inlined so that the
+// garbage is in the registers at the switch also without optimization
+static inline __attribute__(( always_inline )) void trash_registers() {
+#if defined(__clang__)
+# pragma clang diagnostic push
+# pragma clang diagnostic ignored "-Winline-asm"
+#endif
+    __asm__ __volatile__(
+        BOOST_CONTEXT_TEST_TRASH_FPU
+        "mov   r3, #123\n\t"
+        "mov   r4, r3\n\t"
+        "mov   r5, r3\n\t"
+        "mov   r6, r3\n\t"
+        "mov   r8, r3\n\t"
+        "mov   r10, r3\n\t"
+        "mov   r12, r3\n\t"
+        "mov   r14, r3"
+        :
+        : "r"( & garbage_double)
+        : "r3", "r4", "r5", "r6", "r8", "r10", "r12", "r14"
+          BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
+          , "memory", "cc");
+#if defined(__clang__)
+# pragma clang diagnostic pop
+#endif
+}
+
+# undef BOOST_CONTEXT_TEST_TRASH_FPU
+# undef BOOST_CONTEXT_TEST_TRASH_FPU_D16
+# undef BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
 
 #endif
 

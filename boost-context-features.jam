@@ -59,8 +59,16 @@ rule default_abi ( properties * )
 
     if $(target-os)
     {
-        if <target-os>windows in $(properties) { tmp = ms ; }
-        else if <target-os>cygwin in $(properties) { tmp = ms ; }
+        if <target-os>windows in $(properties)
+        {
+            if <architecture>arm in $(properties) { tmp = aapcs ; }
+            else { tmp = ms ; }
+        }
+        else if <target-os>cygwin in $(properties)
+        {
+            if <architecture>arm in $(properties) { tmp = aapcs ; }
+            else { tmp = ms ; }
+        }
         else if $(arch)
         {
             if <architecture>arm in $(properties) { tmp = aapcs ; }

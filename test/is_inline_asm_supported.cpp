@@ -4,31 +4,50 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
-// Platform check for the inline assembly implementation: SysV ELF on Linux with a supported
-// architecture and compiler. Mirrors the #error conditions at the top of
-// boost/context/detail/fcontext_inline.hpp and the architecture headers without including
-// any Boost header, so that a compile error in the implementation itself makes the
-// inline-asm tests fail to build instead of silently disabling them.
+// Platform check for the inline assembly implementation: ELF architectures, Apple arm64
+// and Windows arm64 with a supported compiler. Mirrors the #error conditions at the top
+// of boost/context/detail/fcontext_inline.hpp and the architecture headers without
+// including any Boost header, so that a compile error in the implementation itself makes
+// the inline-asm tests fail to build instead of silently disabling them.
 
 #if ! defined(BOOST_USE_INLINE_ASM)
 # error "BOOST_USE_INLINE_ASM is not defined"
 #endif
 
-#if ! defined(__linux__) || ! defined(__ELF__)
-# error "inline assembly context switch requires SysV ELF on Linux"
-#endif
-
-#if defined(__x86_64__) && ! defined(__ILP32__)
-#elif defined(__i386__)
-#elif defined(__powerpc64__)
-#elif defined(__powerpc__)
-#elif defined(__riscv) && ( __riscv_xlen == 64)
-#elif defined(__s390x__)
-#elif defined(__sparc__) && defined(__arch64__)
-#elif defined(__alpha__)
-#elif defined(__loongarch64)
+#if defined(__ELF__)
+# if defined(__x86_64__) && ! defined(__ILP32__)
+# elif defined(__i386__)
+# elif defined(__powerpc64__)
+# elif defined(__powerpc__)
+# elif defined(__riscv) && ( __riscv_xlen == 64)
+# elif defined(__s390x__)
+# elif defined(__sparc__) && defined(__arch64__)
+# elif defined(__alpha__)
+# elif defined(__loongarch64)
+# elif defined(__aarch64__) && ! defined(__ILP32__)
+# elif defined(__arm__)
+#  if ! defined(__ARM_ARCH) || __ARM_ARCH < 5
+#   error "inline assembly context switch on arm requires ARMv5 or later"
+#  endif
+#  if defined(__thumb__) && ! defined(__thumb2__)
+#   error "inline assembly context switch on arm does not support Thumb-1"
+#  endif
+#  if ! ( defined(__VFP_FP__) || defined(__SOFTFP__) )
+#   error "inline assembly context switch on arm requires a supported floating-point ABI"
+#  endif
+# else
+#  error "inline assembly context switch requires a supported architecture"
+# endif
+#elif defined(__APPLE__) && defined(__MACH__) && defined(__aarch64__) && ! defined(__ILP32__)
+# if ! defined(__clang__)
+#  error "inline assembly context switch on Apple arm64 requires Clang"
+# endif
+#elif defined(_WIN32) && defined(__aarch64__) && ! defined(__ILP32__)
+# if ! defined(__clang__)
+#  error "inline assembly context switch on Windows arm64 requires Clang"
+# endif
 #else
-# error "inline assembly context switch requires a supported architecture"
+# error "inline assembly context switch requires ELF, Apple arm64 or Windows arm64"
 #endif
 
 #if defined(__alpha__) && defined(__clang__)
