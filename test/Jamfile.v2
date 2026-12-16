@@ -84,6 +84,22 @@ local only-when-inline-asm-is-supported =
     [ check-target-builds is_inline_asm_supported "inline assembly context switch" : : <build>no ]
   ;
 
+local inline-asm-cxx11-requires =
+    [ requires cxx11_auto_declarations
+               cxx11_constexpr
+               cxx11_defaulted_functions
+               cxx11_final
+               cxx11_hdr_thread
+               cxx11_hdr_tuple
+               cxx11_lambdas
+               cxx11_noexcept
+               cxx11_nullptr
+               cxx11_rvalue_references
+               cxx11_template_aliases
+               cxx11_thread_local
+               cxx11_variadic_templates ]
+  ;
+
 local only-when-segmented-stack-is-available =
     [ check-has-flag <cxxflags>-fsplit-stack : <segmented-stacks>on : <build>no ]
     [ check-target-builds is_libstdcxx "is libstdc++" : : <build>no ]
@@ -161,6 +177,22 @@ test-suite minimal :
 
 [ run test_fiber.cpp :
     : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    $(inline-asm-cxx11-requires)
+    : test_fiber_inline_asm_debug ]
+
+[ run test_fiber.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    $(inline-asm-cxx11-requires)
+    : test_fiber_inline_asm_space ]
+
+[ run test_fiber.cpp :
+    : :
     <conditional>@native-impl
     [ requires cxx11_auto_declarations
                cxx11_constexpr
@@ -235,6 +267,22 @@ test-suite minimal :
 
 [ run test_callcc.cpp :
     : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    $(inline-asm-cxx11-requires)
+    : test_callcc_inline_asm_debug ]
+
+[ run test_callcc.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    $(inline-asm-cxx11-requires)
+    : test_callcc_inline_asm_space ]
+
+[ run test_callcc.cpp :
+    : :
     <conditional>@native-impl
     [ requires cxx11_auto_declarations
                cxx11_constexpr
@@ -285,6 +333,20 @@ test-suite fc :
     $(only-when-inline-asm-is-supported)
     : test_fcontext_inline_asm ]
 
+[ run test_fcontext.cpp :
+    : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_inline_asm_debug ]
+
+[ run test_fcontext.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_inline_asm_space ]
+
 [ run test_fcontext_regs.cpp :
     : :
     ]
@@ -295,11 +357,64 @@ test-suite fc :
     $(only-when-inline-asm-is-supported)
     : test_fcontext_regs_inline_asm ]
 
+[ run test_fcontext_regs.cpp :
+    : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_regs_inline_asm_debug ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_regs_inline_asm_space ]
+
+[ run test_inline_asm.cpp :
+    : :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    : test_inline_asm ]
+
+[ run test_inline_asm.cpp :
+    : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    : test_inline_asm_debug ]
+
+[ run test_inline_asm.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    : test_inline_asm_space ]
+
+[ compile-fail test_inline_asm_compile_fail.cpp :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    : test_inline_asm_compile_fail ]
+
 [ run test_fp_terminator.cpp :
     : :
     <context-impl>inline-asm
     $(only-when-inline-asm-is-supported)
     : test_fp_terminator_inline_asm ]
+
+[ run test_fp_terminator.cpp :
+    : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    : test_fp_terminator_inline_asm_debug ]
+
+[ run test_fp_terminator.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    : test_fp_terminator_inline_asm_space ]
 
 [ run test_fp_terminator.cpp :
     : :
