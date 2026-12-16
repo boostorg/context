@@ -526,7 +526,6 @@ void test_uncaught_exceptions() {
                 };
                 scope_test scope( i);
                 return std::move( f).resume();
-                i = 84;
         }};
         f = std::move(f).resume();
     }
