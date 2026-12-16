@@ -525,9 +525,9 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 }}}
 
-#elif defined(__powerpc64__)
+#elif defined(__powerpc64__) && defined(__ELF__)
 
-// ppc64 SysV ELF (ELFv1 and ELFv2). The context-function is at E + 112, where the
+// ppc64 SysV ELF (ELFv1 and ELFv2) only. The context-function is at E + 112, where the
 // trampoline loads it; E - 128 leaves room for the linkage and parameter save areas of the
 // helper's frame.
 __asm__(
@@ -673,9 +673,9 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 }}}
 
-#elif defined(__powerpc__)
+#elif defined(__powerpc__) && defined(__ELF__)
 
-// ppc32 SysV ELF. The context-function is at E + 8, where the trampoline loads it;
+// ppc32 SysV ELF only. The context-function is at E + 8, where the trampoline loads it;
 // E - 16 leaves room for the linkage area of the helper's frame.
 __asm__(
     ".pushsection .text\n"
