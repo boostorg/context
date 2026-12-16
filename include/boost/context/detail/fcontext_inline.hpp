@@ -8,8 +8,8 @@
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_INLINE_H
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (SysV ELF, x86_64 SysV
-// Mach-O and ARM AAPCS ELF/Mach-O/PE). Selected with BOOST_USE_INLINE_ASM (b2:
-// context-impl=inline-asm, CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm);
+// Mach-O, x86_64 MS PE and ARM AAPCS ELF/Mach-O/PE). Selected with BOOST_USE_INLINE_ASM
+// (b2: context-impl=inline-asm, CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm);
 // make_fcontext() stays in the library (src/fcontext.cpp) and shares the context-data
 // layout defined by the architecture header.
 //
@@ -57,6 +57,8 @@
 # include <boost/context/detail/fcontext_x86_64_sysv_macho_inline.hpp>
 #elif defined(_WIN32) && defined(__aarch64__) && ! defined(__ILP32__)
 # include <boost/context/detail/fcontext_arm64_aapcs_pe_inline.hpp>
+#elif ( defined(_WIN32) || defined(__CYGWIN__) ) && defined(__x86_64__) && ! defined(__ILP32__)
+# include <boost/context/detail/fcontext_x86_64_ms_pe_inline.hpp>
 #else
 # error "BOOST_USE_INLINE_ASM: unsupported platform; use context-impl=fcontext"
 #endif

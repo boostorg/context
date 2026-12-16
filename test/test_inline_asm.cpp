@@ -75,6 +75,7 @@
 #  error "inline assembly context switch on Apple arm64 requires Clang"
 # endif
 #elif defined(__APPLE__) && defined(__MACH__) && defined(__x86_64__) && ! defined(__ILP32__)
+#elif ( defined(_WIN32) || defined(__CYGWIN__) ) && defined(__x86_64__) && ! defined(__ILP32__)
 #elif defined(_WIN32) && defined(__aarch64__) && ! defined(__ILP32__)
 # if ! defined(__clang__)
 #  error "inline assembly context switch on Windows arm64 requires Clang"

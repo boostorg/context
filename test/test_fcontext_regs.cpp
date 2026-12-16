@@ -23,7 +23,7 @@
       defined(__s390x__) || ( defined(__sparc__) && defined(__arch64__) ) || \
       ( defined(__alpha__) && ! defined(__clang__) ) || defined(__loongarch64) || \
       ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__arm__) ) && \
-    ( defined(__GNUC__) || defined(__clang__) ) && ! defined(_WIN32)
+    ( defined(__GNUC__) || defined(__clang__) ) && ( ! defined(_WIN32) || defined(__x86_64__) || defined(__i386__) )
 
 #include <cstddef>
 #include <cstdint>
@@ -897,9 +897,9 @@ static void set_fpc( std::uint32_t v) {
 static void other( ctx::transfer_t t) {
     // context-function entry matches the ABI: x86_64 (rsp + 8) % 16 == 0, frame address 16
     // byte aligned; i386 (esp + 4) % 16 == 0, frame address after push ebp is 8 mod 16
-#if defined(__x86_64__)
+#if defined(__x86_64__) && ! defined(_WIN32) && ! defined(__CYGWIN__)
     BOOST_TEST_EQ( reinterpret_cast< std::uintptr_t >( __builtin_frame_address( 0) ) % 16, 0u);
-#elif defined(__i386__)
+#elif defined(__i386__) && ! defined(_WIN32)
     BOOST_TEST_EQ( reinterpret_cast< std::uintptr_t >( __builtin_frame_address( 0) ) % 16, 8u);
 #endif
 #if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
