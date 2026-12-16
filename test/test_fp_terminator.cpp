@@ -15,12 +15,15 @@
 // slot and faults in the guard page (test crashes). With the terminator zeroed, the walk stops
 // cleanly at the fiber entry and the test passes.
 //
-// Meaningful on arm64 (aapcs frame-pointer chain via x29); a no-op elsewhere.
+// Meaningful on arm64 (aapcs frame-pointer chain via x29) and on x86_64 inline-asm
+// (ELF, Mach-O); a no-op elsewhere.
 
 #include <boost/context/detail/fcontext.hpp>
 #include <boost/core/lightweight_test.hpp>
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || \
+    ( defined(BOOST_USE_INLINE_ASM) && defined(__x86_64__) && ! defined(__ILP32__) && \
+      ( defined(__ELF__) || ( defined(__APPLE__) && defined(__MACH__) ) ) )
 
 #include <cstddef>
 #include <cstdint>

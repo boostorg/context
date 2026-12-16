@@ -40,7 +40,7 @@ transfer_t ontop_fcontext( fcontext_t const to, void * vp, transfer_t (* fn)( tr
 }
 }}}
 
-#elif defined(__x86_64__)
+#elif defined(__x86_64__) && defined(__ELF__) && ! defined(__ILP32__)
 
 // x86_64 SysV ELF. jump_fcontext() and ontop_fcontext() are inline functions, the layout of
 // the context-data written by make_fcontext() is described in
@@ -140,9 +140,10 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 #else // BOOST_USE_INLINE_ASM, architectures other than x86_64
 
-// Non-x86_64 architectures: SysV/AAPCS ELF and ARM AAPCS Mach-O/PE. jump_fcontext() and
-// ontop_fcontext() are inline functions, the layout of the context-data written by
-// make_fcontext() is described in boost/context/detail/fcontext_<arch>_<abi>_<format>_inline.hpp.
+// All targets except x86_64 SysV ELF (LP64): SysV/AAPCS ELF and ARM AAPCS Mach-O/PE.
+// jump_fcontext() and ontop_fcontext() are inline functions, the layout of the
+// context-data written by make_fcontext() is described in
+// boost/context/detail/fcontext_<arch>_<abi>_<format>_inline.hpp.
 
 #include <cstddef>
 #include <cstdint>
@@ -153,7 +154,7 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 #endif
 
 // Hidden visibility is not an attribute of PE symbols
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__CYGWIN__)
 # define BOOST_CONTEXT_INLINE_HIDDEN
 #else
 # define BOOST_CONTEXT_INLINE_HIDDEN __attribute__(( visibility( "hidden")))
@@ -164,11 +165,11 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 // context-function in a frame slot. The trampoline loads it and calls this helper with the
 // C calling convention, so the context-function and the pending ontop call are ordinary
 // C++ calls.
-extern "C" BOOST_NORETURN void boost_context_inline_entry(
+extern "C" BOOST_NORETURN void BOOST_CONTEXT_CALLDECL boost_context_inline_entry(
         void * fctx, void * vp, boost::context::detail::transfer_t (* fn)( boost::context::detail::transfer_t),
         void (* ctxfn)( boost::context::detail::transfer_t) )
         noexcept BOOST_CONTEXT_INLINE_HIDDEN __attribute__(( used));
-extern "C" BOOST_NORETURN void boost_context_inline_entry(
+extern "C" BOOST_NORETURN void BOOST_CONTEXT_CALLDECL boost_context_inline_entry(
         void * fctx, void * vp, boost::context::detail::transfer_t (* fn)( boost::context::detail::transfer_t),
         void (* ctxfn)( boost::context::detail::transfer_t) ) noexcept {
     boost::context::detail::transfer_t t = { fctx, vp };
@@ -183,11 +184,20 @@ extern "C" BOOST_NORETURN void boost_context_inline_entry(
 #endif
 }
 
+// clang-cl parses file-scope asm in Intel syntax (-x86-asm-syntax=intel)
+#if defined(_MSC_VER) && ( defined(__i386__) || defined(__x86_64__) )
+# define BOOST_CONTEXT_INLINE_ASM_ATT_BEGIN ".att_syntax\n"
+# define BOOST_CONTEXT_INLINE_ASM_ATT_END ".intel_syntax noprefix\n"
+#else
+# define BOOST_CONTEXT_INLINE_ASM_ATT_BEGIN
+# define BOOST_CONTEXT_INLINE_ASM_ATT_END
+#endif
+
 // Code address of the trampoline. A data symbol, so its address is a code address on
 // ELFv1 as well.
 extern "C" char const boost_context_inline_trampoline[] BOOST_CONTEXT_INLINE_HIDDEN;
 
-#if defined(__i386__)
+#if defined(__i386__) && defined(__ELF__)
 
 # if defined(__CET__) && ( __CET__ & 1)
 #  define BOOST_CONTEXT_ENDBR "    endbr32\n"
