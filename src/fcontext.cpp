@@ -272,6 +272,59 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 }}}
 
+#elif defined(__x86_64__) && defined(__APPLE__) && defined(__MACH__)
+
+// x86_64 SysV Mach-O. The context-function is at E where the trampoline loads it.
+__asm__(
+    ".pushsection __TEXT,__text,regular,pure_instructions\n"
+    ".globl _boost_context_inline_trampoline\n"
+    ".private_extern _boost_context_inline_trampoline\n"
+    ".p2align 4\n"
+    "_boost_context_inline_trampoline:\n"
+    "    .cfi_startproc\n"
+    "    .cfi_undefined rip\n"
+    "    movq    %rax, %rdi\n"
+    "    movq    %rcx, %rdx\n"
+    "    movq    (%rsp), %rcx\n"
+    "    call    _boost_context_inline_entry\n"
+    "    hlt\n"
+    "    .cfi_endproc\n"
+    ".popsection\n");
+
+namespace boost {
+namespace context {
+namespace detail {
+
+fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
+{
+    // shift address to the lower 16 byte boundary
+    std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
+    // stack-pointer of the new context when the trampoline is entered; the slot holds the
+    // context-function
+    std::uintptr_t * const entry = reinterpret_cast< std::uintptr_t * >( top - 0x10);
+    // context-data, laid out as the asm statement in inline_switch() expects it
+    std::uintptr_t * const data = reinterpret_cast< std::uintptr_t * >(
+            top - 0x10 - BOOST_CONTEXT_INLINE_FRAME_SIZE);
+
+    // MMX control- and status-word and x87 control-word of the creating thread
+    __asm__ __volatile__(
+        "stmxcsr  0x0(%0)\n\t"
+        "fnstcw   0x4(%0)"
+        : : "r"( data) : "memory");
+    // no TLS stack guard on Darwin
+    data[1] = 0;
+    // null frame-pointer terminator
+    data[2] = 0;
+    // resume address: entered by jump_fcontext() and ontop_fcontext()
+    data[3] = reinterpret_cast< std::uintptr_t >( boost_context_inline_trampoline);
+    // context-function
+    entry[0] = reinterpret_cast< std::uintptr_t >( fn);
+
+    return reinterpret_cast< fcontext_t >( data);
+}
+
+}}}
+
 #elif defined(__powerpc64__)
 
 // ppc64 SysV ELF (ELFv1 and ELFv2). The context-function is at E + 112, where the

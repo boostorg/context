@@ -1039,6 +1039,24 @@ alias impl_sources
     ;
 
 # fcontext_t with the context switch inlined as GNU inline assembly into the
+# caller (Intel targets other than SysV ELF); no separately assembled sources.
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>x86
+      <binary-format>mach-o
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <architecture>arm+x86
+      <binary-format>mach-o
+    ;
+
+# fcontext_t with the context switch inlined as GNU inline assembly into the
 # caller (ARM AAPCS); no separately assembled sources.
 alias impl_sources
     : fcontext.cpp

@@ -52,7 +52,7 @@
 # elif defined(__loongarch64)
 #  undef __loongarch64
 # endif
-#elif defined(__APPLE__) && defined(__MACH__) && defined(__aarch64__)
+#elif defined(__APPLE__) && defined(__MACH__) && ( defined(__aarch64__) || defined(__x86_64__) )
 # define __ILP32__ 1
 #elif defined(_WIN32) && defined(__aarch64__)
 # define __ILP32__ 1

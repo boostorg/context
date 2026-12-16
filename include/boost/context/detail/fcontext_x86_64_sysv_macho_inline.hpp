@@ -1,0 +1,152 @@
+
+//          Copyright 2026.
+// Distributed under the Boost Software License, Version 1.0.
+//    (See accompanying file LICENSE_1_0.txt or copy at
+//          http://www.boost.org/LICENSE_1_0.txt)
+
+#ifndef BOOST_CONTEXT_DETAIL_FCONTEXT_X86_64_SYSV_MACHO_INLINE_H
+#define BOOST_CONTEXT_DETAIL_FCONTEXT_X86_64_SYSV_MACHO_INLINE_H
+
+// jump_fcontext() and ontop_fcontext() as GNU inline assembly (x86_64, SysV, Mach-O).
+// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
+// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
+// (src/fcontext.cpp) and shares the context-data layout defined here.
+//
+// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// It declares every register but rsp and rbp as clobbered (the resumed context may have
+// changed all of them), so the compiler spills exactly what is live at the call site; the
+// asm itself only saves rbp and the FP control words. Darwin has no TLS stack guard.
+//
+// Context-data. A fcontext_t addresses its lowest byte. It is placed
+// BOOST_CONTEXT_INLINE_FRAME_SIZE bytes below the stack-pointer E the suspended context had
+// at its asm statement, which skips the 128 byte red zone of the caller:
+//
+//    0x00  mxcsr                  (skipped with BOOST_USE_TSX)
+//    0x04  x87 control-word       (skipped with BOOST_USE_TSX)
+//    0x08  unused
+//    0x10  rbp
+//    0x18  resume address         (the `1:` label of the suspending asm statement)
+//
+// A suspended context is entered with rax = fctx of the context that left, rsi = its `vp`,
+// rcx = its `fn` (0 for jump_fcontext), rbp restored and rsp == E. Every asm statement has
+// this very register contract at its resume label, so a context suspended in one statement
+// is resumable from any other.
+//
+// ontop_fcontext() resumes like jump_fcontext() and passes `fn` along in rcx. The resumed
+// context calls `fn` itself directly behind its asm statement and returns the result in
+// place of the transfer_t it was resumed with. `fn` thus runs on the target stack as an
+// ordinary call from compiler generated code: an exception it throws (resume_with(),
+// forced_unwind of ~fiber()) unwinds through the call frames of the target, and the asm
+// statements need no unwind information. A debugger or profiler that interrupts the
+// context inside the few instructions of the asm statement can not unwind it.
+
+#include <boost/config.hpp>
+
+// needs transfer_t, which fcontext.hpp defines before it includes this header
+#if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
+# error "include <boost/context/detail/fcontext.hpp> instead"
+#endif
+
+#if ! defined(__x86_64__) || defined(__ILP32__) || ! defined(__APPLE__) || \
+    ! defined(__MACH__) || ! ( defined(__GNUC__) || defined(__clang__) )
+# error "BOOST_USE_INLINE_ASM: only x86_64 SysV Mach-O with GCC/Clang"
+#endif
+
+#if defined(__clang__)
+# if __clang_major__ < 12
+#  error "BOOST_USE_INLINE_ASM requires Clang >= 12"
+# endif
+#elif __GNUC__ < 10
+# error "BOOST_USE_INLINE_ASM requires GCC >= 10"
+#endif
+
+// bytes between the stack-pointer of a suspended context and its context-data
+#define BOOST_CONTEXT_INLINE_FRAME_SIZE 0xa0
+
+#define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
+
+// MXCSR and x87 control-word
+#if ! defined(BOOST_USE_TSX)
+# define BOOST_CONTEXT_INLINE_SAVE_FPU \
+    "stmxcsr  (%%rsp)\n\t" \
+    "fnstcw   0x4(%%rsp)\n\t"
+# define BOOST_CONTEXT_INLINE_RESTORE_FPU \
+    "ldmxcsr  (%%rsp)\n\t" \
+    "fldcw    0x4(%%rsp)\n\t"
+#else
+# define BOOST_CONTEXT_INLINE_SAVE_FPU
+# define BOOST_CONTEXT_INLINE_RESTORE_FPU
+#endif
+
+// Everything the SysV ABI treats as caller-saved plus the callee-saved registers that are
+// not preserved by the switch. rax, rcx, rsi and rdi are operands, rsp and rbp are
+// restored by the asm. An asm statement is no call: nothing is implied clobbered.
+#if defined(__AVX512F__)
+# define BOOST_CONTEXT_INLINE_CLOBBERS_AVX512 \
+    , "xmm16", "xmm17", "xmm18", "xmm19", "xmm20", "xmm21", "xmm22", "xmm23", \
+      "xmm24", "xmm25", "xmm26", "xmm27", "xmm28", "xmm29", "xmm30", "xmm31", \
+      "k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7"
+#else
+# define BOOST_CONTEXT_INLINE_CLOBBERS_AVX512
+#endif
+
+// x87 and MMX registers share the physical register stack
+#if defined(__MMX__)
+# define BOOST_CONTEXT_INLINE_CLOBBERS_MMX \
+    , "mm0", "mm1", "mm2", "mm3", "mm4", "mm5", "mm6", "mm7"
+#else
+# define BOOST_CONTEXT_INLINE_CLOBBERS_MMX
+#endif
+
+#define BOOST_CONTEXT_INLINE_CLOBBERS \
+    "rbx", "rdx", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", \
+    "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", \
+    "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15" \
+    BOOST_CONTEXT_INLINE_CLOBBERS_AVX512 \
+    , "st", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)" \
+    BOOST_CONTEXT_INLINE_CLOBBERS_MMX \
+    , "memory", "cc"
+
+namespace boost {
+namespace context {
+namespace detail {
+
+// Suspends the current context, resumes `to` and returns the fctx of the suspended
+// context. `vp` and `fn` are updated to the values the resuming context passes.
+BOOST_FORCEINLINE
+void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
+    void * target = to;
+    void * fctx;
+    __asm__ __volatile__(
+        // context-data below the red zone of the current context
+        "leaq  -" BOOST_CONTEXT_INLINE_FRAME "(%%rsp), %%rsp\n\t"
+        "leaq  1f(%%rip), %%r8\n\t"
+        "movq  %%r8, 0x18(%%rsp)\n\t"
+        BOOST_CONTEXT_INLINE_SAVE_FPU
+        "movq  %%rbp, 0x10(%%rsp)\n\t"
+        // fcontext_t of the suspended context
+        "movq  %%rsp, %%rax\n\t"
+        // switch to the target
+        "movq  %%rdi, %%rsp\n\t"
+        BOOST_CONTEXT_INLINE_RESTORE_FPU
+        "movq  0x10(%%rsp), %%rbp\n\t"
+        "movq  0x18(%%rsp), %%r8\n\t"
+        "leaq  " BOOST_CONTEXT_INLINE_FRAME "(%%rsp), %%rsp\n\t"
+        "jmp   *%%r8\n"
+        "1:\n\t"
+        : "=a"( fctx), "+S"( vp), "+D"( target), "+c"( fn)
+        :
+        : BOOST_CONTEXT_INLINE_CLOBBERS);
+    return fctx;
+}
+
+}}}
+
+#undef BOOST_CONTEXT_INLINE_FRAME
+#undef BOOST_CONTEXT_INLINE_SAVE_FPU
+#undef BOOST_CONTEXT_INLINE_RESTORE_FPU
+#undef BOOST_CONTEXT_INLINE_CLOBBERS_AVX512
+#undef BOOST_CONTEXT_INLINE_CLOBBERS_MMX
+#undef BOOST_CONTEXT_INLINE_CLOBBERS
+
+#endif // BOOST_CONTEXT_DETAIL_FCONTEXT_X86_64_SYSV_MACHO_INLINE_H
