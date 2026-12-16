@@ -51,7 +51,7 @@
 #endif
 
 #if defined(__ELF__)
-# if ! ( ( defined(__x86_64__) && ! defined(__ILP32__) ) || defined(__i386__) || \
+# if ! ( defined(__x86_64__) || defined(__i386__) || \
         defined(__powerpc64__) || defined(__powerpc__) || \
         ( defined(__riscv) && ( __riscv_xlen == 64) ) || defined(__s390x__) || \
         ( defined(__sparc__) && defined(__arch64__) ) || defined(__alpha__) || \

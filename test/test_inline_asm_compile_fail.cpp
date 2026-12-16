@@ -7,9 +7,11 @@
 // Compile-fail guard test for context-impl=inline-asm. Selected by the supported
 // platform probe and built with Boost.Build's compile-fail rule: the preprocessor
 // state below must make including fcontext.hpp fail on every supported target.
-//   64-bit targets: define __ILP32__
+//   arm64:          define __ILP32__
 //   ARM32 targets:  force the Thumb-1 macros
 //   i386:           define CET shadow-stack macros (ELF)
+//   x32:            define CET shadow-stack macros
+//   x86_64 LP64:    define CET shadow-stack macros
 //   i386 Windows:   undefine _WIN32
 //   other supported ELF architectures: invalidate their architecture macro so the
 //                   dispatcher's unsupported-architecture guard fires.
@@ -30,7 +32,15 @@
 #   define __thumb__ 1
 #  endif
 #  undef __thumb2__
-# elif defined(__aarch64__) || defined(__x86_64__)
+# elif defined(__x86_64__) && defined(__ILP32__)
+#  undef __CET__
+#  define __CET__ 2
+#  define SHADOW_STACK_SYSCALL 1
+# elif defined(__x86_64__)
+#  undef __CET__
+#  define __CET__ 2
+#  define SHADOW_STACK_SYSCALL 1
+# elif defined(__aarch64__)
 #  if ! defined(__ILP32__)
 #   define __ILP32__ 1
 #  endif

@@ -18,7 +18,7 @@
 #include <boost/context/detail/fcontext.hpp>
 #include <boost/core/lightweight_test.hpp>
 
-#if ( ( defined(__x86_64__) && ! defined(__ILP32__) ) || defined(__i386__) || \
+#if ( defined(__x86_64__) || defined(__i386__) || \
       defined(__powerpc__) || ( defined(__riscv) && ( __riscv_xlen == 64) ) || \
       defined(__s390x__) || ( defined(__sparc__) && defined(__arch64__) ) || \
       ( defined(__alpha__) && ! defined(__clang__) ) || defined(__loongarch64) || \
@@ -36,7 +36,7 @@ namespace ctx = boost::context::detail;
 static volatile std::uint64_t isrc[ 16];
 static volatile double dsrc[ 16];
 
-#if ! ( ( defined(__x86_64__) && ! defined(__ILP32__) ) || defined(__i386__) )
+#if ! ( defined(__x86_64__) || defined(__i386__) )
 // source of garbage for the floating point registers
 static double garbage_double = 1.5;
 #endif

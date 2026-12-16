@@ -451,6 +451,80 @@ fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) 
 
 }}}
 
+#elif defined(__x86_64__) && defined(__ELF__) && defined(__ILP32__)
+
+// x86_64 x32 ELF. The context-function is at E where the trampoline loads it.
+# if defined(__CET__) && ( __CET__ & 1)
+#  define BOOST_CONTEXT_ENDBR "    endbr64\n"
+# else
+#  define BOOST_CONTEXT_ENDBR
+# endif
+
+__asm__(
+    ".pushsection .text\n"
+    ".globl boost_context_inline_trampoline\n"
+    ".hidden boost_context_inline_trampoline\n"
+    ".type boost_context_inline_trampoline,@function\n"
+    ".p2align 4\n"
+    "boost_context_inline_trampoline:\n"
+    "    .cfi_startproc\n"
+    "    .cfi_undefined rip\n"
+    BOOST_CONTEXT_ENDBR
+    "    movl    %eax, %edi\n"
+    "    movl    %esi, %esi\n"
+    "    movl    %ecx, %edx\n"
+    "    movl    (%rsp), %ecx\n"
+    "    call    boost_context_inline_entry\n"
+    "    hlt\n"
+    "    .cfi_endproc\n"
+    ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
+    ".popsection\n");
+
+# undef BOOST_CONTEXT_ENDBR
+
+namespace boost {
+namespace context {
+namespace detail {
+
+fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
+{
+    // shift address to the lower 16 byte boundary
+    std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
+    // stack-pointer of the new context when the trampoline is entered; the slot holds the
+    // context-function
+    std::uint64_t * const entry = reinterpret_cast< std::uint64_t * >( top - 0x10);
+    // context-data, laid out as the asm statement in inline_switch() expects it
+    std::uint64_t * const data = reinterpret_cast< std::uint64_t * >(
+            top - 0x10 - BOOST_CONTEXT_INLINE_FRAME_SIZE);
+
+    // MMX control- and status-word and x87 control-word of the creating thread
+    std::uint32_t * const fpu = reinterpret_cast< std::uint32_t * >( data);
+    __asm__ __volatile__(
+        "stmxcsr  %0\n\t"
+        "fnstcw   %1"
+        : "=m"( fpu[0]), "=m"( * reinterpret_cast< std::uint16_t * >( fpu + 1)) );
+#if defined(BOOST_CONTEXT_TLS_STACK_PROTECTOR) || defined(__linux__)
+    // Stack guard of the creating thread. The switch restores it into the TLS record only if
+    // the user of the library defines BOOST_CONTEXT_TLS_STACK_PROTECTOR, which does not have
+    // to match the flags of this file. So it is always provided where the TLS slot is known.
+    std::uint32_t guard;
+    __asm__ __volatile__(
+        "movl  %%fs:" BOOST_CONTEXT_INLINE_TLS_GUARD_OFFSET ", %0"
+        : "=r"( guard) );
+    data[1] = guard;
+#endif
+    // null frame-pointer terminator
+    data[2] = 0;
+    // resume address: entered by jump_fcontext() and ontop_fcontext()
+    data[3] = reinterpret_cast< std::uintptr_t >( boost_context_inline_trampoline);
+    // context-function
+    entry[0] = reinterpret_cast< std::uintptr_t >( fn);
+
+    return reinterpret_cast< fcontext_t >( data);
+}
+
+}}}
+
 #elif defined(__powerpc64__)
 
 // ppc64 SysV ELF (ELFv1 and ELFv2). The context-function is at E + 112, where the

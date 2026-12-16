@@ -17,6 +17,7 @@
 
 #if defined(__ELF__)
 # if defined(__x86_64__) && ! defined(__ILP32__)
+# elif defined(__x86_64__)
 # elif defined(__i386__)
 # elif defined(__powerpc64__)
 # elif defined(__powerpc__)

@@ -7,8 +7,8 @@
 #ifndef BOOST_CONTEXT_DETAIL_FCONTEXT_INLINE_H
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_INLINE_H
 
-// jump_fcontext() and ontop_fcontext() as GNU inline assembly (SysV ELF, x86_64 SysV
-// Mach-O, x86_64/i386 MS PE and ARM AAPCS ELF/Mach-O/PE). Selected with
+// jump_fcontext() and ontop_fcontext() as GNU inline assembly (SysV ELF, x86_64 x32 ELF,
+// x86_64 SysV Mach-O, x86_64/i386 MS PE and ARM AAPCS ELF/Mach-O/PE). Selected with
 // BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm, CMake:
 // BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
 // (src/fcontext.cpp) and shares the context-data layout defined by the architecture header.
@@ -28,6 +28,8 @@
 #if defined(__ELF__)
 #if defined(__x86_64__) && ! defined(__ILP32__)
 # include <boost/context/detail/fcontext_x86_64_sysv_elf_inline.hpp>
+#elif defined(__x86_64__)
+# include <boost/context/detail/fcontext_x86_64_x32_elf_inline.hpp>
 #elif defined(__i386__)
 # include <boost/context/detail/fcontext_i386_sysv_elf_inline.hpp>
 #elif defined(__powerpc64__)
