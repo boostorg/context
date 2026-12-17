@@ -1217,13 +1217,13 @@ static void test_registers() {
 }
 
 #if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__mips__) || \
-    defined(__riscv)
+    defined(__riscv) || defined(__loongarch64)
 
 // Clang addresses the locals of a function that has a variable-sized object through a base
-// pointer, r6 on arm, x19 on arm64, $23 on mips and s1 on riscv64, if a local is
-// over-aligned or (arm, arm64) the frame is large (arm64: 256 bytes of locals, Thumb-2: 128
-// bytes). other() leaves garbage in that register (trash_registers()), so the switch has to
-// restore it; otherwise the locals are lost or the test crashes.
+// pointer, r6 on arm, x19 on arm64, $23 on mips, s1 on riscv64 and $s8 on loongarch64, if a
+// local is over-aligned or (arm, arm64) the frame is large (arm64: 256 bytes of locals,
+// Thumb-2: 128 bytes). other() leaves garbage in that register (trash_registers()), so the
+// switch has to restore it; otherwise the locals are lost or the test crashes.
 
 // not a constant, so that the allocation is a variable-sized object
 static volatile std::size_t alloca_size = 37;
@@ -1332,7 +1332,7 @@ static void test_frame_without_calls() {
 int main() {
     test_registers();
 #if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__mips__) || \
-    defined(__riscv)
+    defined(__riscv) || defined(__loongarch64)
     test_base_pointer();
 #endif
 #if defined(BOOST_USE_INLINE_ASM) && defined(__sparc__) && defined(__arch64__)
