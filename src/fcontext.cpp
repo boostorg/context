@@ -1189,6 +1189,7 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
     data[1] = gp;
     // resume address: entered by jump_fcontext() and ontop_fcontext()
     data[2] = reinterpret_cast< std::uintptr_t >( boost_context_inline_trampoline);
+    // saved $23
     data[3] = 0;
     // context-function and helper of the trampoline
     entry[0] = reinterpret_cast< std::uintptr_t >( fn);

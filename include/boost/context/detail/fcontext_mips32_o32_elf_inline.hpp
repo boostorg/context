@@ -13,12 +13,14 @@
 // (src/fcontext.cpp) and shares the context-data layout defined here.
 //
 // The switch is an asm statement in the caller instead of a call into src/asm/*.S.
-// $4, $5 and $6 carry the switch contract; $28 and $30 are saved and restored explicitly;
-// every other register except $0, $26, $27 and $29 is declared clobbered (the resumed
-// context may have changed all of them), so the compiler spills exactly what is live at
-// the call site. $28 is restored because the resumed context may run code of another
-// module with another global pointer; GCC rejects $28 and, with a frame pointer, $30 as
-// asm clobbers.
+// $4, $5 and $6 carry the switch contract; $23, $28 and $30 are saved and restored
+// explicitly; every other register except $0, $26, $27 and $29 is declared clobbered (the
+// resumed context may have changed all of them), so the compiler spills exactly what is
+// live at the call site. $28 is restored because the resumed context may run code of
+// another module with another global pointer; GCC rejects $28 and, with a frame pointer,
+// $30 as asm clobbers. Clang uses $23 as base pointer in a function that realigns the
+// stack and has a variable-sized object; a register reserved that way is not preserved
+// if it is declared clobbered.
 //
 // Context-data. A fcontext_t addresses its lowest byte. It is placed
 // BOOST_CONTEXT_INLINE_FRAME_SIZE bytes below the stack-pointer E the suspended context had
@@ -27,12 +29,12 @@
 //    0x00  $30 (frame pointer)
 //    0x04  $28 (global pointer)
 //    0x08  resume address         (the `1:` label of the suspending asm statement)
-//    0x0c  unused
+//    0x0c  $23 (base pointer of Clang)
 //
 // A suspended context is entered with $4 = fctx of the context that left, $5 = its `vp`,
-// $6 = its `fn` (0 for jump_fcontext), $28 and $30 restored and $29 == E. Every asm
-// statement has this very register contract at its resume label, so a context suspended
-// in one statement is resumable from any other.
+// $6 = its `fn` (0 for jump_fcontext), $23, $28 and $30 restored and $29 == E. Every
+// asm statement has this very register contract at its resume label, so a context
+// suspended in one statement is resumable from any other.
 //
 // ontop_fcontext() resumes like jump_fcontext() and passes `fn` along in $6. The resumed
 // context calls `fn` itself directly behind its asm statement and returns the result in
@@ -77,6 +79,24 @@
 
 #define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
+// bytes from the label 2: to the resume label 1: of the asm statement
+#define BOOST_CONTEXT_INLINE_RESUME "48"
+
+// The resume address is the return address of bal plus BOOST_CONTEXT_INLINE_RESUME. GAS
+// inserts errata workarounds also under .set noreorder (-mfix-loongson2f-jump puts three
+// instructions in front of jr), so a context would resume in the middle of the statement;
+// GAS therefore checks the distance. The integrated assembler of Clang can not evaluate
+// the label difference in every mode (Clang 14 never, Clang 23 not with -S or
+// -save-temps) and inserts no such instructions.
+#if defined(__clang__)
+# define BOOST_CONTEXT_INLINE_CHECK_RESUME
+#else
+# define BOOST_CONTEXT_INLINE_CHECK_RESUME \
+    ".if ( 1b - 2b) != " BOOST_CONTEXT_INLINE_RESUME "\n\t" \
+    ".error \"BOOST_USE_INLINE_ASM: instructions inserted into the context switch\"\n\t" \
+    ".endif\n\t"
+#endif
+
 // release 6 removed hi/lo and the FP condition codes
 #if defined(__mips_isa_rev) && ( __mips_isa_rev >= 6)
 # define BOOST_CONTEXT_INLINE_CLOBBERS_HILO
@@ -115,12 +135,12 @@
 #endif
 
 // Everything the o32 ABI treats as caller-saved plus the callee-saved registers that are
-// not preserved by the switch. $4, $5 and $6 are operands, $29 is restored by the asm, $28
-// and $30 are saved and restored by the asm; $0, $26 and $27 are never written. An asm
+// not preserved by the switch. $4, $5 and $6 are operands, $29 is restored by the asm, $23,
+// $28 and $30 are saved and restored by the asm; $0, $26 and $27 are never written. An asm
 // statement is no call: nothing is implied clobbered.
 #define BOOST_CONTEXT_INLINE_CLOBBERS \
     "$1", "$2", "$3", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", \
-    "$16", "$17", "$18", "$19", "$20", "$21", "$22", "$23", "$24", "$25", "$31" \
+    "$16", "$17", "$18", "$19", "$20", "$21", "$22", "$24", "$25", "$31" \
     BOOST_CONTEXT_INLINE_CLOBBERS_HILO \
     BOOST_CONTEXT_INLINE_CLOBBERS_DSP \
     BOOST_CONTEXT_INLINE_CLOBBERS_FP \
@@ -135,21 +155,28 @@ namespace detail {
 // context. `vp` and `fn` are updated to the values the resuming context passes.
 BOOST_FORCEINLINE
 void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
+    // A register variable keeps its register only if no call comes between its
+    // initialization and the asm statement or between the asm statement and the read of
+    // the output; GCC -O0 inserts such calls for -fsanitize=thread accesses through `vp`
+    // and `fn`. Hence the plain copies on both sides.
+    void * const vp_in = vp;
+    transfer_t (* const fn_in)( transfer_t) = fn;
     register void * fctx __asm__("$4") = to;
-    register void * vp_reg __asm__("$5") = vp;
-    register transfer_t (* fn_reg)( transfer_t) __asm__("$6") = fn;
+    register void * vp_reg __asm__("$5") = vp_in;
+    register transfer_t (* fn_reg)( transfer_t) __asm__("$6") = fn_in;
     __asm__ __volatile__(
         ".set  push\n\t"
         ".set  noreorder\n\t"
         ".set  nomacro\n\t"
         // context-data below the stack-pointer of the current context
         "addiu $29, $29, -" BOOST_CONTEXT_INLINE_FRAME "\n\t"
+        "sw    $23, 12($29)\n\t"
         // $31 = address of 2:, the delay slot saves $30
         "bal   2f\n\t"
         " sw   $30, 0($29)\n"
         "2:\n\t"
-        // resume address of the suspended context (44 = bytes from 2: to 1:)
-        "addiu $25, $31, 44\n\t"
+        // resume address of the suspended context
+        "addiu $25, $31, " BOOST_CONTEXT_INLINE_RESUME "\n\t"
         "sw    $28, 4($29)\n\t"
         "sw    $25, 8($29)\n\t"
         // fcontext_t of the suspended context
@@ -160,21 +187,28 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "lw    $25, 8($29)\n\t"
         "lw    $30, 0($29)\n\t"
         "lw    $28, 4($29)\n\t"
+        "lw    $23, 12($29)\n\t"
         "jr    $25\n\t"
         " addiu $29, $29, " BOOST_CONTEXT_INLINE_FRAME "\n"
         "1:\n\t"
+        BOOST_CONTEXT_INLINE_CHECK_RESUME
         ".set  pop"
         : "+r"( fctx), "+r"( vp_reg), "+r"( fn_reg)
         :
         : BOOST_CONTEXT_INLINE_CLOBBERS);
-    vp = vp_reg;
-    fn = fn_reg;
-    return fctx;
+    void * const fctx_out = fctx;
+    void * const vp_out = vp_reg;
+    transfer_t (* const fn_out)( transfer_t) = fn_reg;
+    vp = vp_out;
+    fn = fn_out;
+    return fctx_out;
 }
 
 }}}
 
 #undef BOOST_CONTEXT_INLINE_FRAME
+#undef BOOST_CONTEXT_INLINE_RESUME
+#undef BOOST_CONTEXT_INLINE_CHECK_RESUME
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_HILO
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_DSP
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_FP
