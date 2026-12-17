@@ -148,8 +148,8 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "bal   2f\n\t"
         " sw   $30, 0($29)\n"
         "2:\n\t"
-        // resume address of the suspended context
-        "addiu $25, $31, 1f-2b\n\t"
+        // resume address of the suspended context (44 = bytes from 2: to 1:)
+        "addiu $25, $31, 44\n\t"
         "sw    $28, 4($29)\n\t"
         "sw    $25, 8($29)\n\t"
         // fcontext_t of the suspended context

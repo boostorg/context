@@ -426,6 +426,11 @@ void gp_worker( ctx::transfer_t t) {
 }
 
 // The switch hands every resumed context the $28 it had when it suspended.
+// Clang's o32 lowering also uses $28 as a scratch register in optimized code, so keep
+// this function unoptimized to stop the compiler from reusing $28 between the two reads.
+#if defined(__clang__)
+__attribute__(( optnone ))
+#endif
 void test_global_pointer() {
     ctx::fcontext_t context = ctx::make_fcontext(
         gp_stack + sizeof( gp_stack), sizeof( gp_stack), gp_worker);
