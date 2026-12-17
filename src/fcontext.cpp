@@ -1140,6 +1140,8 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
     data[0] = 0;
     data[1] = reinterpret_cast< std::uintptr_t >( boost_context_inline_trampoline);
+    // saved s8
+    data[2] = 0;
     entry[0] = reinterpret_cast< std::uintptr_t >( fn);
 
     return reinterpret_cast< fcontext_t >( data);

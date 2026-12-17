@@ -13,10 +13,12 @@
 // (src/fcontext.cpp) and shares the context-data layout defined here.
 //
 // The switch is an asm statement in the caller instead of a call into src/asm/*.S.
-// a0, a1 and a2 carry the switch contract; fp is saved and restored explicitly; every
-// other register except sp, tp and the reserved r21 is declared clobbered (the resumed
-// context may have changed all of them), so the compiler spills exactly what is live at
-// the call site.
+// a0, a1 and a2 carry the switch contract; fp and s8 are saved and restored explicitly;
+// every other register except sp, tp and the reserved r21 is declared clobbered (the
+// resumed context may have changed all of them), so the compiler spills exactly what is
+// live at the call site. s8 is the base pointer of Clang in functions with a variable-sized
+// object and an over-aligned local: a register reserved that way is not preserved when an
+// asm statement declares it clobbered, and Clang does not warn about it.
 //
 // Context-data. A fcontext_t addresses its lowest byte. It is placed
 // BOOST_CONTEXT_INLINE_FRAME_SIZE bytes below the stack-pointer E the suspended context had
@@ -24,11 +26,13 @@
 //
 //    0x00  fp
 //    0x08  resume address         (the `1:` label of the suspending asm statement)
+//    0x10  s8
+//    0x18  unused
 //
 // A suspended context is entered with a0 = fctx of the context that left, a1 = its `vp`,
-// a2 = its `fn` (0 for jump_fcontext), fp restored and sp == E. Every asm statement has
-// this very register contract at its resume label, so a context suspended in one statement
-// is resumable from any other.
+// a2 = its `fn` (0 for jump_fcontext), fp and s8 restored and sp == E. Every asm statement
+// has this very register contract at its resume label, so a context suspended in one
+// statement is resumable from any other.
 //
 // ontop_fcontext() resumes like jump_fcontext() and passes `fn` along in a2. The resumed
 // context calls `fn` itself directly behind its asm statement and returns the result in
@@ -59,13 +63,13 @@
 #endif
 
 // bytes between the stack-pointer of a suspended context and its context-data
-#define BOOST_CONTEXT_INLINE_FRAME_SIZE 16
+#define BOOST_CONTEXT_INLINE_FRAME_SIZE 32
 
 #define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
 // Everything the SysV ABI treats as caller-saved plus the callee-saved registers that are
-// not preserved by the switch. a0, a1 and a2 are operands, sp and fp are restored by the
-// asm; tp and r21 are fixed by the ABI and never touched. An asm statement is no call:
+// not preserved by the switch. a0, a1 and a2 are operands, sp, fp and s8 are restored by
+// the asm; tp and r21 are fixed by the ABI and never touched. An asm statement is no call:
 // nothing is implied clobbered.
 #if defined(__loongarch_hard_float)
 # define BOOST_CONTEXT_INLINE_CLOBBERS_FP \
@@ -81,7 +85,7 @@
 #define BOOST_CONTEXT_INLINE_CLOBBERS \
     "$ra", "$a3", "$a4", "$a5", "$a6", "$a7", \
     "$t0", "$t1", "$t2", "$t3", "$t4", "$t5", "$t6", "$t7", "$t8", \
-    "$s0", "$s1", "$s2", "$s3", "$s4", "$s5", "$s6", "$s7", "$s8" \
+    "$s0", "$s1", "$s2", "$s3", "$s4", "$s5", "$s6", "$s7" \
     BOOST_CONTEXT_INLINE_CLOBBERS_FP \
     , "memory"
 
@@ -102,12 +106,14 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "la.local $t0, 1f\n\t"
         "st.d   $t0, $sp, 8\n\t"
         "st.d   $fp, $sp, 0\n\t"
+        "st.d   $s8, $sp, 16\n\t"
         // fcontext_t of the suspended context
         "move   $t0, $a0\n\t"
         "move   $a0, $sp\n\t"
         // switch to the target
         "move   $sp, $t0\n\t"
         "ld.d   $fp, $sp, 0\n\t"
+        "ld.d   $s8, $sp, 16\n\t"
         "ld.d   $t0, $sp, 8\n\t"
         "addi.d  $sp, $sp, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
         "jr     $t0\n"
