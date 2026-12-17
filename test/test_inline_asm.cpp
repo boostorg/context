@@ -40,8 +40,8 @@
 
 #if defined(__loongarch64)
 # if defined(__clang__)
-#  if __clang_major__ < 16
-#   error "inline assembly context switch on loongarch64 requires Clang >= 16"
+#  if __clang_major__ < 17
+#   error "inline assembly context switch on loongarch64 requires Clang >= 17"
 #  endif
 # elif defined(__GNUC__)
 #  if __GNUC__ < 12

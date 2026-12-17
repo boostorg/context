@@ -54,9 +54,11 @@
 # error "BOOST_USE_INLINE_ASM: only loongarch64 SysV ELF with GCC/Clang"
 #endif
 
+// Clang 16 rejects the register names a0-a2 of the register variables and the clobbers
+// $fcc0-$fcc7 (unknown register name)
 #if defined(__clang__)
-# if __clang_major__ < 16
-#  error "BOOST_USE_INLINE_ASM requires Clang >= 16 on loongarch64"
+# if __clang_major__ < 17
+#  error "BOOST_USE_INLINE_ASM requires Clang >= 17 on loongarch64"
 # endif
 #elif __GNUC__ < 12
 # error "BOOST_USE_INLINE_ASM requires GCC >= 12 on loongarch64"
