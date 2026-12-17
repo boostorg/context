@@ -69,21 +69,19 @@
 // Everything the SysV ABI treats as caller-saved plus the callee-saved registers that are
 // not preserved by the switch. r2, r3 and r4 are operands, r15 is restored by the asm;
 // r11, r12 and r13 are saved and restored by the asm. An asm statement is no call:
-// nothing is implied clobbered.
-#if defined(__VX__)
-# define BOOST_CONTEXT_INLINE_CLOBBERS_VX \
-    , "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", \
-      "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31"
-#else
-# define BOOST_CONTEXT_INLINE_CLOBBERS_VX
-#endif
-
+// nothing is implied clobbered. f0-f15 are the leftmost halves of the vector registers
+// v0-v15 and cover them whole. v16-v31 are clobbered in every function, not only if the
+// translation unit enables the vector facility (__VX__): Clang inlines the switch into a
+// function that enables it with __attribute__((target("arch=z13"))) and keeps values in
+// v16-v31 there (GCC refuses to inline the switch into such a function). GCC and Clang
+// accept these names without the vector facility and ignore them where it is disabled.
 #define BOOST_CONTEXT_INLINE_CLOBBERS \
     "r0", "r1", "r5", "r6", "r7", "r8", "r9", "r10", "r14", \
     "f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7", \
-    "f8", "f9", "f10", "f11", "f12", "f13", "f14", "f15" \
-    BOOST_CONTEXT_INLINE_CLOBBERS_VX \
-    , "memory", "cc"
+    "f8", "f9", "f10", "f11", "f12", "f13", "f14", "f15", \
+    "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", \
+    "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31", \
+    "memory", "cc"
 
 namespace boost {
 namespace context {
@@ -134,7 +132,6 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 }}}
 
 #undef BOOST_CONTEXT_INLINE_FRAME
-#undef BOOST_CONTEXT_INLINE_CLOBBERS_VX
 #undef BOOST_CONTEXT_INLINE_CLOBBERS
 
 #endif // BOOST_CONTEXT_DETAIL_FCONTEXT_S390X_SYSV_ELF_INLINE_H
