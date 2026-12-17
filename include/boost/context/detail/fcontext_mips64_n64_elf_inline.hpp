@@ -48,7 +48,10 @@
 // filled explicitly, no instruction uses a register loaded by the instruction before it
 // (MIPS I load delay slot), and the resume address is computed PC-relatively from bal, so
 // neither $28 nor a relocation is needed. MIPS16 can not encode the statement; microMIPS
-// would need the ISA mode bit in every resume address. Both are rejected.
+// would need the ISA mode bit in every resume address. Both are rejected. The check below
+// sees only the mode of the translation unit: a function with the mips16 or micromips
+// attribute must not switch either. GCC does not inline the statement into such a
+// function; Clang does and assembles it as microMIPS code that resumes at a wrong address.
 
 #include <boost/config.hpp>
 

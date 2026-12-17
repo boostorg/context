@@ -66,6 +66,17 @@ Such a function has to call a function without that attribute which is not
 inlined (`__attribute__((noinline))`) and switches there. Clang lists these
 registers unconditionally (APX `r16`-`r31` from Clang 19 on).
 
+On MIPS the checks for MIPS16 and microMIPS see only the mode of the translation
+unit. A function with the `mips16` or `micromips` attribute must not switch
+contexts itself (`jump_fcontext()`, `ontop_fcontext()`, `fiber::resume()`,
+`callcc()`, ...): GCC refuses to inline the switch into such a function, but
+Clang can inline it and then assembles it as microMIPS code that resumes at a
+wrong address. Such a function has to call a function without that attribute
+which is not inlined (`__attribute__((noinline))`) and switches there. With GCC
+the assembler verifies the size of the switch, so an assembler option that
+inserts instructions into it (`-Wa,-mfix-loongson2f-jump`) stops the build with
+an error.
+
 Because this library uses C++11 extensively, it requires a compatible compiler.
 Known minimum working versions are as follows: Microsoft Visual Studio 2015
 (msvc-14.0), GCC 4.8 (with -std=c++11), Clang 3.4 (with -std=c++11). Other

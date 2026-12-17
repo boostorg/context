@@ -43,10 +43,10 @@ words, the TLS stack guard (ELF, with `BOOST_CONTEXT_TLS_STACK_PROTECTOR`) and,
 on Windows, the stack and fiber fields of the thread environment block and
 (i386) the SEH exception list. On MIPS the asm statement additionally restores
 the global pointer `$28`: unlike the separately assembled functions, the inlined
-switch can resume a context that runs code of another shared object. On arm and
-arm64 it also restores the register Clang uses as base pointer in functions with
-variable-sized objects (r6, x19): a register reserved that way can not be
-declared clobbered.
+switch can resume a context that runs code of another shared object. On arm,
+arm64 and MIPS it also restores the register Clang uses as base pointer in
+functions with variable-sized objects (r6, x19, `$23`): a register reserved that
+way can not be declared clobbered.
 
 Where an ABI has callee-saved vector registers (Microsoft x64: XMM6-XMM15) their
 saves move into the prologue of the function containing the switch and are
