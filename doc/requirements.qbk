@@ -45,10 +45,26 @@ arm+x86 universal build on Apple Mach-O; x86_64 and i386 MS ABI and arm64 AAPCS
 universal Mach-O build stays out-of-line. Enable it with `BOOST_USE_INLINE_ASM`
 and b2 property `context-impl=inline-asm` (CMake variable
 `BOOST_CONTEXT_IMPLEMENTATION=inline-asm`); the default remains fcontext_t.
-CET shadow stacks are not supported and are rejected at compile time; i386
+CET shadow stacks are not supported: x86 ELF code compiled with
+`-fcf-protection=return` or `-fcf-protection=full` is rejected at compile time
+(`-fcf-protection=branch` is supported), and on x86_64 `make_fcontext()` aborts
+the process if the shadow stack is enabled at run time nevertheless. i386
 Mach-O, 32-bit Cygwin and MSVC `cl` targets must use another implementation
 (fcontext_t, ucontext_t or winfib where available).
 [link segmented ['Segmented stacks]] are not supported with inline-asm.
+
+On x86 the inlined switch declares the registers of ISA extensions as clobbered
+(APX `r16`-`r31`, AVX-512 `xmm16`-`xmm31` and `k0`-`k7`, MMX, and SSE on i386).
+GCC accepts such a clobber only if the flags of the translation unit enable the
+extension (`-mapxf`, `-mavx512f`, `-march=...`; GCC defines no macro for
+`-mapx-features=egpr` alone, which is therefore not supported). With GCC, a
+function whose `target` attribute or `#pragma GCC target` enables further
+registers must not switch contexts itself (`jump_fcontext()`,
+`ontop_fcontext()`, `fiber::resume()`, `callcc()`, ...): the switch may be
+inlined into it, and values it keeps in those registers would not be preserved.
+Such a function has to call a function without that attribute which is not
+inlined (`__attribute__((noinline))`) and switches there. Clang lists these
+registers unconditionally (APX `r16`-`r31` from Clang 19 on).
 
 Because this library uses C++11 extensively, it requires a compatible compiler.
 Known minimum working versions are as follows: Microsoft Visual Studio 2015
