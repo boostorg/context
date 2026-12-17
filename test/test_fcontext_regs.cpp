@@ -1326,6 +1326,134 @@ static void test_frame_without_calls() {
 
 #endif
 
+#if defined(__s390x__) && ( defined(__VX__) || defined(__clang__) )
+
+// Vector registers on s390x. f0-f15 are the leftmost halves of v0-v15, v16-v31 come with
+// the vector facility; a function compiled for it keeps values in all of them. Clang also
+// inlines the switch into a function that enables the vector facility with a target
+// attribute in a translation unit without it. GCC refuses to, so with GCC the test needs a
+// translation unit compiled for the vector facility (-march=z13 or later).
+
+# include <sys/auxv.h>
+
+# if defined(__VX__)
+#  define BOOST_CONTEXT_TEST_VX
+# else
+#  define BOOST_CONTEXT_TEST_VX __attribute__(( target( "arch=z13") ))
+# endif
+
+typedef std::uint64_t boost_context_test_v2du __attribute__(( vector_size( 16) ));
+
+static volatile std::uint64_t vsrc[ 14];
+
+// not a constant, so that the loops below stay loops
+static volatile int vector_rounds = 5;
+
+// what another context could have left behind in the vector registers
+BOOST_CONTEXT_TEST_VX static void vector_other( ctx::transfer_t t) {
+    for (;;) {
+        __asm__ __volatile__(
+            "vgbm  %%v0, 65535\n\t"
+            "vgbm  %%v1, 65535\n\t"
+            "vgbm  %%v2, 65535\n\t"
+            "vgbm  %%v3, 65535\n\t"
+            "vgbm  %%v4, 65535\n\t"
+            "vgbm  %%v5, 65535\n\t"
+            "vgbm  %%v6, 65535\n\t"
+            "vgbm  %%v7, 65535\n\t"
+            "vgbm  %%v8, 65535\n\t"
+            "vgbm  %%v9, 65535\n\t"
+            "vgbm  %%v10, 65535\n\t"
+            "vgbm  %%v11, 65535\n\t"
+            "vgbm  %%v12, 65535\n\t"
+            "vgbm  %%v13, 65535\n\t"
+            "vgbm  %%v14, 65535\n\t"
+            "vgbm  %%v15, 65535\n\t"
+            "vgbm  %%v16, 65535\n\t"
+            "vgbm  %%v17, 65535\n\t"
+            "vgbm  %%v18, 65535\n\t"
+            "vgbm  %%v19, 65535\n\t"
+            "vgbm  %%v20, 65535\n\t"
+            "vgbm  %%v21, 65535\n\t"
+            "vgbm  %%v22, 65535\n\t"
+            "vgbm  %%v23, 65535\n\t"
+            "vgbm  %%v24, 65535\n\t"
+            "vgbm  %%v25, 65535\n\t"
+            "vgbm  %%v26, 65535\n\t"
+            "vgbm  %%v27, 65535\n\t"
+            "vgbm  %%v28, 65535\n\t"
+            "vgbm  %%v29, 65535\n\t"
+            "vgbm  %%v30, 65535\n\t"
+            "vgbm  %%v31, 65535"
+            :
+            :
+            : "f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11",
+              "f12", "f13", "f14", "f15", "v16", "v17", "v18", "v19", "v20", "v21", "v22",
+              "v23", "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31");
+        t = ctx::jump_fcontext( t.fctx, nullptr);
+    }
+}
+
+#define BOOST_CONTEXT_TEST_VECTOR_LOAD \
+    boost_context_test_v2du const k = { vsrc[ 0], vsrc[ 1] }; \
+    boost_context_test_v2du a0 = { vsrc[ 2], vsrc[ 3] }, a1 = { vsrc[ 4], vsrc[ 5] }; \
+    boost_context_test_v2du a2 = { vsrc[ 6], vsrc[ 7] }, a3 = { vsrc[ 8], vsrc[ 9] }; \
+    boost_context_test_v2du a4 = { vsrc[ 10], vsrc[ 11] }, a5 = { vsrc[ 12], vsrc[ 13] };
+#define BOOST_CONTEXT_TEST_VECTOR_STEP \
+    a0 += a1 ^ k; a1 += a2 ^ k; a2 += a3 ^ k; a3 += a4 ^ k; a4 += a5 ^ k; a5 += a0 ^ k;
+#define BOOST_CONTEXT_TEST_VECTOR_SUM \
+    boost_context_test_v2du const s = ( a0 ^ a1) + ( a2 ^ a3) + ( a4 ^ a5); \
+    return s[ 0] ^ s[ 1];
+
+// six vectors updated in a loop that switches in every iteration: the compiler keeps them
+// in vector registers across the switch
+BOOST_CONTEXT_TEST_VX static BOOST_NOINLINE std::uint64_t vector_loop( ctx::fcontext_t & c, int n) {
+    BOOST_CONTEXT_TEST_VECTOR_LOAD
+    for ( int i = 0; i < n; ++i) {
+        BOOST_CONTEXT_TEST_VECTOR_STEP
+        c = ctx::jump_fcontext( c, nullptr).fctx;
+    }
+    BOOST_CONTEXT_TEST_VECTOR_SUM
+}
+
+// the same loop without the switch
+BOOST_CONTEXT_TEST_VX static BOOST_NOINLINE std::uint64_t vector_loop_reference( int n) {
+    BOOST_CONTEXT_TEST_VECTOR_LOAD
+    for ( int i = 0; i < n; ++i) {
+        BOOST_CONTEXT_TEST_VECTOR_STEP
+        __asm__ __volatile__( "" : : : "memory");
+    }
+    BOOST_CONTEXT_TEST_VECTOR_SUM
+}
+
+#undef BOOST_CONTEXT_TEST_VECTOR_LOAD
+#undef BOOST_CONTEXT_TEST_VECTOR_STEP
+#undef BOOST_CONTEXT_TEST_VECTOR_SUM
+
+static void test_vector_registers() {
+    // the vector facility is optional before z13
+# if defined(HWCAP_S390_VX)
+    unsigned long const vx = HWCAP_S390_VX;
+# else
+    unsigned long const vx = 2048;
+# endif
+    if ( 0 == ( getauxval( AT_HWCAP) & vx) ) {
+        return;
+    }
+    for ( std::size_t i = 0; i < 14; ++i) {
+        vsrc[ i] = 0x0123456789abcdefULL * ( i + 3) + i;
+    }
+    alignas(16) static char stack[ 64 * 1024];
+    ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), vector_other);
+    c = ctx::jump_fcontext( c, nullptr).fctx;
+    int const n = vector_rounds;
+    BOOST_TEST_EQ( vector_loop( c, n), vector_loop_reference( n) );
+}
+
+# undef BOOST_CONTEXT_TEST_VX
+
+#endif
+
 #undef BOOST_CONTEXT_TEST_GPR
 #undef BOOST_CONTEXT_TEST_FPR
 
@@ -1337,6 +1465,9 @@ int main() {
 #endif
 #if defined(BOOST_USE_INLINE_ASM) && defined(__sparc__) && defined(__arch64__)
     test_frame_without_calls();
+#endif
+#if defined(__s390x__) && ( defined(__VX__) || defined(__clang__) )
+    test_vector_registers();
 #endif
     return boost::report_errors();
 }
