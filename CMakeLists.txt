@@ -148,8 +148,9 @@ message(STATUS "Boost.Context: "
 
 # The inline assembly implementation exists for the SysV ELF architectures, the PowerPC
 # targets (SysV ELF/XCOFF/Mach-O: ppc32, ppc64), the x86 targets (SysV ELF, x86_64 x32
-# ELF, x86_64 SysV Mach-O, x86_64/i386 MS PE), the combined Mach-O target and the ARM
-# AAPCS targets (arm ELF, arm64 ELF/Mach-O/PE).
+# ELF, x86_64 SysV Mach-O, x86_64/i386 MS PE), the combined Mach-O target, the ARM AAPCS
+# targets (arm ELF, arm64 ELF/Mach-O/PE) and the MIPS targets (mips32 o32 ELF, mips64 n64
+# ELF).
 if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
   set(_inline_asm_archs riscv64 s390x sparc64 alpha loongarch64)
   set(_inline_asm_x86_targets x86_64/sysv/elf i386/sysv/elf x86_64/sysv/mach-o x86_64/ms/pe i386/ms/pe x86_64/x32/elf)
@@ -212,12 +213,22 @@ if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
     else()
       message(FATAL_ERROR "Boost.Context: implementation inline-asm on arm64 with abi aapcs supports binary formats elf, mach-o or pe (got ${BOOST_CONTEXT_BINARY_FORMAT})")
     endif()
+  elseif(BOOST_CONTEXT_ARCHITECTURE STREQUAL mips32 OR BOOST_CONTEXT_ARCHITECTURE STREQUAL mips64)
+    if(BOOST_CONTEXT_ARCHITECTURE STREQUAL mips32)
+      set(_inline_asm_mips_abi o32)
+    else()
+      set(_inline_asm_mips_abi n64)
+    endif()
+    if(NOT (BOOST_CONTEXT_ABI STREQUAL "${_inline_asm_mips_abi}" AND BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
+      message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} requires ${_inline_asm_mips_abi}/elf with GCC or Clang (got ${BOOST_CONTEXT_ABI}/${BOOST_CONTEXT_BINARY_FORMAT}, ${CMAKE_CXX_COMPILER_ID})")
+    endif()
   else()
-    message(FATAL_ERROR "Boost.Context: implementation inline-asm is not supported for architecture ${BOOST_CONTEXT_ARCHITECTURE} (requires sysv/elf, sysv/xcoff or sysv/mach-o on ppc32/ppc64, sysv/elf on riscv64, s390x, sparc64, alpha or loongarch64, aapcs on arm/arm64, combined mach-o with Clang, or one of: ${_inline_asm_x86_targets})")
+    message(FATAL_ERROR "Boost.Context: implementation inline-asm is not supported for architecture ${BOOST_CONTEXT_ARCHITECTURE} (requires sysv/elf, sysv/xcoff or sysv/mach-o on ppc32/ppc64, sysv/elf on riscv64, s390x, sparc64, alpha or loongarch64, o32/elf on mips32, n64/elf on mips64, aapcs on arm/arm64, combined mach-o with Clang, or one of: ${_inline_asm_x86_targets})")
   endif()
   unset(_inline_asm_archs)
   unset(_inline_asm_x86_targets)
   unset(_inline_asm_target)
+  unset(_inline_asm_mips_abi)
 endif()
 
 # Enable the right assembler

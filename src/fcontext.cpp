@@ -1099,6 +1099,77 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 }}}
 
+#elif defined(__mips__)
+
+// mips32 o32 and mips64 n64 ELF. The context-function is at E and the address of
+// boost_context_inline_entry at E + sizeof(void*), where the trampoline loads them; on o32
+// [E, E + 16) doubles as the argument save area of the helper's frame, the slots are read
+// before the call. The trampoline does not use $28: boost_context_inline_entry derives its
+// $28 from $25 with -mabicalls, and with -mno-abicalls $28 holds _gp in every context.
+# if defined(_ABIO32) && ( _MIPS_SIM == _ABIO32)
+#  define BOOST_CONTEXT_INLINE_LOAD "lw"
+#  define BOOST_CONTEXT_INLINE_HELPER_SLOT "4"
+# else
+#  define BOOST_CONTEXT_INLINE_LOAD "ld"
+#  define BOOST_CONTEXT_INLINE_HELPER_SLOT "8"
+# endif
+__asm__(
+    ".pushsection .text\n"
+    ".globl boost_context_inline_trampoline\n"
+    ".hidden boost_context_inline_trampoline\n"
+    ".type boost_context_inline_trampoline,@function\n"
+    ".p2align 4\n"
+    ".set push\n"
+    ".set noreorder\n"
+    ".set nomacro\n"
+    "boost_context_inline_trampoline:\n"
+    "    .cfi_startproc\n"
+    "    .cfi_undefined 31\n"
+    "    " BOOST_CONTEXT_INLINE_LOAD " $25, " BOOST_CONTEXT_INLINE_HELPER_SLOT "($29)\n"
+    "    " BOOST_CONTEXT_INLINE_LOAD " $7, 0($29)\n"
+    "    jalr  $25\n"
+    "     nop\n"
+    "    break\n"
+    "    .cfi_endproc\n"
+    ".set pop\n"
+    ".popsection\n");
+# undef BOOST_CONTEXT_INLINE_LOAD
+# undef BOOST_CONTEXT_INLINE_HELPER_SLOT
+
+namespace boost {
+namespace context {
+namespace detail {
+
+fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
+{
+    // shift address to the lower 16 byte boundary
+    std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
+    // stack-pointer of the new context when the trampoline is entered; the slots hold the
+    // context-function and the address of boost_context_inline_entry
+    std::uintptr_t const E = top - 16;
+    std::uintptr_t * const entry = reinterpret_cast< std::uintptr_t * >( E);
+    // context-data, laid out as the asm statement in inline_switch() expects it
+    std::uintptr_t * const data = reinterpret_cast< std::uintptr_t * >(
+            E - BOOST_CONTEXT_INLINE_FRAME_SIZE);
+
+    // global pointer of the creating context
+    std::uintptr_t gp;
+    __asm__ __volatile__( "move %0, $28" : "=r"( gp) );
+    // null frame-pointer terminator
+    data[0] = 0;
+    data[1] = gp;
+    // resume address: entered by jump_fcontext() and ontop_fcontext()
+    data[2] = reinterpret_cast< std::uintptr_t >( boost_context_inline_trampoline);
+    data[3] = 0;
+    // context-function and helper of the trampoline
+    entry[0] = reinterpret_cast< std::uintptr_t >( fn);
+    entry[1] = reinterpret_cast< std::uintptr_t >( & boost_context_inline_entry);
+
+    return reinterpret_cast< fcontext_t >( data);
+}
+
+}}}
+
 #elif defined(__aarch64__) && defined(__ELF__) && ! defined(__ILP32__)
 
 // arm64 AAPCS ELF. The context-function is at E where the trampoline loads it.
