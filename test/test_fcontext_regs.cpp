@@ -671,9 +671,10 @@ static inline __attribute__(( always_inline )) void trash_registers() {
 # define BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
 #endif
 
-// what another context could have left behind in every clobbered register ($1-$3, $7-$25,
-// $31, hi/lo before release 6 and, on hard-float, the FPRs); always inlined so that the
-// garbage is in the registers at the switch also without optimization
+// what another context could have left behind in every clobbered register ($1-$3, $7-$22,
+// $24, $25, $31, hi/lo before release 6 and, on hard-float, the FPRs) and in $23, which
+// the inline switch restores; always inlined so that the garbage is in the registers at
+// the switch also without optimization
 static inline __attribute__(( always_inline )) void trash_registers() {
     __asm__ __volatile__(
         ".set  push\n\t"
@@ -1213,13 +1214,13 @@ static void test_registers() {
 #endif
 }
 
-#if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) )
+#if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__mips__)
 
 // Clang addresses the locals of a function that has a variable-sized object through a base
-// pointer, r6 on arm and x19 on arm64, if a local is over-aligned or the frame is large
-// (arm64: 256 bytes of locals, Thumb-2: 128 bytes). other() leaves garbage in that register
-// (trash_registers()), so the switch has to restore it; otherwise the locals are lost or
-// the test crashes.
+// pointer, r6 on arm, x19 on arm64 and $23 on mips, if a local is over-aligned or (arm,
+// arm64) the frame is large (arm64: 256 bytes of locals, Thumb-2: 128 bytes). other()
+// leaves garbage in that register (trash_registers()), so the switch has to restore it;
+// otherwise the locals are lost or the test crashes.
 
 // not a constant, so that the allocation is a variable-sized object
 static volatile std::size_t alloca_size = 37;
@@ -1285,7 +1286,7 @@ static void test_base_pointer() {
 
 int main() {
     test_registers();
-#if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) )
+#if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__mips__)
     test_base_pointer();
 #endif
     return boost::report_errors();
