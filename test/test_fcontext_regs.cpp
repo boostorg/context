@@ -58,6 +58,62 @@ static double garbage_double = 1.5;
 
 #if defined(__x86_64__)
 
+// Registers of ISA extensions that the translation unit enables. A build with -mapxf or
+// -mavx512f (run on a CPU or an emulator that has them) checks that the switch clobbers
+// r16-r31 or xmm16-xmm31 as far as the compiler keeps the 16 integers or 16 doubles of
+// test_registers() there (at -O2 GCC keeps both there, Clang only the integers).
+#if defined(__APX_F__)
+# define BOOST_CONTEXT_TEST_TRASH_APX \
+    "movq %%rax, %%r16\n\t" \
+    "movq %%rax, %%r17\n\t" \
+    "movq %%rax, %%r18\n\t" \
+    "movq %%rax, %%r19\n\t" \
+    "movq %%rax, %%r20\n\t" \
+    "movq %%rax, %%r21\n\t" \
+    "movq %%rax, %%r22\n\t" \
+    "movq %%rax, %%r23\n\t" \
+    "movq %%rax, %%r24\n\t" \
+    "movq %%rax, %%r25\n\t" \
+    "movq %%rax, %%r26\n\t" \
+    "movq %%rax, %%r27\n\t" \
+    "movq %%rax, %%r28\n\t" \
+    "movq %%rax, %%r29\n\t" \
+    "movq %%rax, %%r30\n\t" \
+    "movq %%rax, %%r31\n\t"
+# define BOOST_CONTEXT_TEST_TRASH_APX_CLOBBERS \
+    , "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", \
+      "r24", "r25", "r26", "r27", "r28", "r29", "r30", "r31"
+#else
+# define BOOST_CONTEXT_TEST_TRASH_APX
+# define BOOST_CONTEXT_TEST_TRASH_APX_CLOBBERS
+#endif
+
+#if defined(__AVX512F__)
+# define BOOST_CONTEXT_TEST_TRASH_AVX512 \
+    "vmovq %%rax, %%xmm16\n\t" \
+    "vmovq %%rax, %%xmm17\n\t" \
+    "vmovq %%rax, %%xmm18\n\t" \
+    "vmovq %%rax, %%xmm19\n\t" \
+    "vmovq %%rax, %%xmm20\n\t" \
+    "vmovq %%rax, %%xmm21\n\t" \
+    "vmovq %%rax, %%xmm22\n\t" \
+    "vmovq %%rax, %%xmm23\n\t" \
+    "vmovq %%rax, %%xmm24\n\t" \
+    "vmovq %%rax, %%xmm25\n\t" \
+    "vmovq %%rax, %%xmm26\n\t" \
+    "vmovq %%rax, %%xmm27\n\t" \
+    "vmovq %%rax, %%xmm28\n\t" \
+    "vmovq %%rax, %%xmm29\n\t" \
+    "vmovq %%rax, %%xmm30\n\t" \
+    "vmovq %%rax, %%xmm31\n\t"
+# define BOOST_CONTEXT_TEST_TRASH_AVX512_CLOBBERS \
+    , "xmm16", "xmm17", "xmm18", "xmm19", "xmm20", "xmm21", "xmm22", "xmm23", \
+      "xmm24", "xmm25", "xmm26", "xmm27", "xmm28", "xmm29", "xmm30", "xmm31"
+#else
+# define BOOST_CONTEXT_TEST_TRASH_AVX512
+# define BOOST_CONTEXT_TEST_TRASH_AVX512_CLOBBERS
+#endif
+
 // what another context could have left behind in any register but rsp and rbp; always
 // inlined so that the garbage is in the registers at the switch also without optimization
 static inline __attribute__(( always_inline )) void trash_registers() {
@@ -76,6 +132,7 @@ static inline __attribute__(( always_inline )) void trash_registers() {
         "movq %%rax, %%r13\n\t"
         "movq %%rax, %%r14\n\t"
         "movq %%rax, %%r15\n\t"
+        BOOST_CONTEXT_TEST_TRASH_APX
         "movq %%rax, %%xmm0\n\t"
         "movq %%rax, %%xmm1\n\t"
         "movq %%rax, %%xmm2\n\t"
@@ -91,13 +148,22 @@ static inline __attribute__(( always_inline )) void trash_registers() {
         "movq %%rax, %%xmm12\n\t"
         "movq %%rax, %%xmm13\n\t"
         "movq %%rax, %%xmm14\n\t"
-        "movq %%rax, %%xmm15"
+        "movq %%rax, %%xmm15\n\t"
+        BOOST_CONTEXT_TEST_TRASH_AVX512
         :
         :
         : "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13",
-          "r14", "r15", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7",
-          "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15", "memory", "cc");
+          "r14", "r15" BOOST_CONTEXT_TEST_TRASH_APX_CLOBBERS
+          , "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7",
+          "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15"
+          BOOST_CONTEXT_TEST_TRASH_AVX512_CLOBBERS
+          , "memory", "cc");
 }
+
+# undef BOOST_CONTEXT_TEST_TRASH_APX
+# undef BOOST_CONTEXT_TEST_TRASH_APX_CLOBBERS
+# undef BOOST_CONTEXT_TEST_TRASH_AVX512
+# undef BOOST_CONTEXT_TEST_TRASH_AVX512_CLOBBERS
 
 #elif defined(__i386__)
 
