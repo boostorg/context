@@ -14,7 +14,7 @@
 //
 // The switch is an asm statement in the caller instead of a call into src/asm/*.S.
 // o0, o1 and o2 carry the switch contract; fp, i7 and l7 are saved and restored
-// explicitly; every other register except sp and the global registers g5-g7 is declared
+// explicitly; every other register except sp and the global registers g6 and g7 is declared
 // clobbered (the resumed context may have changed all of them), so the compiler spills
 // exactly what is live at the call site. `flushw` spills all other register windows to
 // the stack; the current window's locals and ins are compiler-spilled through the
@@ -67,7 +67,8 @@
 
 // Everything the SysV ABI treats as caller-saved plus the callee-saved registers that are
 // not preserved by the switch. o0, o1 and o2 are operands, sp is switched, fp, i7 and l7
-// are restored by the asm; g5-g7 are reserved by the ABI and never touched. An asm
+// are restored by the asm; g6 and g7 are reserved for the system and never touched. g5 is
+// no system register in the 64-bit ABI: GCC and Clang allocate it like g1. An asm
 // statement is no call: nothing is implied clobbered.
 #if defined(__clang__)
 // Clang names the high double-precision registers f32, f34, ..., f62 only
@@ -91,7 +92,7 @@
 #endif
 
 #define BOOST_CONTEXT_INLINE_CLOBBERS \
-    "g1", "g2", "g3", "g4", "o3", "o4", "o5", "o7", \
+    "g1", "g2", "g3", "g4", "g5", "o3", "o4", "o5", "o7", \
     "l0", "l1", "l2", "l3", "l4", "l5", "l6", \
     "i0", "i1", "i2", "i3", "i4", "i5" \
     BOOST_CONTEXT_INLINE_CLOBBERS_FP \
