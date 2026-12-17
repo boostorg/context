@@ -1009,7 +1009,8 @@ __asm__(
     "    ldx [%sp + 2047 + 160], %o3\n"
     "    call boost_context_inline_entry\n"
     "    nop\n"
-    "    illtrap 0\n"
+    // unimp: the integrated assembler of Clang 15-19 knows no illtrap (same encoding)
+    "    unimp 0\n"
     "    .cfi_endproc\n"
     ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");

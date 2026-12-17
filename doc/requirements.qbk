@@ -35,7 +35,8 @@ Using [link implementation ['inline-asm]], `jump_fcontext()` and
 `ontop_fcontext()` are emitted as GNU inline assembly at the call site, while
 `make_fcontext()` remains in the library. This implementation requires GCC 10
 or newer or Clang 12 or newer (loongarch64: GCC 12 or newer, Clang 16 or
-newer) and supports x86_64 (LP64 and x32), i386, arm/arm64 AAPCS, riscv64,
+newer; sparc64: Clang 15 or newer) and supports x86_64 (LP64 and x32), i386,
+arm/arm64 AAPCS, riscv64,
 s390x, sparc64, alpha (GCC only) and loongarch64 on SysV ELF; mips32 (O32) and
 mips64 (N64) on ELF, not in MIPS16 or microMIPS mode; ppc32 and ppc64 on SysV
 ELF, AIX XCOFF (GCC 10 or newer or Clang 12 or newer, including Open

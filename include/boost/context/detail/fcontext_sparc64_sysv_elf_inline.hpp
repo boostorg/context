@@ -54,9 +54,11 @@
 # error "BOOST_USE_INLINE_ASM: only sparc64 SysV ELF with GCC/Clang"
 #endif
 
+// Clang before 15 binds a 64-bit value in a register operand to the 32-bit register class
+// and loads only its low word into o0-o2 (ld instead of ldx).
 #if defined(__clang__)
-# if __clang_major__ < 12
-#  error "BOOST_USE_INLINE_ASM requires Clang >= 12"
+# if __clang_major__ < 15
+#  error "BOOST_USE_INLINE_ASM requires Clang >= 15 on sparc64"
 # endif
 #elif __GNUC__ < 10
 # error "BOOST_USE_INLINE_ASM requires GCC >= 10"
@@ -71,14 +73,14 @@
 // no system register in the 64-bit ABI: GCC and Clang allocate it like g1. An asm
 // statement is no call: nothing is implied clobbered.
 #if defined(__clang__)
-// Clang names the high double-precision registers f32, f34, ..., f62 only
+// The double-precision registers f32, f34, ..., f62 are outputs of the asm statement:
+// LLVM maps a clobber to a register by the register's own name (d16-d31 for these) and
+// silently ignores "f32"-"f62" clobbers.
 # define BOOST_CONTEXT_INLINE_CLOBBERS_FP \
     , "f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7", \
       "f8", "f9", "f10", "f11", "f12", "f13", "f14", "f15", \
       "f16", "f17", "f18", "f19", "f20", "f21", "f22", "f23", \
-      "f24", "f25", "f26", "f27", "f28", "f29", "f30", "f31", \
-      "f32", "f34", "f36", "f38", "f40", "f42", "f44", "f46", \
-      "f48", "f50", "f52", "f54", "f56", "f58", "f60", "f62"
+      "f24", "f25", "f26", "f27", "f28", "f29", "f30", "f31"
 #else
 # define BOOST_CONTEXT_INLINE_CLOBBERS_FP \
     , "f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7", \
@@ -91,12 +93,22 @@
       "f56", "f57", "f58", "f59", "f60", "f61", "f62"
 #endif
 
+// Clang knows the names fcc0-fcc3 from version 22 on. Older versions need no such clobber:
+// LLVM glues every floating-point compare to the branch or select that reads fcc0, so no
+// floating-point condition code is live across an asm statement.
+#if defined(__clang__) && ( __clang_major__ < 22)
+# define BOOST_CONTEXT_INLINE_CLOBBERS_FCC
+#else
+# define BOOST_CONTEXT_INLINE_CLOBBERS_FCC , "fcc0", "fcc1", "fcc2", "fcc3"
+#endif
+
 #define BOOST_CONTEXT_INLINE_CLOBBERS \
     "g1", "g2", "g3", "g4", "g5", "o3", "o4", "o5", "o7", \
     "l0", "l1", "l2", "l3", "l4", "l5", "l6", \
     "i0", "i1", "i2", "i3", "i4", "i5" \
     BOOST_CONTEXT_INLINE_CLOBBERS_FP \
-    , "fcc0", "fcc1", "fcc2", "fcc3", "memory", "cc"
+    BOOST_CONTEXT_INLINE_CLOBBERS_FCC \
+    , "memory", "cc"
 
 namespace boost {
 namespace context {
@@ -109,6 +121,17 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
     register void * fctx __asm__("o0") = to;
     register void * vp_reg __asm__("o1") = vp;
     register transfer_t (* fn_reg)( transfer_t) __asm__("o2") = fn;
+#if defined(__clang__)
+    // what the other context left in the upper double-precision registers
+    register double f32 __asm__("f32"); register double f34 __asm__("f34");
+    register double f36 __asm__("f36"); register double f38 __asm__("f38");
+    register double f40 __asm__("f40"); register double f42 __asm__("f42");
+    register double f44 __asm__("f44"); register double f46 __asm__("f46");
+    register double f48 __asm__("f48"); register double f50 __asm__("f50");
+    register double f52 __asm__("f52"); register double f54 __asm__("f54");
+    register double f56 __asm__("f56"); register double f58 __asm__("f58");
+    register double f60 __asm__("f60"); register double f62 __asm__("f62");
+#endif
     __asm__ __volatile__(
         // spill all other register windows to their stacks
         "flushw\n\t"
@@ -133,6 +156,11 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "nop\n"
         "1:\n\t"
         : "+r"( fctx), "+r"( vp_reg), "+r"( fn_reg)
+#if defined(__clang__)
+          , "=e"( f32), "=e"( f34), "=e"( f36), "=e"( f38), "=e"( f40), "=e"( f42), "=e"( f44)
+          , "=e"( f46), "=e"( f48), "=e"( f50), "=e"( f52), "=e"( f54), "=e"( f56), "=e"( f58)
+          , "=e"( f60), "=e"( f62)
+#endif
         :
         : BOOST_CONTEXT_INLINE_CLOBBERS);
     vp = vp_reg;
@@ -143,6 +171,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 }}}
 
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_FP
+#undef BOOST_CONTEXT_INLINE_CLOBBERS_FCC
 #undef BOOST_CONTEXT_INLINE_CLOBBERS
 
 #endif // BOOST_CONTEXT_DETAIL_FCONTEXT_SPARC64_SYSV_ELF_INLINE_H

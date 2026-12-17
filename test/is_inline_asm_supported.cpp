@@ -83,6 +83,12 @@
 # endif
 #endif
 
+#if defined(__sparc__) && defined(__arch64__) && defined(__clang__)
+# if __clang_major__ < 15
+#  error "inline assembly context switch on sparc64 requires Clang >= 15"
+# endif
+#endif
+
 #if defined(__clang__)
 # if __clang_major__ < 12
 #  error "inline assembly context switch requires Clang >= 12"
