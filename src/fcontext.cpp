@@ -1161,6 +1161,7 @@ __asm__(
     "    break\n"
     "    .cfi_endproc\n"
     ".set pop\n"
+    ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 # undef BOOST_CONTEXT_INLINE_LOAD
 # undef BOOST_CONTEXT_INLINE_HELPER_SLOT
