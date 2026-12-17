@@ -16,6 +16,7 @@
 //   AIX:            undefine _AIX
 //   Apple PowerPC:  undefine __ppc__ and __ppc64__
 //   mips:           define __mips16
+//   riscv64:        define __riscv_shadow_stack (Zicfiss shadow stack)
 //   other supported ELF architectures: invalidate their architecture macro so the
 //                   dispatcher's unsupported-architecture guard fires.
 
@@ -52,7 +53,9 @@
 #  undef __powerpc64__
 #  undef __powerpc__
 # elif defined(__riscv)
-#  undef __riscv
+#  if ! defined(__riscv_shadow_stack)
+#   define __riscv_shadow_stack 1
+#  endif
 # elif defined(__s390x__)
 #  undef __s390x__
 # elif defined(__sparc__)
