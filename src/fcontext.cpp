@@ -1244,6 +1244,8 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
     data[0] = 0;
     // resume address: entered by jump_fcontext() and ontop_fcontext()
     data[1] = reinterpret_cast< std::uintptr_t >( boost_context_inline_trampoline);
+    // saved x19
+    data[2] = 0;
     // context-function
     entry[0] = reinterpret_cast< std::uintptr_t >( fn);
 
@@ -1298,10 +1300,13 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
     // Thumb-2 resume address
     data[0] |= 1u;
 #endif
-    // saved r7, r9 and r11
+    // saved r6, r7, r9 and r11
     data[1] = 0;
     data[2] = 0;
     data[3] = 0;
+    data[4] = 0;
+    // lr slot (lr is clobbered by the switch)
+    data[5] = 0;
     // context-function
     entry[0] = reinterpret_cast< std::uintptr_t >( fn);
 
@@ -1353,6 +1358,8 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
     __asm__("pacia %0, %1" : "+r"( tramp) : "r"( slot) );
 #endif
     data[1] = tramp;
+    // saved x19
+    data[2] = 0;
     // context-function
     entry[0] = reinterpret_cast< std::uintptr_t >( fn);
 
@@ -1408,6 +1415,8 @@ fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) 
     data[3] = stack_limit;
     data[4] = stack_limit;
     data[5] = 0;
+    // saved x19
+    data[6] = 0;
     // context-function
     entry[0] = reinterpret_cast< std::uintptr_t >( fn);
 
