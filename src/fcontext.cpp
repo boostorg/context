@@ -255,6 +255,7 @@ __asm__(
     "    call    boost_context_inline_entry\n"
     "    hlt\n"
     "    .cfi_endproc\n"
+    ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
 # undef BOOST_CONTEXT_ENDBR
@@ -572,6 +573,7 @@ __asm__(
     "    nop\n"
     "    trap\n"
     "    .cfi_endproc\n"
+    ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
 namespace boost {
@@ -623,6 +625,7 @@ __asm__(
     "    call boost_context_inline_entry\n"
     "    unimp\n"
     "    .cfi_endproc\n"
+    ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
 namespace boost {
@@ -667,6 +670,7 @@ __asm__(
     "    brasl %r14, boost_context_inline_entry\n"
     "    .long 0\n"
     "    .cfi_endproc\n"
+    ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
 namespace boost {
@@ -719,6 +723,7 @@ __asm__(
     "    bl boost_context_inline_entry\n"
     "    trap\n"
     "    .cfi_endproc\n"
+    ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
 namespace boost {
@@ -1006,6 +1011,7 @@ __asm__(
     "    nop\n"
     "    illtrap 0\n"
     "    .cfi_endproc\n"
+    ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
 namespace boost {
@@ -1101,6 +1107,7 @@ __asm__(
     "    bl boost_context_inline_entry\n"
     "    break 0\n"
     "    .cfi_endproc\n"
+    ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
 namespace boost {
@@ -1223,6 +1230,7 @@ __asm__(
     "    bl boost_context_inline_entry\n"
     "    brk #0\n"
     "    .cfi_endproc\n"
+    ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 #undef BOOST_CONTEXT_INLINE_BTI
 
@@ -1278,6 +1286,7 @@ __asm__(
     "    bl boost_context_inline_entry\n"
     "    udf #0\n"
     ".fnend\n"
+    ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
 namespace boost {
