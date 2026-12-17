@@ -93,9 +93,15 @@ namespace detail {
 // context. `vp` and `fn` are updated to the values the resuming context passes.
 BOOST_FORCEINLINE
 void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
+    // A register variable keeps its register only if no call comes between its
+    // initialization and the asm statement or between the asm statement and the read of
+    // the output; GCC -O0 inserts such calls for -fsanitize=thread accesses through `vp`
+    // and `fn`. Hence the plain copies on both sides.
+    void * const vp_in = vp;
+    transfer_t (* const fn_in)( transfer_t) = fn;
     register void * fctx __asm__("r2") = to;
-    register void * vp_reg __asm__("r3") = vp;
-    register transfer_t (* fn_reg)( transfer_t) __asm__("r4") = fn;
+    register void * vp_reg __asm__("r3") = vp_in;
+    register transfer_t (* fn_reg)( transfer_t) __asm__("r4") = fn_in;
     __asm__ __volatile__(
         // context-data below the stack-pointer of the current context
         "aghi  %%r15, -" BOOST_CONTEXT_INLINE_FRAME "\n\t"
@@ -117,9 +123,12 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         : "+r"( fctx), "+r"( vp_reg), "+r"( fn_reg)
         :
         : BOOST_CONTEXT_INLINE_CLOBBERS);
-    vp = vp_reg;
-    fn = fn_reg;
-    return fctx;
+    void * const fctx_out = fctx;
+    void * const vp_out = vp_reg;
+    transfer_t (* const fn_out)( transfer_t) = fn_reg;
+    vp = vp_out;
+    fn = fn_out;
+    return fctx_out;
 }
 
 }}}
