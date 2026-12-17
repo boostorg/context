@@ -1036,7 +1036,6 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
     slots[ 128 / sizeof( std::uintptr_t)] = 0; // fp
     slots[ 136 / sizeof( std::uintptr_t)] = 0; // i7
     slots[ 144 / sizeof( std::uintptr_t)] = reinterpret_cast< std::uintptr_t >( boost_context_inline_trampoline);
-    slots[ 152 / sizeof( std::uintptr_t)] = 0; // l7
     entry[ 160 / sizeof( std::uintptr_t)] = reinterpret_cast< std::uintptr_t >( fn); // context-function
 
     // the biased stack-pointer of the frame of the context-data

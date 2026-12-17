@@ -13,32 +13,31 @@
 // (src/fcontext.cpp) and shares the context-data layout defined here.
 //
 // The switch is an asm statement in the caller instead of a call into src/asm/*.S.
-// o0, o1 and o2 carry the switch contract; fp, i7 and l7 are saved and restored
-// explicitly; every other register except sp and the global registers g6 and g7 is declared
-// clobbered (the resumed context may have changed all of them), so the compiler spills
-// exactly what is live at the call site. `flushw` spills all other register windows to
-// the stack; the current window's locals and ins are compiler-spilled through the
-// clobber list. l7 is saved by design, not because it would be a reserved PIC register
-// (on Linux GCC and Clang allocate it freely and accept it as a clobber, also with -fPIC):
-// the compiler can keep one value in it across the switch for one store and one load.
+// o0, o1 and o2 carry the switch contract; fp and i7 are saved and restored explicitly;
+// every other register except sp and the global registers g6 and g7 is declared clobbered
+// (the resumed context may have changed all of them), so the compiler spills exactly what
+// is live at the call site. `flushw` spills all other register windows to the stack; the
+// current window's locals and ins are compiler-spilled through the clobber list. l7 is
+// clobbered like the other locals: on Linux neither GCC nor Clang reserves it as PIC
+// register (both accept the clobber, also with -fPIC), so the compiler saves it only where
+// it holds a live value.
 //
 // Context-data. The asm statement pushes a frame of BOOST_CONTEXT_INLINE_FRAME_SIZE bytes
 // below the stack-pointer of the suspending function and keeps the context-data in it; a
 // fcontext_t is the biased stack-pointer of that frame. Its first 128 bytes are the register
 // save area the ABI requires at every stack-pointer, the context-data follows at offsets
-// 128 to 159 (address = fctx + 2047 + offset):
+// 128 to 151 (address = fctx + 2047 + offset):
 //
 //    128  fp
 //    136  i7
 //    144  resume address         (the `1:` label of the suspending asm statement)
-//    152  l7
 //
 // The argument slots of the frame of the suspending function can not hold the context-data:
 // the ABI requires them only in frames that make calls, and Clang leaves them out of a frame
 // without calls, where sp + 2047 + 128 is the register save area of the caller.
 //
 // A suspended context is resumed at its resume address with o0 = fctx of the context that
-// left, o1 = its `vp`, o2 = its `fn` (0 for jump_fcontext), fp, i7 and l7 restored and
+// left, o1 = its `vp`, o2 = its `fn` (0 for jump_fcontext), fp and i7 restored and
 // sp == its fctx + BOOST_CONTEXT_INLINE_FRAME_SIZE: the resuming switch releases the frame of
 // the context-data in the delay slot of its jump, when it has read the frame. Every asm
 // statement has this very register contract at its resume label, so a context suspended in
@@ -80,8 +79,8 @@
 #define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
 // Everything the SysV ABI treats as caller-saved plus the callee-saved registers that are
-// not preserved by the switch. o0, o1 and o2 are operands, sp is switched, fp, i7 and l7
-// are restored by the asm; g6 and g7 are reserved for the system and never touched. g5 is
+// not preserved by the switch. o0, o1 and o2 are operands, sp is switched, fp and i7 are
+// restored by the asm; g6 and g7 are reserved for the system and never touched. g5 is
 // no system register in the 64-bit ABI: GCC and Clang allocate it like g1. An asm
 // statement is no call: nothing is implied clobbered.
 #if defined(__clang__)
@@ -116,7 +115,7 @@
 
 #define BOOST_CONTEXT_INLINE_CLOBBERS \
     "g1", "g2", "g3", "g4", "g5", "o3", "o4", "o5", "o7", \
-    "l0", "l1", "l2", "l3", "l4", "l5", "l6", \
+    "l0", "l1", "l2", "l3", "l4", "l5", "l6", "l7", \
     "i0", "i1", "i2", "i3", "i4", "i5" \
     BOOST_CONTEXT_INLINE_CLOBBERS_FP \
     BOOST_CONTEXT_INLINE_CLOBBERS_FCC \
@@ -162,7 +161,6 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "stx   %%fp, [%%sp + 2047 + 128]\n\t"
         "stx   %%i7, [%%sp + 2047 + 136]\n\t"
         "stx   %%g1, [%%sp + 2047 + 144]\n\t"
-        "stx   %%l7, [%%sp + 2047 + 152]\n\t"
         // fcontext_t of the suspended context
         "mov   %%o0, %%g1\n\t"
         "mov   %%sp, %%o0\n\t"
@@ -171,7 +169,6 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "ldx   [%%sp + 2047 + 144], %%g1\n\t"
         "ldx   [%%sp + 2047 + 128], %%fp\n\t"
         "ldx   [%%sp + 2047 + 136], %%i7\n\t"
-        "ldx   [%%sp + 2047 + 152], %%l7\n\t"
         // the delay slot releases the frame of the context-data of the target, which has
         // been read completely by then
         "jmp   %%g1\n\t"
