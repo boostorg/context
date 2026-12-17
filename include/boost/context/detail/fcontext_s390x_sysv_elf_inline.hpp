@@ -101,22 +101,23 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
     register void * vp_reg __asm__("r3") = vp_in;
     register transfer_t (* fn_reg)( transfer_t) __asm__("r4") = fn_in;
     __asm__ __volatile__(
+        // resume address of the target first, the branch at the end depends on it
+        "lg    %%r5, 24(%%r2)\n\t"
         // context-data below the stack-pointer of the current context
         "aghi  %%r15, -" BOOST_CONTEXT_INLINE_FRAME "\n\t"
         "larl  %%r1, 1f\n\t"
         "stg   %%r1, 24(%%r15)\n\t"
         "stmg  %%r11, %%r13, 0(%%r15)\n\t"
         "stfpc 32(%%r15)\n\t"
-        // fcontext_t of the suspended context
-        "lgr   %%r1, %%r2\n\t"
-        "lgr   %%r2, %%r15\n\t"
-        // switch to the target
-        "lgr   %%r15, %%r1\n\t"
-        "lmg   %%r11, %%r13, 0(%%r15)\n\t"
-        "lfpc  32(%%r15)\n\t"
-        "lg    %%r1, 24(%%r15)\n\t"
-        "aghi  %%r15, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
-        "br    %%r1\n"
+        // restore the target through its fcontext_t
+        "lmg   %%r11, %%r13, 0(%%r2)\n\t"
+        "lfpc  32(%%r2)\n\t"
+        // fcontext_t of the suspended context; the stack-pointer of the target releases
+        // its context-data
+        "lgr   %%r0, %%r15\n\t"
+        "la    %%r15, " BOOST_CONTEXT_INLINE_FRAME "(%%r2)\n\t"
+        "lgr   %%r2, %%r0\n\t"
+        "br    %%r5\n"
         "1:\n\t"
         : "+r"( fctx), "+r"( vp_reg), "+r"( fn_reg)
         :
