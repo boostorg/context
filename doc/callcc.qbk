@@ -419,10 +419,10 @@ swapped. Using WinFiber implementation might be an alternative.]
 
 
 [heading inline-asm]
-On supported SysV ELF, AIX XCOFF, Apple Mach-O and Windows/Cygwin PE targets
-with GCC 10 or newer or Clang 12 or newer, __cc__ can use an opt-in
-inline-assembly implementation selected with `BOOST_USE_INLINE_ASM` and b2
-property `context-impl=inline-asm` (CMake variable
+On supported SysV ELF, MIPS O32/N64 ELF, AIX XCOFF, Apple Mach-O and
+Windows/Cygwin PE targets with GCC 10 or newer or Clang 12 or newer, __cc__
+can use an opt-in inline-assembly implementation selected with
+`BOOST_USE_INLINE_ASM` and b2 property `context-impl=inline-asm` (CMake variable
 `BOOST_CONTEXT_IMPLEMENTATION=inline-asm`). See
 [link architectures Architectures] for the supported targets.
 `jump_fcontext()` and `ontop_fcontext()` are emitted as GNU inline assembly at
