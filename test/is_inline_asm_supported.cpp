@@ -106,4 +106,9 @@
 # error "inline assembly context switch does not support CET shadow stack"
 #endif
 
+// riscv64: -fcf-protection=return and =full with Zicfiss are rejected by the inline switch
+#if defined(__riscv_shadow_stack)
+# error "inline assembly context switch does not support the Zicfiss shadow stack"
+#endif
+
 int main() {}

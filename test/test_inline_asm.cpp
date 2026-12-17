@@ -108,6 +108,10 @@
 # error "inline assembly context switch does not support CET shadow stack"
 #endif
 
+#if defined(__riscv_shadow_stack)
+# error "inline assembly context switch does not support the Zicfiss shadow stack"
+#endif
+
 #include <cstddef>
 #include <cstdint>
 

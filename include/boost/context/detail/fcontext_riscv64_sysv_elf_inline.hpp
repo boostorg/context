@@ -62,6 +62,15 @@
 # error "BOOST_USE_INLINE_ASM requires GCC >= 10"
 #endif
 
+// The switch does not maintain the Zicfiss shadow stack. -fcf-protection=return and =full
+// mark the object as shadow stack compatible, so the loader may enable the shadow stack and
+// the first return across a switch would fault. -fcf-protection=branch (Zicfilp) needs no
+// change: the switch and the trampoline are entered through t0 (x5), which Zicfilp exempts
+// from landing pads.
+#if defined(__riscv_shadow_stack)
+# error "BOOST_USE_INLINE_ASM does not support the Zicfiss shadow stack; compile with -fcf-protection=branch or use context-impl=fcontext"
+#endif
+
 // bytes between the stack-pointer of a suspended context and its context-data
 #define BOOST_CONTEXT_INLINE_FRAME_SIZE 32
 
