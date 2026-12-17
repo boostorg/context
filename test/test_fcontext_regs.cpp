@@ -1282,6 +1282,48 @@ static void test_base_pointer() {
 
 #endif
 
+#if defined(BOOST_USE_INLINE_ASM) && defined(__sparc__) && defined(__arch64__)
+
+// A function that switches and makes no call. Clang gives such a function no argument slots,
+// so sp + 2047 + 128 is the register save area of its caller there, which `flushw` has just
+// filled. A switch that kept its context-data in the argument slots of the enclosing frame
+// overwrote the saved l0-l3 of the caller: they came back with fp, i7, the resume address and
+// l7 of the switching function.
+
+// the switch alone, without the call of the ontop function behind it
+static BOOST_NOINLINE ctx::fcontext_t switch_without_calls( ctx::fcontext_t c) {
+    void * vp = nullptr;
+    ctx::transfer_t (* fn)( ctx::transfer_t) = nullptr;
+    return ctx::inline_switch( c, vp, fn);
+}
+
+// keeps the 16 values in the registers of its window across the call
+static BOOST_NOINLINE std::uint64_t sum_across_switch( ctx::fcontext_t & c) {
+#define BOOST_CONTEXT_TEST_LOAD(n) std::uint64_t const a ## n = isrc[ n];
+    BOOST_CONTEXT_TEST_REGS(BOOST_CONTEXT_TEST_LOAD)
+#undef BOOST_CONTEXT_TEST_LOAD
+    c = switch_without_calls( c);
+    std::uint64_t sum = 0;
+#define BOOST_CONTEXT_TEST_SUM(n) sum += ( n + 1) * a ## n;
+    BOOST_CONTEXT_TEST_REGS(BOOST_CONTEXT_TEST_SUM)
+#undef BOOST_CONTEXT_TEST_SUM
+    return sum;
+}
+
+static void test_frame_without_calls() {
+    alignas(16) static char stack[ 64 * 1024];
+    ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), other);
+    std::uint64_t expected = 0;
+    for ( std::size_t i = 0; i < 16; ++i) {
+        expected += ( i + 1) * isrc[ i];
+    }
+    for ( int i = 0; i < 3; ++i) {
+        BOOST_TEST_EQ( sum_across_switch( c), expected);
+    }
+}
+
+#endif
+
 #undef BOOST_CONTEXT_TEST_GPR
 #undef BOOST_CONTEXT_TEST_FPR
 
@@ -1289,6 +1331,9 @@ int main() {
     test_registers();
 #if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__mips__)
     test_base_pointer();
+#endif
+#if defined(BOOST_USE_INLINE_ASM) && defined(__sparc__) && defined(__arch64__)
+    test_frame_without_calls();
 #endif
     return boost::report_errors();
 }
