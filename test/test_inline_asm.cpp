@@ -411,27 +411,37 @@ void test_stack_alignment() {
     }
 }
 
-#if defined(__mips__)
+#if defined(__mips__) || defined(__alpha__)
 
 alignas( 16) char gp_stack[ 64 * 1024];
 
-// $28 at this point of the caller; a call would let the callee recompute it
+// the global pointer ($28 on mips, $29 on alpha) at this point of the caller; a call
+// would let the callee recompute it
 inline __attribute__(( always_inline )) std::uintptr_t read_gp() {
     std::uintptr_t gp;
+#if defined(__mips__)
     __asm__ __volatile__( "move  %0, $28" : "=r"( gp) );
+#else
+    __asm__ __volatile__( "bis   $31, $29, %0" : "=r"( gp) );
+#endif
     return gp;
 }
 
-// Leaves a foreign value in $28 at every switch, as code of another shared object does.
-// $28 is written behind the compiler's back on purpose; nothing in this loop reads it.
+// Leaves a foreign value in the global pointer at every switch, as code of another shared
+// object does. It is written behind the compiler's back on purpose; nothing in this loop
+// reads it.
 void gp_worker( ctx::transfer_t t) {
     for (;;) {
+#if defined(__mips__)
         __asm__ __volatile__( "li    $28, 1" : : : "memory");
+#else
+        __asm__ __volatile__( "lda   $29, 1($31)" : : : "memory");
+#endif
         t = ctx::jump_fcontext( t.fctx, nullptr);
     }
 }
 
-// The switch hands every resumed context the $28 it had when it suspended.
+// The switch hands every resumed context the global pointer it had when it suspended.
 // Clang's o32 lowering also uses $28 as a scratch register in optimized code, so keep
 // this function unoptimized to stop the compiler from reusing $28 between the two reads.
 #if defined(__clang__)
@@ -460,7 +470,7 @@ int main() {
     test_suspend_resume_matrix();
     test_throwing_ontop_callback();
     test_stack_alignment();
-#if defined(__mips__)
+#if defined(__mips__) || defined(__alpha__)
     test_global_pointer();
 #endif
     return boost::report_errors();

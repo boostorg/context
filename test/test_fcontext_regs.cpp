@@ -797,9 +797,10 @@ static inline __attribute__(( always_inline )) void trash_registers() {
 
 #elif defined(__alpha__)
 
-// what another context could have left behind in every clobbered register ($0-$14,
-// $19-$28 and the FPRs); always inlined so that the garbage is in the registers at the
-// switch also without optimization
+// what another context could have left behind in every clobbered register ($0-$8,
+// $19-$28, $f0, $f1 and $f10-$f30) and in $9-$14 and $f2-$f9, which the inline switch
+// restores; always inlined so that the garbage is in the registers at the switch also
+// without optimization
 static inline __attribute__(( always_inline )) void trash_registers() {
     __asm__ __volatile__(
         "lda   $0, 12345($31)\n\t"
