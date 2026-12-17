@@ -728,7 +728,7 @@ static inline __attribute__(( always_inline )) void trash_registers() {
 #endif
 
 // what another context could have left behind in every clobbered register (g1-g4, o3-o5,
-// o7, l0-l6, i0-i5 and the FPRs); always inlined so that the garbage is in the registers
+// o7, l0-l7, i0-i5 and the FPRs); always inlined so that the garbage is in the registers
 // at the switch also without optimization
 static inline __attribute__(( always_inline )) void trash_registers() {
     __asm__ __volatile__(
@@ -747,6 +747,7 @@ static inline __attribute__(( always_inline )) void trash_registers() {
         "mov %%g1, %%l4\n\t"
         "mov %%g1, %%l5\n\t"
         "mov %%g1, %%l6\n\t"
+        "mov %%g1, %%l7\n\t"
         "mov %%g1, %%i0\n\t"
         "mov %%g1, %%i1\n\t"
         "mov %%g1, %%i2\n\t"
@@ -788,7 +789,7 @@ static inline __attribute__(( always_inline )) void trash_registers() {
         :
         : "r"( & garbage_double)
         : "g1", "g2", "g3", "g4", "o3", "o4", "o5", "o7", "l0", "l1", "l2", "l3", "l4", "l5",
-          "l6", "i0", "i1", "i2", "i3", "i4", "i5"
+          "l6", "l7", "i0", "i1", "i2", "i3", "i4", "i5"
           BOOST_CONTEXT_TEST_TRASH_FP_CLOBBERS
           , "memory", "cc");
 }
