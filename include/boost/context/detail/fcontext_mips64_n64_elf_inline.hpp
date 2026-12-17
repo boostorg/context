@@ -83,7 +83,7 @@
 #define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
 // bytes from the label 2: to the resume label 1: of the asm statement
-#define BOOST_CONTEXT_INLINE_RESUME "48"
+#define BOOST_CONTEXT_INLINE_RESUME "40"
 
 // The resume address is the return address of bal plus BOOST_CONTEXT_INLINE_RESUME. GAS
 // inserts errata workarounds also under .set noreorder (-mfix-loongson2f-jump puts three
@@ -173,6 +173,8 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         ".set  nomacro\n\t"
         // context-data below the stack-pointer of the current context
         "daddiu $29, $29, -" BOOST_CONTEXT_INLINE_FRAME "\n\t"
+        // resume address of the target first: jr depends on nothing but this load
+        "ld    $24, 16($4)\n\t"
         "sd    $23, 24($29)\n\t"
         // $31 = address of 2:, the delay slot saves $30
         "bal   2f\n\t"
@@ -182,17 +184,17 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "daddiu $25, $31, " BOOST_CONTEXT_INLINE_RESUME "\n\t"
         "sd    $28, 8($29)\n\t"
         "sd    $25, 16($29)\n\t"
-        // fcontext_t of the suspended context
-        "move  $25, $4\n\t"
-        "move  $4, $29\n\t"
-        // switch to the target; no loaded register is used by the next instruction
-        "move  $29, $25\n\t"
-        "ld    $25, 16($29)\n\t"
-        "ld    $30, 0($29)\n\t"
-        "ld    $28, 8($29)\n\t"
-        "ld    $23, 24($29)\n\t"
-        "jr    $25\n\t"
-        " daddiu $29, $29, " BOOST_CONTEXT_INLINE_FRAME "\n"
+        // registers of the target; no loaded register is used by the next instruction
+        "ld    $30, 0($4)\n\t"
+        "ld    $28, 8($4)\n\t"
+        "ld    $23, 24($4)\n\t"
+        // $29 moves to the target stack only after its context-data has been read: a
+        // signal handler may overwrite the context-data from then on
+        "move  $25, $29\n\t"
+        "daddiu $29, $4, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
+        // the delay slot passes the fcontext_t of the suspended context
+        "jr    $24\n\t"
+        " move $4, $25\n"
         "1:\n\t"
         BOOST_CONTEXT_INLINE_CHECK_RESUME
         ".set  pop"
