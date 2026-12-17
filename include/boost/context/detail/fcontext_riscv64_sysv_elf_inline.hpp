@@ -81,13 +81,24 @@
 # define BOOST_CONTEXT_INLINE_CLOBBERS_FP
 #endif
 
-#if defined(__riscv_vector)
-# define BOOST_CONTEXT_INLINE_CLOBBERS_VECTOR \
+// The vector registers are declared clobbered whenever the compiler knows them, not only if
+// the translation unit enables V: a function with __attribute__(( target( "arch=+v"))) keeps
+// vector values there and inlines the switch (GCC 15 and later, Clang 19 and later). GCC 12
+// and older allocate no vector registers. Clang 14 to 17 do not know vl and vtype, and LLVM
+// treats every asm statement as a write of vl and vtype anyway.
+#define BOOST_CONTEXT_INLINE_CLOBBERS_V \
     , "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", \
       "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", \
       "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", \
-      "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31", \
-      "vl", "vtype"
+      "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31"
+#if defined(__clang__)
+# if __clang_major__ >= 14 || defined(__riscv_vector)
+#  define BOOST_CONTEXT_INLINE_CLOBBERS_VECTOR BOOST_CONTEXT_INLINE_CLOBBERS_V
+# else
+#  define BOOST_CONTEXT_INLINE_CLOBBERS_VECTOR
+# endif
+#elif __GNUC__ >= 13
+# define BOOST_CONTEXT_INLINE_CLOBBERS_VECTOR BOOST_CONTEXT_INLINE_CLOBBERS_V , "vl", "vtype"
 #else
 # define BOOST_CONTEXT_INLINE_CLOBBERS_VECTOR
 #endif
@@ -150,6 +161,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 
 #undef BOOST_CONTEXT_INLINE_FRAME
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_FP
+#undef BOOST_CONTEXT_INLINE_CLOBBERS_V
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_VECTOR
 #undef BOOST_CONTEXT_INLINE_CLOBBERS
 
