@@ -71,7 +71,12 @@
 // not preserved by the switch. a0, a1 and a2 are operands, sp, fp and s8 are restored by
 // the asm; tp and r21 are fixed by the ABI and never touched. An asm statement is no call:
 // nothing is implied clobbered.
-#if defined(__loongarch_hard_float)
+//
+// The FP registers count whenever the target has an FPU (__loongarch_frlen is 0 without
+// one), not only with a hard-float ABI: -mabi=lp64s keeps the FPU, and the compiler then
+// holds values in $f0-$f31 across the switch; GCC rejects these clobbers without an FPU.
+// The LSX and LASX vector registers contain the FP registers, so the clobbers cover them.
+#if defined(__loongarch_frlen) && ( __loongarch_frlen != 0 )
 # define BOOST_CONTEXT_INLINE_CLOBBERS_FP \
     , "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7", \
       "$f8", "$f9", "$f10", "$f11", "$f12", "$f13", "$f14", "$f15", \

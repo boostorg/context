@@ -535,7 +535,7 @@ static inline __attribute__(( always_inline )) void trash_registers() {
 
 #elif defined(__loongarch64)
 
-#if defined(__loongarch_hard_float)
+#if defined(__loongarch_frlen) && ( __loongarch_frlen != 0 )
 # define BOOST_CONTEXT_TEST_TRASH_FPU \
     "fld.d  $f0, %0, 0\n\t" \
     "fld.d  $f1, %0, 0\n\t" \
@@ -579,8 +579,8 @@ static inline __attribute__(( always_inline )) void trash_registers() {
 #endif
 
 // what another context could have left behind in every clobbered register (ra, a3-a7,
-// t0-t8, s0-s8 and, on hard-float, the FPRs); always inlined so that the garbage is in
-// the registers at the switch also without optimization
+// t0-t8, s0-s8 and, with an FPU, the FPRs); always inlined so that the garbage is in the
+// registers at the switch also without optimization
 static inline __attribute__(( always_inline )) void trash_registers() {
     __asm__ __volatile__(
         BOOST_CONTEXT_TEST_TRASH_FPU
