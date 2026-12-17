@@ -76,6 +76,12 @@ resumes run with that static rounding mode. The separately assembled functions
 are called, so GCC restores the dynamic rounding mode before them; Clang restores
 it right behind each of these intrinsics.
 
+Like the separately assembled functions, the loongarch64 switch leaves the
+floating-point control and status register `fcsr0` alone: the contexts of a
+thread share its rounding mode, exception enables and exception flags, and a
+rounding direction set with `fesetround()` in one context applies to every
+context the thread switches to.
+
 Where an ABI has callee-saved vector registers (Microsoft x64: XMM6-XMM15) their
 saves move into the prologue of the function containing the switch and are
 amortized only when that function switches several times per call. The
