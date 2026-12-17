@@ -59,6 +59,12 @@ global pointer. Like the separately assembled functions, the alpha switch leaves
 the floating-point control register (FPCR) alone: the contexts of a thread share
 its rounding mode and trap settings.
 
+Like the separately assembled functions, the sparc64 switch leaves the
+floating-point state register `%fsr` alone, although the SPARC ABI preserves its
+rounding direction, trap enable and nonstandard mode fields across calls: the
+contexts of a thread share these settings, and a rounding direction set with
+`fesetround()` in one context applies to every context the thread switches to.
+
 Where an ABI has callee-saved vector registers (Microsoft x64: XMM6-XMM15) their
 saves move into the prologue of the function containing the switch and are
 amortized only when that function switches several times per call. The
