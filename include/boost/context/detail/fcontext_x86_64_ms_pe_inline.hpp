@@ -73,6 +73,17 @@
 
 #define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
+// After AVX code that the compiler did not end with vzeroupper (it emits one before
+// calls, not before asm statements) the upper halves of the YMM registers are dirty, and
+// the legacy SSE stmxcsr/ldmxcsr below as well as SSE code of the resumed context pay the
+// AVX-SSE transition penalty. All vector registers are clobbered, zeroing their upper
+// halves loses nothing.
+#if defined(__AVX__)
+# define BOOST_CONTEXT_INLINE_VZEROUPPER "vzeroupper\n\t"
+#else
+# define BOOST_CONTEXT_INLINE_VZEROUPPER
+#endif
+
 // MXCSR and x87 control-word
 #if ! defined(BOOST_USE_TSX)
 # define BOOST_CONTEXT_INLINE_SAVE_FPU \
@@ -91,7 +102,23 @@
 // callee-saved XMM6-XMM15, rbx, r12-r15 (and the operand registers rsi/rdi) are saved by
 // the compiler in the prologue of the enclosing function when live. An asm statement is
 // no call: nothing is implied clobbered.
-#if defined(__AVX512F__)
+//
+// Registers of ISA extensions (APX r16-r31, AVX-512 xmm16-xmm31 and k0-k7, MMX) are
+// clobbered whenever the compiler may allocate them. GCC rejects a clobber of a register
+// that the flags of the translation unit do not enable, so it gets them only if the whole
+// translation unit enables the extension (GCC defines no macro for -mapx-features=egpr
+// without -mapxf). Clang accepts them regardless (r16-r31 from Clang 19 on) and lists them
+// unconditionally, which also covers functions whose target attribute enables an
+// extension. With GCC such a function must not inline the switch.
+#if defined(__APX_F__) || ( defined(__clang__) && ( __clang_major__ >= 19) )
+# define BOOST_CONTEXT_INLINE_CLOBBERS_APX \
+    , "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", \
+      "r24", "r25", "r26", "r27", "r28", "r29", "r30", "r31"
+#else
+# define BOOST_CONTEXT_INLINE_CLOBBERS_APX
+#endif
+
+#if defined(__AVX512F__) || defined(__clang__)
 # define BOOST_CONTEXT_INLINE_CLOBBERS_AVX512 \
     , "xmm16", "xmm17", "xmm18", "xmm19", "xmm20", "xmm21", "xmm22", "xmm23", \
       "xmm24", "xmm25", "xmm26", "xmm27", "xmm28", "xmm29", "xmm30", "xmm31", \
@@ -101,7 +128,7 @@
 #endif
 
 // x87 and MMX registers share the physical register stack
-#if defined(__MMX__)
+#if defined(__MMX__) || defined(__clang__)
 # define BOOST_CONTEXT_INLINE_CLOBBERS_MMX \
     , "mm0", "mm1", "mm2", "mm3", "mm4", "mm5", "mm6", "mm7"
 #else
@@ -109,8 +136,9 @@
 #endif
 
 #define BOOST_CONTEXT_INLINE_CLOBBERS \
-    "rbx", "rdx", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", \
-    "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", \
+    "rbx", "rdx", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15" \
+    BOOST_CONTEXT_INLINE_CLOBBERS_APX \
+    , "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", \
     "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15" \
     BOOST_CONTEXT_INLINE_CLOBBERS_AVX512 \
     , "st", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)" \
@@ -128,6 +156,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
     void * target = to;
     void * fctx;
     __asm__ __volatile__(
+        BOOST_CONTEXT_INLINE_VZEROUPPER
         // context-data below the stack-pointer of the current context
         "leaq  -" BOOST_CONTEXT_INLINE_FRAME "(%%rsp), %%rsp\n\t"
         "leaq  1f(%%rip), %%r8\n\t"
@@ -164,8 +193,10 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 }}}
 
 #undef BOOST_CONTEXT_INLINE_FRAME
+#undef BOOST_CONTEXT_INLINE_VZEROUPPER
 #undef BOOST_CONTEXT_INLINE_SAVE_FPU
 #undef BOOST_CONTEXT_INLINE_RESTORE_FPU
+#undef BOOST_CONTEXT_INLINE_CLOBBERS_APX
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_AVX512
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_MMX
 #undef BOOST_CONTEXT_INLINE_CLOBBERS

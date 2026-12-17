@@ -9,9 +9,9 @@
 // state below must make including fcontext.hpp fail on every supported target.
 //   arm64:          define __ILP32__
 //   ARM32 targets:  force the Thumb-1 macros
-//   i386:           define CET shadow-stack macros (ELF)
-//   x32:            define CET shadow-stack macros
-//   x86_64 LP64:    define CET shadow-stack macros
+//   i386:           set the CET shadow-stack bit of __CET__ (ELF)
+//   x32:            set the CET shadow-stack bit of __CET__
+//   x86_64 LP64:    set the CET shadow-stack bit of __CET__
 //   i386 Windows:   undefine _WIN32
 //   AIX:            undefine _AIX
 //   Apple PowerPC:  undefine __ppc__ and __ppc64__
@@ -38,11 +38,9 @@
 # elif defined(__x86_64__) && defined(__ILP32__)
 #  undef __CET__
 #  define __CET__ 2
-#  define SHADOW_STACK_SYSCALL 1
 # elif defined(__x86_64__)
 #  undef __CET__
 #  define __CET__ 2
-#  define SHADOW_STACK_SYSCALL 1
 # elif defined(__aarch64__)
 #  if ! defined(__ILP32__)
 #   define __ILP32__ 1
@@ -50,7 +48,6 @@
 # elif defined(__i386__)
 #  undef __CET__
 #  define __CET__ 2
-#  define SHADOW_STACK_SYSCALL 1
 # elif defined(__powerpc64__) || defined(__powerpc__)
 #  undef __powerpc64__
 #  undef __powerpc__

@@ -72,6 +72,17 @@
 
 #define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
+// After AVX code that the compiler did not end with vzeroupper (it emits one before
+// calls, not before asm statements) the upper halves of the YMM registers are dirty, and
+// the legacy SSE stmxcsr/ldmxcsr below as well as SSE code of the resumed context pay the
+// AVX-SSE transition penalty. All vector registers are clobbered, zeroing their upper
+// halves loses nothing.
+#if defined(__AVX__)
+# define BOOST_CONTEXT_INLINE_VZEROUPPER "vzeroupper\n\t"
+#else
+# define BOOST_CONTEXT_INLINE_VZEROUPPER
+#endif
+
 // MXCSR and x87 control-word
 #if ! defined(BOOST_USE_TSX)
 # define BOOST_CONTEXT_INLINE_SAVE_FPU \
@@ -88,7 +99,14 @@
 // Everything the i386 ABI treats as caller-saved plus the callee-saved registers that
 // are not preserved by the switch. eax, edi, esi and ecx are operands, esp and ebp are
 // restored by the asm. An asm statement is no call: nothing is implied clobbered.
-#if defined(__SSE__)
+//
+// Registers of ISA extensions (SSE xmm0-xmm7, MMX) are clobbered whenever the compiler may
+// allocate them. GCC rejects a clobber of a register that the flags of the translation
+// unit do not enable, so it gets them only if the whole translation unit enables the
+// extension. Clang accepts them regardless and lists them unconditionally, which also
+// covers functions whose target attribute enables an extension. With GCC such a function
+// must not inline the switch.
+#if defined(__SSE__) || defined(__clang__)
 # define BOOST_CONTEXT_INLINE_CLOBBERS_SSE \
     , "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"
 #else
@@ -96,7 +114,7 @@
 #endif
 
 // x87 and MMX registers share the physical register stack
-#if defined(__MMX__)
+#if defined(__MMX__) || defined(__clang__)
 # define BOOST_CONTEXT_INLINE_CLOBBERS_MMX \
     , "mm0", "mm1", "mm2", "mm3", "mm4", "mm5", "mm6", "mm7"
 #else
@@ -121,6 +139,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
     void * target = to;
     void * fctx;
     __asm__ __volatile__(
+        BOOST_CONTEXT_INLINE_VZEROUPPER
         // context-data below the stack-pointer of the current context
         "leal  -" BOOST_CONTEXT_INLINE_FRAME "(%%esp), %%esp\n\t"
         "movl  $1f, 0xc(%%esp)\n\t"
@@ -157,6 +176,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 }}}
 
 #undef BOOST_CONTEXT_INLINE_FRAME
+#undef BOOST_CONTEXT_INLINE_VZEROUPPER
 #undef BOOST_CONTEXT_INLINE_SAVE_FPU
 #undef BOOST_CONTEXT_INLINE_RESTORE_FPU
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_SSE

@@ -98,7 +98,7 @@
 # error "inline assembly context switch requires ELF, Apple arm64/x86_64/ppc/ppc64, AIX or Windows arm64/x86_64/i386"
 #endif
 
-#if defined(__CET__) && ( __CET__ & 2) && defined(SHADOW_STACK_SYSCALL)
+#if defined(__ELF__) && defined(__CET__) && ( __CET__ & 2)
 # error "inline assembly context switch does not support CET shadow stack"
 #endif
 

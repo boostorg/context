@@ -95,7 +95,8 @@
 # error "inline assembly context switch requires GCC or Clang"
 #endif
 
-#if defined(__CET__) && ( __CET__ & 2) && defined(SHADOW_STACK_SYSCALL)
+// x86 ELF: -fcf-protection=return and =full are rejected by the inline switch
+#if defined(__ELF__) && defined(__CET__) && ( __CET__ & 2)
 # error "inline assembly context switch does not support CET shadow stack"
 #endif
 

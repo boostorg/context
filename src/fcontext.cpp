@@ -9,6 +9,32 @@
 
 #include <boost/context/detail/fcontext.hpp>
 
+#if defined(BOOST_USE_INLINE_ASM) && defined(__x86_64__) && ! ( defined(__APPLE__) && defined(__MACH__) )
+
+#include <cstdlib>
+
+namespace boost {
+namespace context {
+namespace detail {
+
+// The inline switch does not maintain the CET shadow stack (the ELF headers reject
+// -fcf-protection=return). The shadow stack may still be enabled at run time for objects
+// that are not marked compatible (glibc tunable glibc.cpu.x86_shstk=on, ld -z shstk, a
+// /CETCOMPAT image on Windows); the first return across a switch would then fault far from
+// the cause. RDSSP is a NOP, which leaves the operand zero, unless the shadow stack is
+// enabled.
+static void reject_cet_shadow_stack() noexcept {
+    unsigned long long ssp = 0;
+    __asm__ __volatile__( "rdsspq %0" : "+r"( ssp) );
+    if ( 0 != ssp) {
+        std::abort();
+    }
+}
+
+}}}
+
+#endif
+
 #if ! defined(BOOST_USE_INLINE_ASM)
 
 extern "C"
@@ -104,6 +130,7 @@ namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
 {
+    reject_cet_shadow_stack();
     // shift address to the lower 16 byte boundary
     std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
     // stack-pointer of the new context when the trampoline is entered; the slot holds the
@@ -420,6 +447,7 @@ namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) )
 {
+    reject_cet_shadow_stack();
     // shift address to the lower 16 byte boundary
     std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
     // stack-pointer of the new context when the trampoline is entered; the return-address
@@ -488,6 +516,7 @@ namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
 {
+    reject_cet_shadow_stack();
     // shift address to the lower 16 byte boundary
     std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
     // stack-pointer of the new context when the trampoline is entered; the slot holds the
