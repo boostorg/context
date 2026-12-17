@@ -16,7 +16,14 @@
 // r2, r3 and r4 carry the switch contract; r11, r12 and r13 are saved and restored
 // explicitly; every other register except r15 is declared clobbered (the resumed context
 // may have changed all of them), so the compiler spills exactly what is live at the call
-// site.
+// site. r11, r12 and r13 can not be declared clobbered: GCC rejects the frame pointer r11
+// in a function that has one and, in position-independent code, the GOT pointer r12, and it
+// may address its literal pool through r13; Clang accepts r11 without a diagnostic even
+// where it is the frame pointer.
+//
+// Clang ignores the clobbered floating point registers in code compiled with -msoft-float
+// and defines no macro that tells: a function compiled so that switches contexts does not
+// preserve f8-f15 for a caller that uses hardware floating point (GCC saves them).
 //
 // Context-data. A fcontext_t addresses its lowest byte. It is placed
 // BOOST_CONTEXT_INLINE_FRAME_SIZE bytes below the stack-pointer E the suspended context had

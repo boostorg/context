@@ -75,6 +75,16 @@ not only in translation units compiled with the V extension, so a function with
 `__attribute__((target("arch=+v")))` may switch contexts itself (GCC 14 refuses
 to inline the switch into such a function).
 
+On s390x the inlined switch declares the vector registers `v16`-`v31` as
+clobbered in every function, not only in translation units compiled for the
+vector facility, so that with Clang a function with
+`__attribute__((target("arch=z13")))` may switch contexts itself. GCC refuses to
+inline the switch into such a function in a translation unit compiled without
+the vector facility; compile that translation unit with `-march=z13` or later
+instead. Clang ignores the floating-point registers in the clobber list under
+`-msoft-float`: a function compiled that way that switches contexts does not
+preserve `f8`-`f15` for callers that use hardware floating point.
+
 On MIPS the checks for MIPS16 and microMIPS see only the mode of the translation
 unit. A function with the `mips16` or `micromips` attribute must not switch
 contexts itself (`jump_fcontext()`, `ontop_fcontext()`, `fiber::resume()`,

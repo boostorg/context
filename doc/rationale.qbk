@@ -48,7 +48,10 @@ restores the global pointer `$29` for the same reason, as the separately
 assembled functions do; GCC does not accept `$29` as clobbered. On arm,
 arm64, MIPS, riscv64 and loongarch64 it also restores the register Clang uses as
 base pointer in functions with variable-sized objects (r6, x19, `$23`, s1,
-`$s8`): a register reserved that way can not be declared clobbered.
+`$s8`): a register reserved that way can not be declared clobbered. On s390x it
+restores r11, r12 and r13: GCC does not accept the frame pointer r11 or, in
+position-independent code, the GOT pointer r12 as clobbered, and it may address
+its literal pool through r13.
 
 On alpha the asm statement also saves and restores the callee-saved registers
 `$9`-`$14` and `$f2`-`$f9` instead of declaring them clobbered. Declared
@@ -81,6 +84,12 @@ floating-point control and status register `fcsr0` alone: the contexts of a
 thread share its rounding mode, exception enables and exception flags, and a
 rounding direction set with `fesetround()` in one context applies to every
 context the thread switches to.
+
+Like the separately assembled functions, the s390x switch saves and restores the
+floating-point control register `fpc`, which the register table of the s390x ELF
+ABI does not cover: each context has its own rounding mode, exception masks and
+exception flags, and a context created by `make_fcontext()` starts with the
+`fpc` of the thread that created it.
 
 Where an ABI has callee-saved vector registers (Microsoft x64: XMM6-XMM15) their
 saves move into the prologue of the function containing the switch and are
