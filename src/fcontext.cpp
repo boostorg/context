@@ -1041,7 +1041,10 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 #elif defined(__alpha__)
 
-// alpha SysV ELF. The context-function is at E where the trampoline loads it.
+// alpha SysV ELF. The context-function is at E where the trampoline loads it. The
+// trampoline computes the global pointer of this module from its own address, which the
+// call of boost_context_inline_entry (!samegp) relies on; the context-data of a new
+// context carries none.
 __asm__(
     ".pushsection .text\n"
     ".globl boost_context_inline_trampoline\n"
@@ -1054,6 +1057,8 @@ __asm__(
     "    .cfi_undefined 26\n"
     "    .frame $30, 0, $26, 0\n"
     "    .prologue 0\n"
+    "    br $29, 1f\n"
+    "1:  ldgp $29, 0($29)\n"
     "    ldq $19, 0($30)\n"
     "    bsr $26, boost_context_inline_entry !samegp\n"
     "    halt\n"
@@ -1077,13 +1082,12 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
     std::uintptr_t * const data = reinterpret_cast< std::uintptr_t * >(
             E - BOOST_CONTEXT_INLINE_FRAME_SIZE);
 
-    // global pointer of this module
-    std::uintptr_t gp;
-    __asm__ __volatile__( "bis $31, $29, %0" : "=r"( gp) );
-    data[0] = 0;
-    data[1] = gp;
+    // $15, $29 and the callee-saved registers start out zero
+    for ( std::size_t i = 0; i < BOOST_CONTEXT_INLINE_FRAME_SIZE / sizeof( std::uintptr_t); ++i) {
+        data[ i] = 0;
+    }
+    // resume address
     data[2] = reinterpret_cast< std::uintptr_t >( boost_context_inline_trampoline);
-    data[3] = 0;
     // context-function
     entry[0] = reinterpret_cast< std::uintptr_t >( fn);
 
