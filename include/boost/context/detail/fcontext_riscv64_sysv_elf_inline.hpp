@@ -65,8 +65,8 @@
 // The switch does not maintain the Zicfiss shadow stack. -fcf-protection=return and =full
 // mark the object as shadow stack compatible, so the loader may enable the shadow stack and
 // the first return across a switch would fault. -fcf-protection=branch (Zicfilp) needs no
-// change: the switch and the trampoline are entered through t0 (x5), which Zicfilp exempts
-// from landing pads.
+// change: the switch and the trampoline are entered through t2 (x7), a software-guarded jump
+// that needs no landing pad.
 #if defined(__riscv_shadow_stack)
 # error "BOOST_USE_INLINE_ASM does not support the Zicfiss shadow stack; compile with -fcf-protection=branch or use context-impl=fcontext"
 #endif
@@ -163,9 +163,11 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "mv    sp, t0\n\t"
         "ld    s0, 0(sp)\n\t"
         "ld    s1, 16(sp)\n\t"
-        "ld    t0, 8(sp)\n\t"
+        "ld    t2, 8(sp)\n\t"
         "addi  sp, sp, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
-        "jr    t0\n"
+        // t2 (x7) is no link register: a jump through ra (x1) or t0 (x5) counts as a return
+        // for the return-address stack, which would predict the target wrongly
+        "jr    t2\n"
         "1:\n\t"
         : "+r"( fctx), "+r"( vp_reg), "+r"( fn_reg)
         :
