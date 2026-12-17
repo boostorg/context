@@ -116,20 +116,24 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
     __asm__ __volatile__(
         // context-data below the stack-pointer of the current context
         "addi.d  $sp, $sp, -" BOOST_CONTEXT_INLINE_FRAME "\n\t"
+        // resume address of the target first: the jump depends on nothing but this load
+        "ld.d   $t1, $a0, 8\n\t"
         "la.local $t0, 1f\n\t"
         "st.d   $t0, $sp, 8\n\t"
         "st.d   $fp, $sp, 0\n\t"
         "st.d   $s8, $sp, 16\n\t"
+        // registers of the target
+        "ld.d   $fp, $a0, 0\n\t"
+        "ld.d   $s8, $a0, 16\n\t"
+        // sp moves to the target stack only after its context-data has been read: a signal
+        // handler may overwrite the context-data from then on
+        "move   $t0, $sp\n\t"
+        "addi.d  $sp, $a0, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
         // fcontext_t of the suspended context
-        "move   $t0, $a0\n\t"
-        "move   $a0, $sp\n\t"
-        // switch to the target
-        "move   $sp, $t0\n\t"
-        "ld.d   $fp, $sp, 0\n\t"
-        "ld.d   $s8, $sp, 16\n\t"
-        "ld.d   $t0, $sp, 8\n\t"
-        "addi.d  $sp, $sp, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
-        "jr     $t0\n"
+        "move   $a0, $t0\n\t"
+        // not through ra: the hardware takes jr $ra for a return and would predict the
+        // target from its return-address stack
+        "jr     $t1\n"
         "1:\n\t"
         : "+r"( fctx), "+r"( vp_reg), "+r"( fn_reg)
         :
