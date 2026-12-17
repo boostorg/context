@@ -46,9 +46,9 @@ the global pointer `$28`: unlike the separately assembled functions, the inlined
 switch can resume a context that runs code of another shared object. On alpha it
 restores the global pointer `$29` for the same reason, as the separately
 assembled functions do; GCC does not accept `$29` as clobbered. On arm,
-arm64, MIPS and riscv64 it also restores the register Clang uses as base pointer
-in functions with variable-sized objects (r6, x19, `$23`, s1): a register
-reserved that way can not be declared clobbered.
+arm64, MIPS, riscv64 and loongarch64 it also restores the register Clang uses as
+base pointer in functions with variable-sized objects (r6, x19, `$23`, s1,
+`$s8`): a register reserved that way can not be declared clobbered.
 
 On alpha the asm statement also saves and restores the callee-saved registers
 `$9`-`$14` and `$f2`-`$f9` instead of declaring them clobbered. Declared
