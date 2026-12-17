@@ -112,12 +112,24 @@
 # define BOOST_CONTEXT_INLINE_CLOBBERS_VECTOR
 #endif
 
+// GCC 14 and later set frm for a vector intrinsic with an explicit rounding mode
+// (__riscv_*_rm) and restore the dynamic rounding mode only before calls and returns, not
+// before an asm statement: the context the switch resumes runs with such a static rounding
+// mode, and frm is declared clobbered so that GCC sets it again behind the switch. Clang
+// restores frm right behind each of these intrinsics.
+#if ! defined(__clang__) && __GNUC__ >= 14
+# define BOOST_CONTEXT_INLINE_CLOBBERS_FRM , "frm"
+#else
+# define BOOST_CONTEXT_INLINE_CLOBBERS_FRM
+#endif
+
 #define BOOST_CONTEXT_INLINE_CLOBBERS \
     "ra", "t0", "t1", "t2", "t3", "t4", "t5", "t6", \
     "a3", "a4", "a5", "a6", "a7", \
     "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11" \
     BOOST_CONTEXT_INLINE_CLOBBERS_FP \
     BOOST_CONTEXT_INLINE_CLOBBERS_VECTOR \
+    BOOST_CONTEXT_INLINE_CLOBBERS_FRM \
     , "memory"
 
 namespace boost {
@@ -172,6 +184,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_FP
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_V
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_VECTOR
+#undef BOOST_CONTEXT_INLINE_CLOBBERS_FRM
 #undef BOOST_CONTEXT_INLINE_CLOBBERS
 
 #endif // BOOST_CONTEXT_DETAIL_FCONTEXT_RISCV64_SYSV_ELF_INLINE_H
