@@ -46,9 +46,9 @@ the global pointer `$28`: unlike the separately assembled functions, the inlined
 switch can resume a context that runs code of another shared object. On alpha it
 restores the global pointer `$29` for the same reason, as the separately
 assembled functions do; GCC does not accept `$29` as clobbered. On arm,
-arm64 and MIPS it also restores the register Clang uses as base pointer in
-functions with variable-sized objects (r6, x19, `$23`): a register reserved that
-way can not be declared clobbered.
+arm64, MIPS and riscv64 it also restores the register Clang uses as base pointer
+in functions with variable-sized objects (r6, x19, `$23`, s1): a register
+reserved that way can not be declared clobbered.
 
 On alpha the asm statement also saves and restores the callee-saved registers
 `$9`-`$14` and `$f2`-`$f9` instead of declaring them clobbered. Declared
@@ -64,6 +64,17 @@ floating-point state register `%fsr` alone, although the SPARC ABI preserves its
 rounding direction, trap enable and nonstandard mode fields across calls: the
 contexts of a thread share these settings, and a rounding direction set with
 `fesetround()` in one context applies to every context the thread switches to.
+
+Like the separately assembled functions, the riscv64 switch leaves the
+floating-point control and status register `fcsr` alone, which the RISC-V ABI
+gives thread storage duration: the contexts of a thread share the rounding mode
+and the accrued exception flags. GCC 14 and later set the rounding mode for a
+vector intrinsic with an explicit rounding mode (`__riscv_*_rm`) and restore the
+dynamic rounding mode only before calls and returns, not before the inlined
+switch: a context that switches after such an intrinsic lets the context it
+resumes run with that static rounding mode. The separately assembled functions
+are called, so GCC restores the dynamic rounding mode before them; Clang restores
+it right behind each of these intrinsics.
 
 Where an ABI has callee-saved vector registers (Microsoft x64: XMM6-XMM15) their
 saves move into the prologue of the function containing the switch and are

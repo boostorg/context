@@ -412,7 +412,7 @@ can use an opt-in inline-assembly implementation selected with
 `jump_fcontext()` and `ontop_fcontext()` are emitted as GNU inline assembly at
 the call site instead of calling separately assembled functions, while
 `make_fcontext()` remains in the library.
-The default remains fcontext_t. CET shadow stacks are not supported;
+The default remains fcontext_t. CET and Zicfiss shadow stacks are not supported;
 [link segmented ['Segmented stacks]] are supported only by __ucontext__.
 
 

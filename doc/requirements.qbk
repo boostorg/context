@@ -49,9 +49,11 @@ and b2 property `context-impl=inline-asm` (CMake variable
 CET shadow stacks are not supported: x86 ELF code compiled with
 `-fcf-protection=return` or `-fcf-protection=full` is rejected at compile time
 (`-fcf-protection=branch` is supported), and on x86_64 `make_fcontext()` aborts
-the process if the shadow stack is enabled at run time nevertheless. i386
-Mach-O, 32-bit Cygwin and MSVC `cl` targets must use another implementation
-(fcontext_t, ucontext_t or winfib where available).
+the process if the shadow stack is enabled at run time nevertheless. Nor are
+Zicfiss shadow stacks: riscv64 code compiled with `-fcf-protection=return` or
+`-fcf-protection=full` for Zicfiss is rejected at compile time. i386 Mach-O,
+32-bit Cygwin and MSVC `cl` targets must use another implementation (fcontext_t,
+ucontext_t or winfib where available).
 [link segmented ['Segmented stacks]] are not supported with inline-asm.
 
 On x86 the inlined switch declares the registers of ISA extensions as clobbered
@@ -66,6 +68,12 @@ inlined into it, and values it keeps in those registers would not be preserved.
 Such a function has to call a function without that attribute which is not
 inlined (`__attribute__((noinline))`) and switches there. Clang lists these
 registers unconditionally (APX `r16`-`r31` from Clang 19 on).
+
+On riscv64 the inlined switch declares the vector registers `v0`-`v31` as
+clobbered whenever the compiler knows them (GCC 13 or newer, Clang 14 or newer),
+not only in translation units compiled with the V extension, so a function with
+`__attribute__((target("arch=+v")))` may switch contexts itself (GCC 14 refuses
+to inline the switch into such a function).
 
 On MIPS the checks for MIPS16 and microMIPS see only the mode of the translation
 unit. A function with the `mips16` or `micromips` attribute must not switch
