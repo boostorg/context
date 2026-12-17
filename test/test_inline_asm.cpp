@@ -55,7 +55,7 @@
         defined(__powerpc64__) || defined(__powerpc__) || \
         ( defined(__riscv) && ( __riscv_xlen == 64) ) || defined(__s390x__) || \
         ( defined(__sparc__) && defined(__arch64__) ) || defined(__alpha__) || \
-        defined(__loongarch64) || \
+        defined(__loongarch64) || defined(__mips__) || \
         ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__arm__) )
 #  error "inline assembly context switch requires a supported ELF architecture"
 # endif
@@ -68,6 +68,14 @@
 #  endif
 #  if ! ( defined(__VFP_FP__) || defined(__SOFTFP__) )
 #   error "inline assembly context switch on arm requires a supported floating-point ABI"
+#  endif
+# endif
+# if defined(__mips__)
+#  if ! ( ( defined(_ABIO32) && ( _MIPS_SIM == _ABIO32) ) || ( defined(_ABI64) && ( _MIPS_SIM == _ABI64) ) )
+#   error "inline assembly context switch on mips requires the o32 or n64 ABI"
+#  endif
+#  if defined(__mips16) || defined(__mips_micromips)
+#   error "inline assembly context switch on mips does not support MIPS16 or microMIPS"
 #  endif
 # endif
 #elif defined(__APPLE__) && defined(__MACH__) && defined(__aarch64__) && ! defined(__ILP32__)
@@ -104,7 +112,7 @@ namespace ctx = boost::context::detail;
 
 namespace {
 
-#if defined(__arm__)
+#if defined(__arm__) || ( defined(__mips__) && defined(_ABIO32) && ( _MIPS_SIM == _ABIO32) )
 # define BOOST_CONTEXT_TEST_STACK_ALIGNMENT 8
 #else
 # define BOOST_CONTEXT_TEST_STACK_ALIGNMENT 16
@@ -397,6 +405,42 @@ void test_stack_alignment() {
     }
 }
 
+#if defined(__mips__)
+
+alignas( 16) char gp_stack[ 64 * 1024];
+
+// $28 at this point of the caller; a call would let the callee recompute it
+inline __attribute__(( always_inline )) std::uintptr_t read_gp() {
+    std::uintptr_t gp;
+    __asm__ __volatile__( "move  %0, $28" : "=r"( gp) );
+    return gp;
+}
+
+// Leaves a foreign value in $28 at every switch, as code of another shared object does.
+// $28 is written behind the compiler's back on purpose; nothing in this loop reads it.
+void gp_worker( ctx::transfer_t t) {
+    for (;;) {
+        __asm__ __volatile__( "li    $28, 1" : : : "memory");
+        t = ctx::jump_fcontext( t.fctx, nullptr);
+    }
+}
+
+// The switch hands every resumed context the $28 it had when it suspended.
+void test_global_pointer() {
+    ctx::fcontext_t context = ctx::make_fcontext(
+        gp_stack + sizeof( gp_stack), sizeof( gp_stack), gp_worker);
+    BOOST_TEST( nullptr != context);
+    std::uintptr_t const before = read_gp();
+    ctx::transfer_t t = ctx::jump_fcontext( context, nullptr);
+    for ( int i = 0; i < 3; ++i) {
+        t = ctx::jump_fcontext( t.fctx, nullptr);
+    }
+    std::uintptr_t const after = read_gp();
+    BOOST_TEST_EQ( before, after);
+}
+
+#endif
+
 #undef BOOST_CONTEXT_TEST_STACK_ALIGNMENT
 
 }
@@ -405,5 +449,8 @@ int main() {
     test_suspend_resume_matrix();
     test_throwing_ontop_callback();
     test_stack_alignment();
+#if defined(__mips__)
+    test_global_pointer();
+#endif
     return boost::report_errors();
 }

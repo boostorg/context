@@ -26,6 +26,13 @@
 # elif defined(__sparc__) && defined(__arch64__)
 # elif defined(__alpha__)
 # elif defined(__loongarch64)
+# elif defined(__mips__)
+#  if ! ( ( defined(_ABIO32) && ( _MIPS_SIM == _ABIO32) ) || ( defined(_ABI64) && ( _MIPS_SIM == _ABI64) ) )
+#   error "inline assembly context switch on mips requires the o32 or n64 ABI"
+#  endif
+#  if defined(__mips16) || defined(__mips_micromips)
+#   error "inline assembly context switch on mips does not support MIPS16 or microMIPS"
+#  endif
 # elif defined(__aarch64__) && ! defined(__ILP32__)
 # elif defined(__arm__)
 #  if ! defined(__ARM_ARCH) || __ARM_ARCH < 5

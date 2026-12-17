@@ -15,6 +15,7 @@
 //   i386 Windows:   undefine _WIN32
 //   AIX:            undefine _AIX
 //   Apple PowerPC:  undefine __ppc__ and __ppc64__
+//   mips:           define __mips16
 //   other supported ELF architectures: invalidate their architecture macro so the
 //                   dispatcher's unsupported-architecture guard fires.
 
@@ -64,6 +65,8 @@
 #  undef __alpha__
 # elif defined(__loongarch64)
 #  undef __loongarch64
+# elif defined(__mips__)
+#  define __mips16 1
 # endif
 #elif defined(__APPLE__) && defined(__MACH__) && ( defined(__ppc__) || defined(__ppc64__) )
 # undef __ppc__

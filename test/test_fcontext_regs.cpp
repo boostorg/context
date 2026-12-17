@@ -23,6 +23,8 @@
       ( defined(__riscv) && ( __riscv_xlen == 64) ) || \
       defined(__s390x__) || ( defined(__sparc__) && defined(__arch64__) ) || \
       ( defined(__alpha__) && ! defined(__clang__) ) || defined(__loongarch64) || \
+      ( defined(__mips__) && ! defined(__mips16) && ! defined(__mips_micromips) && \
+        ( ( defined(_ABIO32) && ( _MIPS_SIM == _ABIO32) ) || ( defined(_ABI64) && ( _MIPS_SIM == _ABI64) ) ) ) || \
       ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__arm__) ) && \
     ( defined(__GNUC__) || defined(__clang__) ) && ( ! defined(_WIN32) || defined(__x86_64__) || defined(__i386__) )
 
@@ -548,6 +550,95 @@ static inline __attribute__(( always_inline )) void trash_registers() {
           , "memory");
 }
 
+# undef BOOST_CONTEXT_TEST_TRASH_FPU
+# undef BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
+
+#elif defined(__mips__)
+
+#if ! defined(__mips_isa_rev) || ( __mips_isa_rev < 6)
+# define BOOST_CONTEXT_TEST_TRASH_HILO "mthi  $2\n\t" "mtlo  $2\n\t"
+# define BOOST_CONTEXT_TEST_TRASH_HILO_CLOBBERS , "hi", "lo"
+#else
+# define BOOST_CONTEXT_TEST_TRASH_HILO
+# define BOOST_CONTEXT_TEST_TRASH_HILO_CLOBBERS
+#endif
+
+#if defined(__mips_hard_float) && ! defined(__mips_single_float)
+# if defined(__mips_fpr) && ( __mips_fpr == 0)
+// FPXX: doubles live in even registers, odd single-precision registers are not addressable
+#  define BOOST_CONTEXT_TEST_FPU_LOAD "ldc1"
+#  define BOOST_CONTEXT_TEST_FPU_ODD_REGS 0
+# elif defined(__mips_fpr) && ( __mips_fpr == 64)
+#  define BOOST_CONTEXT_TEST_FPU_LOAD "ldc1"
+#  define BOOST_CONTEXT_TEST_FPU_ODD_REGS 1
+# else
+// 32-bit FPRs (FR=0): every register is loaded on its own; MIPS I has no ldc1
+#  define BOOST_CONTEXT_TEST_FPU_LOAD "lwc1"
+#  define BOOST_CONTEXT_TEST_FPU_ODD_REGS 1
+# endif
+# define BOOST_CONTEXT_TEST_FPU_REG(n) BOOST_CONTEXT_TEST_FPU_LOAD "  $f" #n ", 0(%0)\n\t"
+# if BOOST_CONTEXT_TEST_FPU_ODD_REGS
+#  define BOOST_CONTEXT_TEST_TRASH_FPU_ODD \
+    BOOST_CONTEXT_TEST_FPU_REG(1) BOOST_CONTEXT_TEST_FPU_REG(3) BOOST_CONTEXT_TEST_FPU_REG(5) \
+    BOOST_CONTEXT_TEST_FPU_REG(7) BOOST_CONTEXT_TEST_FPU_REG(9) BOOST_CONTEXT_TEST_FPU_REG(11) \
+    BOOST_CONTEXT_TEST_FPU_REG(13) BOOST_CONTEXT_TEST_FPU_REG(15) BOOST_CONTEXT_TEST_FPU_REG(17) \
+    BOOST_CONTEXT_TEST_FPU_REG(19) BOOST_CONTEXT_TEST_FPU_REG(21) BOOST_CONTEXT_TEST_FPU_REG(23) \
+    BOOST_CONTEXT_TEST_FPU_REG(25) BOOST_CONTEXT_TEST_FPU_REG(27) BOOST_CONTEXT_TEST_FPU_REG(29) \
+    BOOST_CONTEXT_TEST_FPU_REG(31)
+# else
+#  define BOOST_CONTEXT_TEST_TRASH_FPU_ODD
+# endif
+# define BOOST_CONTEXT_TEST_TRASH_FPU \
+    BOOST_CONTEXT_TEST_FPU_REG(0) BOOST_CONTEXT_TEST_FPU_REG(2) BOOST_CONTEXT_TEST_FPU_REG(4) \
+    BOOST_CONTEXT_TEST_FPU_REG(6) BOOST_CONTEXT_TEST_FPU_REG(8) BOOST_CONTEXT_TEST_FPU_REG(10) \
+    BOOST_CONTEXT_TEST_FPU_REG(12) BOOST_CONTEXT_TEST_FPU_REG(14) BOOST_CONTEXT_TEST_FPU_REG(16) \
+    BOOST_CONTEXT_TEST_FPU_REG(18) BOOST_CONTEXT_TEST_FPU_REG(20) BOOST_CONTEXT_TEST_FPU_REG(22) \
+    BOOST_CONTEXT_TEST_FPU_REG(24) BOOST_CONTEXT_TEST_FPU_REG(26) BOOST_CONTEXT_TEST_FPU_REG(28) \
+    BOOST_CONTEXT_TEST_FPU_REG(30) \
+    BOOST_CONTEXT_TEST_TRASH_FPU_ODD
+# define BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS \
+    , "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7", "$f8", "$f9", "$f10", \
+      "$f11", "$f12", "$f13", "$f14", "$f15", "$f16", "$f17", "$f18", "$f19", "$f20", \
+      "$f21", "$f22", "$f23", "$f24", "$f25", "$f26", "$f27", "$f28", "$f29", "$f30", "$f31"
+#else
+# define BOOST_CONTEXT_TEST_TRASH_FPU
+# define BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
+#endif
+
+// what another context could have left behind in every clobbered register ($1-$3, $7-$25,
+// $31, hi/lo before release 6 and, on hard-float, the FPRs); always inlined so that the
+// garbage is in the registers at the switch also without optimization
+static inline __attribute__(( always_inline )) void trash_registers() {
+    __asm__ __volatile__(
+        ".set  push\n\t"
+        ".set  noat\n\t"
+        BOOST_CONTEXT_TEST_TRASH_FPU
+        "li    $2, 12345\n\t"
+        BOOST_CONTEXT_TEST_TRASH_HILO
+        "move  $1, $2\n\t"
+        "move  $3, $2\n\t"
+        "move  $7, $2\n\t"
+        "move  $8, $2\n\t" "move  $9, $2\n\t" "move  $10, $2\n\t" "move  $11, $2\n\t"
+        "move  $12, $2\n\t" "move  $13, $2\n\t" "move  $14, $2\n\t" "move  $15, $2\n\t"
+        "move  $16, $2\n\t" "move  $17, $2\n\t" "move  $18, $2\n\t" "move  $19, $2\n\t"
+        "move  $20, $2\n\t" "move  $21, $2\n\t" "move  $22, $2\n\t" "move  $23, $2\n\t"
+        "move  $24, $2\n\t" "move  $25, $2\n\t" "move  $31, $2\n\t"
+        ".set  pop"
+        :
+        : "r"( & garbage_double)
+        : "$1", "$2", "$3", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15",
+          "$16", "$17", "$18", "$19", "$20", "$21", "$22", "$23", "$24", "$25", "$31"
+          BOOST_CONTEXT_TEST_TRASH_HILO_CLOBBERS
+          BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
+          , "memory");
+}
+
+# undef BOOST_CONTEXT_TEST_TRASH_HILO
+# undef BOOST_CONTEXT_TEST_TRASH_HILO_CLOBBERS
+# undef BOOST_CONTEXT_TEST_FPU_LOAD
+# undef BOOST_CONTEXT_TEST_FPU_ODD_REGS
+# undef BOOST_CONTEXT_TEST_FPU_REG
+# undef BOOST_CONTEXT_TEST_TRASH_FPU_ODD
 # undef BOOST_CONTEXT_TEST_TRASH_FPU
 # undef BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
 
