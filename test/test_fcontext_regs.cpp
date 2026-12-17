@@ -878,8 +878,8 @@ static inline __attribute__(( always_inline )) void trash_registers() {
 #endif
 
 // what another context could have left behind in every clobbered register (x3-x17,
-// x19-x28, x30 and v0-v31); always inlined so that the garbage is in the registers at
-// the switch also without optimization
+// x20-x28, x30 and v0-v31) and in x19, which the inline switch restores; always inlined
+// so that the garbage is in the registers at the switch also without optimization
 static inline __attribute__(( always_inline )) void trash_registers() {
     __asm__ __volatile__(
         "movz  x3, #0xdead\n\t"
@@ -1009,9 +1009,10 @@ static inline __attribute__(( always_inline )) void trash_registers() {
 # define BOOST_CONTEXT_TEST_TRASH_FPU_CLOBBERS
 #endif
 
-// what another context could have left behind in every clobbered register (r3-r6,
-// r8, r10, r12, r14 and, in VFP mode, the D registers); always inlined so that the
-// garbage is in the registers at the switch also without optimization
+// what another context could have left behind in every clobbered register (r3-r5,
+// r8, r10, r12, r14 and, in VFP mode, the D registers) and in r6, which the inline switch
+// restores; always inlined so that the garbage is in the registers at the switch also
+// without optimization
 static inline __attribute__(( always_inline )) void trash_registers() {
 #if defined(__clang__)
 # pragma clang diagnostic push
@@ -1212,11 +1213,81 @@ static void test_registers() {
 #endif
 }
 
+#if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) )
+
+// Clang addresses the locals of a function that has a variable-sized object through a base
+// pointer, r6 on arm and x19 on arm64, if a local is over-aligned or the frame is large
+// (arm64: 256 bytes of locals, Thumb-2: 128 bytes). other() leaves garbage in that register
+// (trash_registers()), so the switch has to restore it; otherwise the locals are lost or
+// the test crashes.
+
+// not a constant, so that the allocation is a variable-sized object
+static volatile std::size_t alloca_size = 37;
+
+// keeps the pointers and the contents of the arrays in memory
+static BOOST_NOINLINE void escape( void * p, void * q) {
+    __asm__ __volatile__( "" : : "r"( p), "r"( q) : "memory");
+}
+
+static bool filled( char const * p, std::size_t n, char c) {
+    for ( std::size_t i = 0; i < n; ++i) {
+        if ( p[ i] != c) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static BOOST_NOINLINE bool switch_with_large_frame( ctx::fcontext_t & c) {
+    std::size_t const n = alloca_size;
+    char * p = static_cast< char * >( __builtin_alloca( n) );
+    char buf[ 512];
+    for ( std::size_t i = 0; i < n; ++i) {
+        p[ i] = 'p';
+    }
+    for ( std::size_t i = 0; i < sizeof( buf); ++i) {
+        buf[ i] = 'b';
+    }
+    escape( p, buf);
+    c = ctx::jump_fcontext( c, nullptr).fctx;
+    escape( p, buf);
+    return filled( p, n, 'p') && filled( buf, sizeof( buf), 'b');
+}
+
+static BOOST_NOINLINE bool switch_with_realigned_frame( ctx::fcontext_t & c) {
+    std::size_t const n = alloca_size;
+    char * p = static_cast< char * >( __builtin_alloca( n) );
+    alignas( 64) char buf[ 64];
+    for ( std::size_t i = 0; i < n; ++i) {
+        p[ i] = 'p';
+    }
+    for ( std::size_t i = 0; i < sizeof( buf); ++i) {
+        buf[ i] = 'b';
+    }
+    escape( p, buf);
+    c = ctx::jump_fcontext( c, nullptr).fctx;
+    escape( p, buf);
+    return 0 == reinterpret_cast< std::uintptr_t >( buf) % 64 &&
+           filled( p, n, 'p') && filled( buf, sizeof( buf), 'b');
+}
+
+static void test_base_pointer() {
+    alignas(16) static char stack[ 64 * 1024];
+    ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), other);
+    BOOST_TEST( switch_with_large_frame( c) );
+    BOOST_TEST( switch_with_realigned_frame( c) );
+}
+
+#endif
+
 #undef BOOST_CONTEXT_TEST_GPR
 #undef BOOST_CONTEXT_TEST_FPR
 
 int main() {
     test_registers();
+#if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) )
+    test_base_pointer();
+#endif
     return boost::report_errors();
 }
 
