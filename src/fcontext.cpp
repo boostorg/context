@@ -994,9 +994,11 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 #elif defined(__sparc__) && defined(__arch64__)
 
-// sparc64 SysV ELF. The context-data is the outgoing argument area at real + 128..167;
-// the biased stack-pointer is real - 2047. The context-function is at real + 160, where
-// the trampoline loads it.
+// sparc64 SysV ELF. make_fcontext() builds the 176-byte frame of the trampoline at real
+// (biased stack-pointer real - 2047) and below it the frame of the context-data at
+// data = real - BOOST_CONTEXT_INLINE_FRAME_SIZE; the fcontext_t is data - 2047. The switch
+// that resumes the new context releases the frame of the context-data in its delay slot, so
+// the trampoline runs on its own frame and loads the context-function from real + 160.
 __asm__(
     ".pushsection .text\n"
     ".globl boost_context_inline_trampoline\n"
@@ -1023,18 +1025,22 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 {
     // shift address to the lower 16 byte boundary
     std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
-    // real address of the frame holding the context-data
+    // real address of the frame of the trampoline
     std::uintptr_t const real = top - 176;
-    std::uintptr_t * const slots = reinterpret_cast< std::uintptr_t * >( real);
+    std::uintptr_t * const entry = reinterpret_cast< std::uintptr_t * >( real);
+    // real address of the frame of the context-data, laid out as the asm statement in
+    // inline_switch() expects it
+    std::uintptr_t const data = real - BOOST_CONTEXT_INLINE_FRAME_SIZE;
+    std::uintptr_t * const slots = reinterpret_cast< std::uintptr_t * >( data);
 
     slots[ 128 / sizeof( std::uintptr_t)] = 0; // fp
     slots[ 136 / sizeof( std::uintptr_t)] = 0; // i7
     slots[ 144 / sizeof( std::uintptr_t)] = reinterpret_cast< std::uintptr_t >( boost_context_inline_trampoline);
     slots[ 152 / sizeof( std::uintptr_t)] = 0; // l7
-    slots[ 160 / sizeof( std::uintptr_t)] = reinterpret_cast< std::uintptr_t >( fn); // context-function
+    entry[ 160 / sizeof( std::uintptr_t)] = reinterpret_cast< std::uintptr_t >( fn); // context-function
 
-    // the biased stack-pointer of the new context
-    return reinterpret_cast< fcontext_t >( real - 2047);
+    // the biased stack-pointer of the frame of the context-data
+    return reinterpret_cast< fcontext_t >( data - 2047);
 }
 
 }}}
