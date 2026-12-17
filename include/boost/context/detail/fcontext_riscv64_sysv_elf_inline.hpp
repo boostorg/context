@@ -152,19 +152,21 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
     __asm__ __volatile__(
         // context-data below the stack-pointer of the current context
         "addi  sp, sp, -" BOOST_CONTEXT_INLINE_FRAME "\n\t"
+        // resume address of the target first: the jump depends on nothing but this load
+        "ld    t2, 8(a0)\n\t"
         "lla   t0, 1f\n\t"
         "sd    t0, 8(sp)\n\t"
         "sd    s0, 0(sp)\n\t"
         "sd    s1, 16(sp)\n\t"
+        // registers of the target
+        "ld    s0, 0(a0)\n\t"
+        "ld    s1, 16(a0)\n\t"
+        // sp moves to the target stack only after its context-data has been read: a signal
+        // handler may overwrite the context-data from then on
+        "mv    t0, sp\n\t"
+        "addi  sp, a0, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
         // fcontext_t of the suspended context
-        "mv    t0, a0\n\t"
-        "mv    a0, sp\n\t"
-        // switch to the target
-        "mv    sp, t0\n\t"
-        "ld    s0, 0(sp)\n\t"
-        "ld    s1, 16(sp)\n\t"
-        "ld    t2, 8(sp)\n\t"
-        "addi  sp, sp, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
+        "mv    a0, t0\n\t"
         // t2 (x7) is no link register: a jump through ra (x1) or t0 (x5) counts as a return
         // for the return-address stack, which would predict the target wrongly
         "jr    t2\n"
