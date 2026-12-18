@@ -83,17 +83,35 @@
 # define BOOST_CONTEXT_INLINE_VZEROUPPER
 #endif
 
-// MXCSR and x87 control-word
+// MXCSR and x87 control-word. Loading them is expensive, and the contexts of a thread
+// usually share both values: the switch loads each value of the target only if it differs
+// from the one just saved for the suspended context (eax). The loads sit behind the jmp of
+// the switch (BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD), so that no branch is taken where the
+// values match.
 #if ! defined(BOOST_USE_TSX)
 # define BOOST_CONTEXT_INLINE_SAVE_FPU \
     "stmxcsr  (%%esp)\n\t" \
     "fnstcw   0x4(%%esp)\n\t"
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU \
+    "movl     (%%esp), %%edx\n\t" \
+    "cmpl     %%edx, (%%eax)\n\t" \
+    "jne      3f\n" \
+    "4:\n\t" \
+    "movzwl   0x4(%%esp), %%edx\n\t" \
+    "cmpw     %%dx, 0x4(%%eax)\n\t" \
+    "jne      5f\n" \
+    "6:\n\t"
+# define BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD \
+    "3:\n\t" \
     "ldmxcsr  (%%esp)\n\t" \
-    "fldcw    0x4(%%esp)\n\t"
+    "jmp      4b\n" \
+    "5:\n\t" \
+    "fldcw    0x4(%%esp)\n\t" \
+    "jmp      6b\n"
 #else
 # define BOOST_CONTEXT_INLINE_SAVE_FPU
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU
+# define BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
 #endif
 
 // Everything the i386 ABI treats as caller-saved plus the callee-saved registers that
@@ -166,6 +184,8 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "movl  0xc(%%esp), %%edx\n\t"
         "leal  " BOOST_CONTEXT_INLINE_FRAME "(%%esp), %%esp\n\t"
         "jmp   *%%edx\n"
+        // loads of MXCSR and of the x87 control-word, reached only where they differ
+        BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
         "1:\n\t"
         : "=a"( fctx), "+D"( target), "+S"( vp), "+c"( fn)
         :
@@ -179,6 +199,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 #undef BOOST_CONTEXT_INLINE_VZEROUPPER
 #undef BOOST_CONTEXT_INLINE_SAVE_FPU
 #undef BOOST_CONTEXT_INLINE_RESTORE_FPU
+#undef BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_SSE
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_MMX
 #undef BOOST_CONTEXT_INLINE_CLOBBERS
