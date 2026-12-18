@@ -63,7 +63,8 @@ make_fcontext:
     #endif
 
     @ third arg of make_fcontext() == address of context-function
-    str  a3, [a1, #104]
+    @ stored in V1, the trampoline calls it
+    str  a3, [a1, #68]
 
     @ compute address of returned transfer_t
     #if __ARM_ARCH >= 7
@@ -76,20 +77,29 @@ make_fcontext:
     str  a3, [a1, #64]
 
 
-    @ compute abs address of label finish
+    @ compute abs address of label trampoline
     #if __ARM_ARCH >= 7
-    adr  a2, finish
+    adr  a2, trampoline
     #else
-    ldr  a2, =finish
+    ldr  a2, =trampoline
     #endif
-    @ save address of finish as return-address for context-function
-    @ will be entered after context-function returns
+    @ jump_fcontext and an ontop-function that returns on this context
+    @ enter the trampoline: it is the PC and the return-address
     str  a2, [a1, #100]
+    str  a2, [a1, #104]
 
 #if (defined(__VFP_FP__) && !defined(__SOFTFP__))
 #endif
 
     bx  lr @ return pointer to context-data
+
+trampoline:
+    @ the transfer_t returned through the hidden pointer by jump_fcontext
+    @ or by the ontop-function is the argument of the context-function
+    ldr  a1, [sp]
+    ldr  a2, [sp, #4]
+    @ call the context-function, finish is its return-address
+    blx  v1
 
 finish:
     @ exit code is zero
