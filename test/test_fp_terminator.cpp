@@ -27,9 +27,33 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <sys/mman.h>
+#if defined(_WIN32)
+# include <windows.h>
+#else
+# include <sys/mman.h>
+#endif
 
 namespace ctx = boost::context::detail;
+
+// Maps `size + guard` bytes and makes the top `guard` bytes inaccessible; nullptr on failure.
+static char * map_stack( std::size_t size, std::size_t guard) {
+#if defined(_WIN32)
+    char * base = static_cast< char * >(
+        ::VirtualAlloc( nullptr, size + guard, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) );
+    DWORD old;
+    if ( nullptr == base || ! ::VirtualProtect( base + size, guard, PAGE_NOACCESS, & old) ) {
+        return nullptr;
+    }
+    return base;
+#else
+    void * p = ::mmap(
+        nullptr, size + guard, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if ( MAP_FAILED == p || 0 != ::mprotect( static_cast< char * >( p) + size, guard, PROT_NONE) ) {
+        return nullptr;
+    }
+    return static_cast< char * >( p);
+#endif
+}
 
 // Walk the frame-pointer chain from the current frame, dereferencing each frame like a naive
 // stack walker. A 0 terminator stops the walk; a poisoned (guard-page) terminator faults here.
@@ -50,11 +74,12 @@ int main() {
     const std::size_t size = 256 * 1024;
     const std::size_t page = 16 * 1024;
 
-    char * base = static_cast< char * >(
-        ::mmap( nullptr, size + page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0) );
-    BOOST_TEST( base != MAP_FAILED);
     // guard page directly above the usable stack: any read past the stack top faults here
-    ::mprotect( base + size, page, PROT_NONE);
+    char * base = map_stack( size, page);
+    BOOST_TEST( base != nullptr);
+    if ( nullptr == base) {
+        return boost::report_errors();
+    }
 
     // Poison the whole usable stack with an (aligned) pointer into the guard page, so that an
     // *uninitialized* frame-pointer terminator would send the walk into the guard.
