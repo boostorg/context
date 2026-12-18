@@ -42,7 +42,7 @@ namespace ctx = boost::context::detail;
 static volatile std::uint64_t isrc[ 16];
 static volatile double dsrc[ 16];
 
-#if ! ( defined(__x86_64__) || defined(__i386__) )
+#if ! ( defined(__x86_64__) || defined(__i386__) || defined(__aarch64__) )
 // source of garbage for the floating point registers
 static double garbage_double = 1.5;
 #endif
