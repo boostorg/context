@@ -163,11 +163,12 @@ with a built-in target, such as `aarch64-w64-mingw32-clang++` of llvm-mingw,
 takes `<triple>none`.
 
 The test suite builds its inline-asm variants (`test_*_inline_asm`, their
-`_debug` and `_space` variants and `test_inline_asm_compile_fail` in the test
-suites `minimal` and `fc`) with `context-impl=inline-asm` regardless of the
-command line, provided the compiler passes the platform probe
-`is_inline_asm_supported`; otherwise b2 skips them and reports
-`inline assembly context switch : no`. Cross-built tests run through a launcher:
+`_debug` and `_space` variants, `test_fcontext_regs_inline_asm_tsx` and
+`test_inline_asm_compile_fail` in the test suites `minimal` and `fc`) with
+`context-impl=inline-asm` regardless of the command line, provided the compiler
+passes the platform probe `is_inline_asm_supported`; otherwise b2 skips them and
+reports `inline assembly context switch : no`. Cross-built tests run through a
+launcher:
 
 [pre
 b2 toolset=gcc-riscv64 target-os=linux architecture=riscv address-model=64 "testing.launcher=qemu-riscv64 -L /usr/riscv64-linux-gnu" libs/context/test//minimal libs/context/test//fc
@@ -187,7 +188,9 @@ runs on the resumed fiber. A switch that executes an instruction that aborts a
 transaction makes every such transaction fail. The Intel SDM lists x87 and MMX
 instructions and `vzeroupper` among the instructions that may always abort a
 transaction; on a Broadwell Xeon `fldcw` and `vzeroupper` do, `fldcw` even where
-it loads the value that the x87 control word already has.
+it loads the value that the x87 control word already has. With
+`context-impl=ucontext` every switch sets the signal mask with a system call
+(`swapcontext()`), which aborts the transaction, so `htm=tsx` gains nothing there.
 
 With `BOOST_USE_TSX` the x86 switches of fcontext_t and of the
 [link implementation ['inline-asm]] implementation therefore neither save nor
@@ -209,10 +212,12 @@ contexts, so `BOOST_USE_TSX` has to be defined for all of them or for none: a
 switch compiled without it would load MXCSR and the x87 control word of the
 resumed context from memory that a switch compiled with it has not written.
 
-With `BOOST_USE_TSX` the test `test_fcontext_regs` and its inline-asm variants
-check on processors with RTM that transactions which switch contexts commit;
-the absence of `vzeroupper` is checked only by a build for AVX, for example with
-`htm=tsx cxxflags=-mavx2`.
+The test suite `fc` builds `test_fcontext_regs_tsx` and
+`test_fcontext_regs_inline_asm_tsx` with `htm=tsx`. With GCC and Clang they check
+that values kept in registers survive a switch and, on processors with RTM, that
+transactions which switch contexts commit; with MSVC `cl` the test does nothing.
+The absence of `vzeroupper` is checked only by a build for AVX, for example with
+`cxxflags=-mavx2`.
 
 [endsect]
 
