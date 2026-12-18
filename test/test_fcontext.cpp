@@ -29,6 +29,12 @@ extern "C" {
 }
 #endif
 
+#if ! defined(_WIN32)
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 #define BOOST_CHECK(x) BOOST_TEST(x)
 #define BOOST_CHECK_EQUAL(a, b) BOOST_TEST_EQ(a, b)
 
@@ -212,6 +218,37 @@ void f14( ctx::transfer_t t) {
     ctx::jump_fcontext( t.fctx, 0);
 }
 
+void set_value4( void * p) {
+    value4 = p;
+}
+
+void see( void *, void *) {
+}
+
+void ( * volatile call_set_value4)( void *) = set_value4;
+void ( * volatile call_see)( void *, void *) = see;
+
+// ontop-function of ontop_fcontext() on a context that has not run yet. It is no leaf
+// function, so it saves its return address (and with some compilers its arguments) on the
+// stack of that context; its result is stored there before the last call, which may see
+// it; and that call leaves other values than the result in the argument registers. It
+// reads its argument before it writes its result: on x86_64 Windows ontop_fcontext()
+// passes both in the same memory.
+ctx::transfer_t f15( ctx::transfer_t t_) {
+    call_set_value4( t_.data);
+    ctx::transfer_t t = { t_.fctx, & value1 };
+    call_see( 0, & t);
+    return t;
+}
+
+// context-function, entered with the transfer_t that f15 returns
+void f16( ctx::transfer_t t_) {
+    * ( int *) t_.data += 1;
+    ctx::transfer_t t = ctx::jump_fcontext( t_.fctx, t_.data);
+    * ( int *) t.data += 10;
+    ctx::jump_fcontext( t.fctx, t.data);
+}
+
 void test_setup() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
@@ -337,6 +374,58 @@ void test_ontop() {
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
+// ontop_fcontext() on a context that has not run yet: the ontop-function runs on it,
+// then the context-function is entered with the transfer_t the ontop-function returns.
+// Returns a mask of the failed checks.
+int ontop_fresh() {
+    value1 = 0;
+    value4 = 0;
+    int failed = 0;
+    stack_allocator alloc;
+    void * sp = alloc.allocate( stack_allocator::default_stacksize() );
+    ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f16);
+    int i = -3;
+    ctx::transfer_t t = ctx::ontop_fcontext( ctx, & i, f15);
+    // f15 got the data passed to ontop_fcontext()
+    if ( & i != value4) {
+        failed |= 1;
+    }
+    // f16 got the transfer_t returned by f15, not the one passed to f15
+    if ( 1 != value1 || -3 != i) {
+        failed |= 2;
+    }
+    // ontop_fcontext() returns what f16 passed to jump_fcontext()
+    if ( & value1 != t.data) {
+        failed |= 4;
+    }
+    // the context runs on
+    t = ctx::jump_fcontext( t.fctx, & value1);
+    if ( 11 != value1 || & value1 != t.data) {
+        failed |= 8;
+    }
+	alloc.deallocate( sp, stack_allocator::default_stacksize() );
+    return failed;
+}
+
+void test_ontop_fresh() {
+#if defined(_WIN32)
+    BOOST_CHECK_EQUAL( 0, ontop_fresh() );
+#else
+    // A context that returns from the ontop-function to the code that ends the process
+    // after the context-function returns would exit with status 0, so the checks run in
+    // a child that exits with 0x40 | mask of the failed checks.
+    pid_t pid = fork();
+    BOOST_CHECK( -1 != pid);
+    if ( 0 == pid) {
+        _exit( 0x40 | ontop_fresh() );
+    }
+    int status = 0;
+    BOOST_CHECK_EQUAL( pid, waitpid( pid, & status, 0) );
+    BOOST_CHECK( WIFEXITED( status) );
+    BOOST_CHECK_EQUAL( 0x40, WEXITSTATUS( status) );
+#endif
+}
+
 void test_sscanf() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
@@ -366,6 +455,7 @@ int main()
     test_fp();
     test_stacked();
     test_ontop();
+    test_ontop_fresh();
     test_sscanf();
     test_snprintf();
 
