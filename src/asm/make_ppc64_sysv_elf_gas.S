@@ -111,8 +111,9 @@ make_fcontext:
     # third arg of make_fcontext() == address of context-function
     # entry point (ELFv2) or descriptor (ELFv1)
 #if _CALL_ELF == 2
-    # save address of context-function entry point
-    std  %r5, 176(%r3)
+    # save address of context-function entry point in R14,
+    # the trampoline calls it
+    std  %r5, 8(%r3)
 #else
     # save address of context-function entry point
     ld   %r4, 0(%r5)
@@ -138,18 +139,38 @@ make_fcontext:
 1:
     # load LR into R4
     mflr  %r4
+
+#if _CALL_ELF == 2
+    # compute abs address of label trampoline; jump_fcontext and an
+    # ontop-function that returns on this context enter it: it is the
+    # PC and the return-address
+    addi  %r4, %r4, trampoline - 1b
+    std  %r4, 176(%r3)
+#else
     # compute abs address of label finish
     addi  %r4, %r4, finish - 1b
+#endif
     # restore LR
     mtlr  %r0
-    # save address of finish as return-address for context-function
-    # will be entered after context-function returns
+    # save address of finish (ELFv1) or of the trampoline (ELFv2) as
+    # return-address
     std  %r4, 168(%r3)
 
     # restore return address from R6
     mtlr  %r6
 
     blr  # return pointer to context-data
+
+#if _CALL_ELF == 2
+trampoline:
+    # R3/R4 hold the transfer_t returned by jump_fcontext or by the
+    # ontop-function, the argument of the context-function
+    # call the context-function with its entry point in R12, finish
+    # is its return-address
+    mr    %r12, %r14
+    mtctr %r12
+    bctrl
+#endif
 
 finish:
     # save return address into R0
