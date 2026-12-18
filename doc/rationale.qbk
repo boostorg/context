@@ -91,13 +91,25 @@ ABI does not cover: each context has its own rounding mode, exception masks and
 exception flags, and a context created by `make_fcontext()` starts with the
 `fpc` of the thread that created it.
 
-Where an ABI has callee-saved vector registers (Microsoft x64: XMM6-XMM15) their
-saves move into the prologue of the function containing the switch and are
-amortized only when that function switches several times per call. The
-`preserve_none` calling convention proposed by the same work is not used by the
-library; Clang users may apply it to their own switching functions. In-stack
-generators and stack-address randomization are not part of this implementation.
-`preserve_none` is not available for MIPS.
+The callee-saved registers among those the asm statement declares as clobbered
+are saved in the prologue and restored in the epilogue of the function that
+contains the switch, whether they are live or not, for example rbx and r12-r15
+on x86_64 SysV, in addition rsi, rdi and XMM6-XMM15 with the Microsoft x64 ABI,
+and x20-x28 and d8-d15 on arm64. The separately assembled functions save these
+registers on every switch, so the inlined switch saves fewer of them only where
+its function switches several times per call, for example in a loop; a function
+that switches once per call saves about as many as `jump_fcontext()` does.
+
+The `preserve_none` calling convention proposed by the same work makes the
+general-purpose registers that the switch declares as clobbered caller-saved,
+depending on the compiler also the floating-point and vector registers, so that
+a function that has it no longer saves them in its prologue and each of its
+callers saves only what is live across the call. The library does not use it;
+users may apply it to their own functions that contain a switch and are not
+inlined. Clang supports it on x86_64 and arm64, GCC 16 and later on x86 and
+arm64; the other architectures of the inline-asm implementation have no such
+calling convention. In-stack generators and stack-address randomization are not
+part of this implementation.
 
 [heading fcontext_t]
 
