@@ -68,12 +68,18 @@
 
 #define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
-// floating point control register. Every FPSCR instruction synchronizes floating point
-// execution, and the contexts of a thread usually share the FPSCR: the switch loads it only
-// if it differs from the value just saved for the suspended context (r3). mffs puts the FPSCR
-// into the low word of f0 (offset 12, big-endian) and leaves the high word undefined, so only
-// the low word is compared. The load sits behind the bctr of the switch
-// (BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD), so that no branch is taken where the values match.
+// floating point status and control register. Every FPSCR instruction synchronizes floating
+// point execution, and the contexts of a thread usually share its control bits RN, NI and
+// VE-XE, which the ABI preserves across calls. mffs puts the FPSCR into the low word of f0
+// and leaves the high word undefined; the switch compares only the least significant byte
+// (offset 15, big-endian), which holds the control bits, with the one just saved for the
+// suspended context (r3). The status and exception bits change with most floating-point
+// instructions and are volatile: where the control bits match, the resumed context gets them
+// from the suspended one, as after a call. Where the control bits differ, the switch loads
+// the whole FPSCR of the resumed context: enabling an exception whose bit another context
+// has set would raise it (FEX). The load sits behind the bctr of the switch
+// (BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD), so that no branch is taken where the control bits
+// match.
 #if defined(_SOFT_FLOAT) || defined(__NO_FPRS__)
 # define BOOST_CONTEXT_INLINE_SAVE_FPU
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU
@@ -83,8 +89,8 @@
     "mffs  0\n\t" \
     "stfd  0, 8(1)\n\t"
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU \
-    "lwz   11, 12(1)\n\t" \
-    "lwz   12, 12(3)\n\t" \
+    "lbz   11, 15(1)\n\t" \
+    "lbz   12, 15(3)\n\t" \
     "cmpw  7, 11, 12\n\t" \
     "bne   7, L..bc_fpscr%=\n" \
     "L..bc_fpscr_done%=:\n\t"
@@ -196,7 +202,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "addi  1, 1, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
         "mtctr 12\n\t"
         "bctr\n"
-        // load of the FPSCR, reached only where it differs
+        // load of the FPSCR, reached only where its control bits differ
         BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
         "L..bc_res%=:\n\t"
         : "+r"( fctx), "+r"( vp_reg), "+r"( fn_reg)

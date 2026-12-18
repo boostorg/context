@@ -67,30 +67,35 @@
 
 #define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
-// floating point control register. Every FPSCR instruction synchronizes floating point
-// execution (mtfsf is execution serialized on the MPC7400 and MPC7450), and the contexts of
-// a thread usually share the FPSCR: the switch loads it only if it differs from the value just
-// saved for the suspended context (r3). mffs puts the FPSCR into the low word of f0 and leaves
-// the high word undefined, so only the low word is compared. The load sits behind the bctr of
-// the switch (BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD), so that no branch is taken where the
-// values match.
+// floating point status and control register. Every FPSCR instruction synchronizes floating
+// point execution (mtfsf is execution serialized on the MPC7400 and MPC7450), and the
+// contexts of a thread usually share its control bits RN, NI and VE-XE, which the ABI
+// preserves across calls. mffs puts the FPSCR into the low word of f0 and leaves the high
+// word undefined; the switch compares only the least significant byte, which holds the
+// control bits, with the one just saved for the suspended context (r3). The status and
+// exception bits change with most floating-point instructions and are volatile: where the
+// control bits match, the resumed context gets them from the suspended one, as after a
+// call. Where the control bits differ, the switch loads the whole FPSCR of the resumed
+// context: enabling an exception whose bit another context has set would raise it (FEX).
+// The load sits behind the bctr of the switch (BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD), so
+// that no branch is taken where the control bits match.
 #if defined(_SOFT_FLOAT) || defined(__NO_FPRS__)
 # define BOOST_CONTEXT_INLINE_SAVE_FPU
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
 #else
-// offset of the low word of the FPSCR image at 0x08
+// offset of the least significant byte of the FPSCR image at 0x08, the control bits
 # if defined(__BYTE_ORDER__) && ( __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
-#  define BOOST_CONTEXT_INLINE_FPSCR "8"
+#  define BOOST_CONTEXT_INLINE_FPSCR_CONTROL "8"
 # else
-#  define BOOST_CONTEXT_INLINE_FPSCR "12"
+#  define BOOST_CONTEXT_INLINE_FPSCR_CONTROL "15"
 # endif
 # define BOOST_CONTEXT_INLINE_SAVE_FPU \
     "mffs  %%f0\n\t" \
     "stfd  %%f0, 8(%%r1)\n\t"
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU \
-    "lwz   %%r11, " BOOST_CONTEXT_INLINE_FPSCR "(%%r1)\n\t" \
-    "lwz   %%r12, " BOOST_CONTEXT_INLINE_FPSCR "(%%r3)\n\t" \
+    "lbz   %%r11, " BOOST_CONTEXT_INLINE_FPSCR_CONTROL "(%%r1)\n\t" \
+    "lbz   %%r12, " BOOST_CONTEXT_INLINE_FPSCR_CONTROL "(%%r3)\n\t" \
     "cmpw  %%cr7, %%r11, %%r12\n\t" \
     "bne   %%cr7, 3f\n" \
     "4:\n\t"
@@ -168,7 +173,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "addi  %%r1, %%r1, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
         "mtctr %%r12\n\t"
         "bctr\n"
-        // load of the FPSCR, reached only where it differs
+        // load of the FPSCR, reached only where its control bits differ
         BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
         "1:\n\t"
         : "+r"( fctx), "+r"( vp_reg), "+r"( fn_reg)
@@ -185,7 +190,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 #undef BOOST_CONTEXT_INLINE_SAVE_FPU
 #undef BOOST_CONTEXT_INLINE_RESTORE_FPU
 #undef BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
-#undef BOOST_CONTEXT_INLINE_FPSCR
+#undef BOOST_CONTEXT_INLINE_FPSCR_CONTROL
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_FP
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_ALTIVEC
 #undef BOOST_CONTEXT_INLINE_CLOBBERS
