@@ -55,6 +55,9 @@ Zicfiss shadow stacks: riscv64 code compiled with `-fcf-protection=return` or
 32-bit Cygwin and MSVC `cl` targets must use another implementation (fcontext_t,
 ucontext_t or winfib where available).
 [link segmented ['Segmented stacks]] are not supported with inline-asm.
+The b2 properties and compiler options of each target are listed in
+[link context.architectures.inline_asm_b2 Building the inline-asm implementation
+with b2].
 
 On x86 the inlined switch declares the registers of ISA extensions as clobbered
 (APX `r16`-`r31`, AVX-512 `xmm16`-`xmm31` and `k0`-`k7`, MMX, and SSE on i386).
