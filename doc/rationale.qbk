@@ -209,6 +209,15 @@ as code compiled by Clang may, read its own result. The functions that `fiber`
 and `continuation` pass to `ontop_fcontext()` read their argument first and were
 not affected.
 
+On ppc64 SysV ELF (ELFv1 and ELFv2) `jump_fcontext()` and `ontop_fcontext()`
+preserve the floating-point registers `f14`-`f31` and the vector registers
+`v20`-`v31`, which the ABI makes callee-saved. Earlier versions of fcontext_t
+saved at most `v31`, so that a `double` or a vector that the compiler kept in
+one of the other registers across a switch could come back changed, also in a
+`fiber` or a `continuation`. This has been tested on ppc64 (ELFv1) and ppc64le
+(ELFv2) Linux with GCC and Clang. The separately assembled code for ppc64 AIX
+XCOFF and Mach-O is unchanged and preserves none of these registers.
+
 
 
 [section Other APIs ]
