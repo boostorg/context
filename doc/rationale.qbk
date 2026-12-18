@@ -91,6 +91,23 @@ ABI does not cover: each context has its own rounding mode, exception masks and
 exception flags, and a context created by `make_fcontext()` starts with the
 `fpc` of the thread that created it.
 
+Like the separately assembled functions, the x86 switches keep MXCSR and the x87
+control word per context, and the ppc32 switches with hard floating point the
+FPSCR. Loading these registers is expensive even where the value does not change,
+and the contexts of a thread usually share them, so the inlined switch saves them
+on every switch but loads each value of the resumed context only where it differs
+from the value just saved for the suspended context. The loads sit behind the
+jump of the switch, so that no branch is taken where the values match, and each
+context still keeps its own settings. On a Broadwell Xeon this makes a switch in
+a ping-pong benchmark 1.5 to 2 cycles faster on x86_64 and i386 (x86_64: about
+6.5 to 7 instead of 8 to 8.5 cycles). On ppc32 every FPSCR instruction waits for
+the floating-point instructions before it, and the MPC7400 and MPC7450 serialize
+`mtfsf`; there the effect has not been measured. A switch between contexts with
+different settings still loads them, and on that Xeon such a switch took up to
+about 165 cycles, with or without the comparison. The s390x switch loads the
+`fpc` unconditionally: according to the processor models in LLVM, reading the
+`fpc` into a register for the comparison costs as much as loading it.
+
 The callee-saved registers among those the asm statement declares as clobbered
 are saved in the prologue and restored in the epilogue of the function that
 contains the switch, whether they are live or not, for example rbx and r12-r15
