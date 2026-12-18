@@ -13,6 +13,9 @@
 // compiler is told which registers it destroys: a register missing from that list shows up
 // here as a corrupted value.
 //
+// With BOOST_USE_TSX (b2 htm=tsx) the x86 contexts of a thread share the floating-point
+// control state instead, and a switch must not abort the RTM transaction it runs in.
+//
 // Supported architectures only, a no-op elsewhere.
 
 #include <boost/context/detail/fcontext.hpp>
@@ -1263,6 +1266,107 @@ static void test_fp_control_one_differs() {
 
 #endif
 
+#if ( defined(__x86_64__) || defined(__i386__) ) && defined(BOOST_USE_TSX)
+
+// With BOOST_USE_TSX a switch must not abort the RTM transaction it runs in: the TSX
+// spinlocks of Boost.Fiber begin a transaction before fiber::resume_with() and end it in the
+// function that resume_with() runs on the resumed fiber. The x86 switches therefore do not
+// load MXCSR and the x87 control-word (fldcw aborts a transaction) and, in a translation
+// unit compiled for AVX (b2 cxxflags=-mavx2), neither execute vzeroupper, which aborts one
+// as well, nor make GCC insert one behind them (from -O2 on). Skipped where RTM is not
+// available.
+
+# include <cpuid.h>
+
+// RTM is enumerated (CPUID.(EAX=7,ECX=0):EBX[11]) and does not abort every transaction
+// (RTM_ALWAYS_ABORT, EDX[11])
+static bool rtm_supported() {
+    if ( __get_cpuid_max( 0, nullptr) < 7) {
+        return false;
+    }
+    unsigned int a, b, c, d;
+    __cpuid_count( 7, 0, a, b, c, d);
+    static_cast< void >( a);
+    static_cast< void >( c);
+    return 0 != ( b & ( 1u << 11) ) && 0 == ( d & ( 1u << 11) );
+}
+
+// _xbegin() and _xend() without -mrtm: ~0u if the transaction has begun, otherwise the
+// status it aborted with
+static inline __attribute__(( always_inline )) unsigned int rtm_begin() {
+    unsigned int status = ~0u;
+    __asm__ __volatile__( "xbegin 1f\n1:" : "+a"( status) : : "memory");
+    return status;
+}
+
+static inline __attribute__(( always_inline )) void rtm_end() {
+    __asm__ __volatile__( "xend" : : : "memory");
+}
+
+static void rtm_other( ctx::transfer_t t) {
+    for (;;) {
+        t = ctx::jump_fcontext( t.fctx, nullptr);
+    }
+}
+
+// runs on the resumed context: ends the transaction of the resuming context if that passed
+// a counter of commits
+static ctx::transfer_t rtm_commit( ctx::transfer_t t) {
+    if ( nullptr != t.data) {
+        rtm_end();
+        ++ * static_cast< int * >( t.data);
+    }
+    return t;
+}
+
+// The transactions switch in these functions, which switch outside of a transaction first:
+// a transaction that touches a page of code or stack for the first time aborts on the page
+// fault, which is not handled then, so that every further attempt would abort as well.
+static BOOST_NOINLINE ctx::fcontext_t jump_and_back( ctx::fcontext_t c) {
+    return ctx::jump_fcontext( c, nullptr).fctx;
+}
+
+static BOOST_NOINLINE ctx::fcontext_t ontop_and_back( ctx::fcontext_t c, int * commits) {
+    return ctx::ontop_fcontext( c, commits, rtm_commit).fctx;
+}
+
+static void test_switch_in_transaction() {
+    if ( ! rtm_supported() ) {
+        return;
+    }
+    alignas(16) static char stack[ 64 * 1024];
+    ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), rtm_other);
+    c = jump_and_back( c);
+    c = ontop_and_back( c, nullptr);
+    // An interrupt aborts a transaction now and then, an instruction that aborts every
+    // transaction it runs in lets none commit.
+    int empty = 0, jump = 0, ontop = 0;
+    for ( int i = 0; i < 1000; ++i) {
+        if ( ~0u == rtm_begin() ) {
+            rtm_end();
+            ++empty;
+        }
+        // to the other context and back inside the transaction
+        if ( ~0u == rtm_begin() ) {
+            c = jump_and_back( c);
+            rtm_end();
+            ++jump;
+        }
+        // the other context ends the transaction (rtm_commit()) and switches back outside it
+        if ( ~0u == rtm_begin() ) {
+            c = ontop_and_back( c, & ontop);
+        }
+    }
+    // RTM enumerated but not usable, for example under valgrind
+    if ( 0 == empty) {
+        return;
+    }
+    BOOST_TEST_GE( 2 * jump, empty);
+    BOOST_TEST_GE( 2 * ontop, empty);
+}
+
+#endif
+
 #if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__mips__) || \
     defined(__riscv) || defined(__loongarch64)
 
@@ -1508,6 +1612,9 @@ int main() {
     test_registers();
 #if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
     test_fp_control_one_differs();
+#endif
+#if ( defined(__x86_64__) || defined(__i386__) ) && defined(BOOST_USE_TSX)
+    test_switch_in_transaction();
 #endif
 #if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__mips__) || \
     defined(__riscv) || defined(__loongarch64)
