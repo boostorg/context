@@ -163,6 +163,20 @@ fcontext_t is the part to port to new platforms.
 
 __fcontext__ is an opaque pointer.
 
+`ontop_fcontext()` may also resume a context that `make_fcontext()` has created
+and that has not run yet, with fcontext_t as with the inline-asm implementation:
+the function passed to `ontop_fcontext()` runs on the stack of that context, and
+then the context-function is entered with the `transfer_t` that this function
+returns, as a context that waits in `jump_fcontext()` receives it. `fiber` and
+`continuation` never do this, because they run a new context up to its first
+`jump_fcontext()` when they create it. In earlier versions of fcontext_t this
+did not work on most architectures: the process exited with status 0 without
+entering the context-function, or the switch crashed. The separately assembled
+code for PowerPC Mach-O (ppc32 and ppc64, also in their universal build) is
+unchanged, so there `ontop_fcontext()` must not resume a context that has not
+run yet. Resuming such a context has been tested on the ELF targets and on x86
+Windows; on Mach-O, AIX XCOFF and Windows on arm and arm64 it is untested.
+
 With the Microsoft x64 calling convention (x86_64 Windows and Cygwin) a
 `transfer_t` is returned in memory that the caller provides, and a `transfer_t`
 argument is passed as the address of a copy that the caller makes. The
