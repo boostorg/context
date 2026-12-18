@@ -566,6 +566,53 @@ void test_uncaught_exceptions_unwinding() {
     // the runtime_error is counted again after the fiber is destroyed
     BOOST_CHECK_EQUAL( j, 1);
 }
+
+// a fiber that switches while an exception unwinds it takes its exception state along
+// when another thread resumes it
+void test_uncaught_exceptions_other_thread() {
+    struct suspend_test {
+        ctx::fiber &f_;
+        int &before_;
+        int &after_;
+        suspend_test( ctx::fiber &f, int &before, int &after) :
+            f_(f), before_(before), after_(after) {
+        }
+        ~suspend_test() {
+            before_ = std::uncaught_exceptions();
+            f_ = std::move( f_).resume();
+            after_ = std::uncaught_exceptions();
+        }
+    };
+    int before = 42;
+    int after = 42;
+    int in_thread = 42;
+    bool caught = false;
+    ctx::fiber f{
+        [&before,&after,&caught](ctx::fiber && f ) {
+            try {
+                suspend_test suspend( f, before, after);
+                throw std::runtime_error("unwinding");
+            } catch ( std::runtime_error const&) {
+                caught = true;
+            }
+            return std::move( f);
+    }};
+    f = std::move(f).resume();
+    // the exception that unwinds the suspended fiber is not counted in this thread
+    BOOST_CHECK_EQUAL( std::uncaught_exceptions(), 0);
+    std::thread t{ [&f,&in_thread]() {
+        f = std::move(f).resume();
+        in_thread = std::uncaught_exceptions();
+    }};
+    t.join();
+    BOOST_CHECK( ! f);
+    BOOST_CHECK_EQUAL( before, 1);
+    // counted in the exception state of the thread that resumed the fiber
+    BOOST_CHECK_EQUAL( after, 1);
+    BOOST_CHECK( caught);
+    BOOST_CHECK_EQUAL( in_thread, 0);
+    BOOST_CHECK_EQUAL( std::uncaught_exceptions(), 0);
+}
 #endif
 
 int main()
@@ -590,6 +637,7 @@ int main()
     test_uncaught_exceptions();
 #if defined(__GLIBCXX__) && ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
     test_uncaught_exceptions_unwinding();
+    test_uncaught_exceptions_other_thread();
 #endif
 
     return boost::report_errors();
