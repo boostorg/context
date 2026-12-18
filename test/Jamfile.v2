@@ -332,6 +332,7 @@ test-suite full :
 test-suite fc :
 [ run test_fcontext.cpp :
     : :
+    <conditional>@fcontext-impl
     ]
 
 [ run test_fcontext.cpp :
@@ -356,6 +357,7 @@ test-suite fc :
 
 [ run test_fcontext_regs.cpp :
     : :
+    <conditional>@fcontext-impl
     ]
 
 [ run test_fcontext_regs.cpp :
@@ -382,6 +384,7 @@ test-suite fc :
 # preserve what the ABI requires and must not abort an RTM transaction they run in
 [ run test_fcontext_regs.cpp :
     : :
+    <conditional>@fcontext-impl
     <htm>tsx
     : test_fcontext_regs_tsx ]
 
@@ -439,6 +442,7 @@ test-suite fc :
 
 [ run test_fp_terminator.cpp :
     : :
+    <conditional>@fcontext-impl
     ] ;
 
 explicit minimal ;
