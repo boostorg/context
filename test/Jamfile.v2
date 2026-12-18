@@ -100,8 +100,15 @@ local inline-asm-cxx11-requires =
                cxx11_variadic_templates ]
   ;
 
+# segmented stacks need -fsplit-stack and the split-stack functions of the runtime library
+# (libgcc): Clang accepts -fsplit-stack for targets whose libgcc has none, so the probe is
+# linked
+exe is_segmented_stack_supported : is_segmented_stack_supported.cpp
+    : <cxxflags>-fsplit-stack <context-impl>ucontext <segmented-stacks>on ;
+explicit is_segmented_stack_supported ;
+
 local only-when-segmented-stack-is-available =
-    [ check-has-flag <cxxflags>-fsplit-stack : <segmented-stacks>on : <build>no ]
+    [ check-target-builds is_segmented_stack_supported "segmented stacks" : <segmented-stacks>on : <build>no ]
     [ check-target-builds is_libstdcxx "is libstdc++" : : <build>no ]
   ;
 
