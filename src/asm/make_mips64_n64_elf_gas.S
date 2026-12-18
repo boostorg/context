@@ -70,8 +70,14 @@ make_fcontext:
     # save global pointer in context-data
     sd  $gp, 136($v0)
 
-    # pseudo instruction compute abs address of label finish based on GP
+    # compute abs address of label finish based on GP
+#if defined(__clang__) && defined(__PIC__)
+    # not dla: Clang's assembler takes the label, which is defined further down, for an
+    # external function and emits R_MIPS_CALL16, on which GNU ld crashes
+    ld  $t9, %got_disp(finish)($gp)
+#else
     dla  $t9, finish
+#endif
 
     # save address of finish as return-address for context-function
     # will be entered after context-function returns

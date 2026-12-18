@@ -74,7 +74,14 @@ make_fcontext:
     sw  $t0, 84($v0)
 
     # compute abs address of label finish
+#if defined(__clang__) && defined(__PIC__)
+    # not la: Clang's assembler takes the label, which is defined further down, for an
+    # external function and emits a single R_MIPS_CALL16, on which GNU ld crashes
+    lw  $t9, %got(finish)($gp)
+    addiu $t9, $t9, %lo(finish)
+#else
     la  $t9, finish
+#endif
     # save address of finish as return-address for context-function
     # will be entered after context-function returns
     sw  $t9, 88($v0)
