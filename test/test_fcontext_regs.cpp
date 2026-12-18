@@ -1216,6 +1216,53 @@ static void test_registers() {
 #endif
 }
 
+#if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
+
+// The inline-asm switch loads MXCSR and the x87 control-word of the resumed context only
+// where they differ from the values of the suspended context, each on its own: contexts
+// that differ in one of the two values only.
+
+static std::uint32_t fp_other_mxcsr;
+static std::uint16_t fp_other_cw;
+
+static void fp_other( ctx::transfer_t t) {
+    set_mxcsr( fp_other_mxcsr);
+    set_cw( fp_other_cw);
+    for (;;) {
+        BOOST_TEST_EQ( get_mxcsr(), fp_other_mxcsr & mxcsr_control);
+        BOOST_TEST_EQ( get_cw(), fp_other_cw);
+        t = ctx::jump_fcontext( t.fctx, nullptr);
+    }
+}
+
+static void switch_with_fp_control( std::uint32_t mxcsr, std::uint16_t cw) {
+    alignas(16) static char stack[ 64 * 1024];
+    ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), fp_other);
+    set_mxcsr( mxcsr);
+    set_cw( cw);
+    for ( int i = 0; i < 3; ++i) {
+        c = ctx::jump_fcontext( c, nullptr).fctx;
+        BOOST_TEST_EQ( get_mxcsr(), mxcsr & mxcsr_control);
+        BOOST_TEST_EQ( get_cw(), cw);
+    }
+}
+
+static void test_fp_control_one_differs() {
+    // MXCSR differs, the x87 control-word does not
+    fp_other_mxcsr = other_mxcsr;
+    fp_other_cw = 0x037f;
+    switch_with_fp_control( main_mxcsr, 0x037f);
+    // the x87 control-word differs, MXCSR does not
+    fp_other_mxcsr = 0x1f80;
+    fp_other_cw = other_cw;
+    switch_with_fp_control( 0x1f80, main_cw);
+    // default environment for the rest of the process
+    set_mxcsr( 0x1f80);
+    set_cw( 0x037f);
+}
+
+#endif
+
 #if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__mips__) || \
     defined(__riscv) || defined(__loongarch64)
 
@@ -1459,6 +1506,9 @@ static void test_vector_registers() {
 
 int main() {
     test_registers();
+#if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
+    test_fp_control_one_differs();
+#endif
 #if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__mips__) || \
     defined(__riscv) || defined(__loongarch64)
     test_base_pointer();
