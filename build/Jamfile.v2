@@ -35,6 +35,11 @@ project
       <conditional>@boost-context-features.default_abi
       <conditional>@boost-context-features.default_binary_format
       <conditional>@default_context_impl
+      # b2 passes -m32 -march=i686 for address-model=32, the x32 sources need -mx32
+      <abi>x32,<toolset>gcc:<asmflags>-mx32
+      <abi>x32,<toolset>gcc:<asmflags>-march=x86-64
+      <abi>x32,<toolset>clang:<asmflags>-mx32
+      <abi>x32,<toolset>clang:<asmflags>-march=x86-64
       <target-os>windows:<define>_WIN32_WINNT=0x0601
       <target-os>linux,<toolset>gcc,<segmented-stacks>on:<cxxflags>-fsplit-stack
       <target-os>linux,<toolset>gcc,<segmented-stacks>on:<cxxflags>-DBOOST_USE_SEGMENTED_STACKS
