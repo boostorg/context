@@ -223,7 +223,10 @@ return_to_ctx:
 use_entry_arg:
     # compute return-value struct address
     # (passed has hidden arg to ontop_fn)
-    addi  %r3, %r1, 8
+    # ontop_fn is entered with R1 pointing to the context-data and may save
+    # CR and LR at 8(R1) and 16(R1) and its parameters at 48(R1) and above,
+    # so the struct goes into the slots of hidden and CR, restored already
+    addi  %r3, %r1, 152
 
     # jump to context and update LR
     bctrl
@@ -237,8 +240,8 @@ use_entry_arg:
 #endif
 
     # copy returned transfer_t into entry_fn arg registers
-    ld  %r3, 8(%r1)
-    ld  %r4, 16(%r1)
+    ld  %r3, 152(%r1)
+    ld  %r4, 160(%r1)
 
     b  return_to_ctx
 # ifdef _CALL_LINUX
