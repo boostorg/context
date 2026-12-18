@@ -1711,21 +1711,33 @@ static void test_vector_registers() {
 
 #endif
 
-#if ( defined(__powerpc64__) || defined(__ppc64__) ) && defined(__ELF__) && defined(__ALTIVEC__)
+#if ( defined(__powerpc64__) || defined(__ppc64__) ) && defined(__ELF__)
 
-// Vector registers on ppc64. v20-v31 are callee-saved: a function keeps the vectors that are
-// live across a call of jump_fcontext() in them, the switch has to preserve all twelve.
+// The callee-saved floating-point and vector registers of ppc64 ELF: f14-f31 and, with
+// AltiVec, v20-v31. A function keeps the doubles and vectors that are live across a switch in
+// them. Both sides switch alternately with jump_fcontext() and ontop_fcontext(): the loops
+// below with jump, ontop, ontop, jump, the other context with jump, ontop, jump, ontop, so
+// that each of the two functions restores what either of them saved. The values change in
+// every round, so that a register restored from a slot that still holds the value of an
+// earlier round is detected as well.
 
-typedef std::uint32_t boost_context_test_v4su __attribute__(( vector_size( 16) ));
+// not a constant, so that the loops below stay loops; two rounds of the four switches
+static volatile int callee_saved_rounds = 8;
 
-static volatile std::uint32_t vsrc[ 48];
+static ctx::transfer_t pass_through( ctx::transfer_t t) {
+    return t;
+}
 
-// not a constant, so that the loops below stay loops
-static volatile int vector_rounds = 5;
+static ctx::fcontext_t switch_to( ctx::fcontext_t c, bool ontop) {
+    return ontop ? ctx::ontop_fcontext( c, nullptr, pass_through).fctx
+                 : ctx::jump_fcontext( c, nullptr).fctx;
+}
 
-// what another context could have left behind in the vector registers
-static void vector_other( ctx::transfer_t t) {
-    for (;;) {
+// what another context could have left behind in the registers
+static void callee_saved_other( ctx::transfer_t t) {
+    for ( unsigned i = 0;; ++i) {
+        trash_registers();
+#if defined(__ALTIVEC__)
         __asm__ __volatile__(
             "vspltisw %%v0, -1\n\t"
             "vspltisw %%v1, -1\n\t"
@@ -1764,9 +1776,71 @@ static void vector_other( ctx::transfer_t t) {
             : "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11",
               "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22",
               "v23", "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31");
-        t = ctx::jump_fcontext( t.fctx, nullptr);
+#endif
+        t.fctx = switch_to( t.fctx, 1u == ( i & 1u) );
     }
 }
+
+// d0-d17: eighteen doubles, as many as there are callee-saved floating-point registers
+#define BOOST_CONTEXT_TEST_DOUBLES(X) \
+    X(0, 1) X(1, 2) X(2, 3) X(3, 4) X(4, 5) X(5, 6) X(6, 7) X(7, 8) X(8, 9) X(9, 10) \
+    X(10, 11) X(11, 12) X(12, 13) X(13, 14) X(14, 15) X(15, 16) X(16, 17) X(17, 0)
+#define BOOST_CONTEXT_TEST_DOUBLE_LOAD(n, m) double d ## n = fsrc[ n];
+#define BOOST_CONTEXT_TEST_DOUBLE_STEP(n, m) d ## n += d ## m;
+#define BOOST_CONTEXT_TEST_DOUBLE_STORE(n, m) out[ n] = d ## n;
+
+static volatile double fsrc[ 18];
+
+static BOOST_NOINLINE void double_loop( ctx::fcontext_t & c, int n, double * out) {
+    BOOST_CONTEXT_TEST_DOUBLES(BOOST_CONTEXT_TEST_DOUBLE_LOAD)
+    for ( int i = 0; i < n; ++i) {
+        BOOST_CONTEXT_TEST_DOUBLES(BOOST_CONTEXT_TEST_DOUBLE_STEP)
+        c = switch_to( c, 1 == ( i & 3) || 2 == ( i & 3) );
+    }
+    BOOST_CONTEXT_TEST_DOUBLES(BOOST_CONTEXT_TEST_DOUBLE_STORE)
+}
+
+// the same loop without the switches
+static BOOST_NOINLINE void double_loop_reference( int n, double * out) {
+    BOOST_CONTEXT_TEST_DOUBLES(BOOST_CONTEXT_TEST_DOUBLE_LOAD)
+    for ( int i = 0; i < n; ++i) {
+        BOOST_CONTEXT_TEST_DOUBLES(BOOST_CONTEXT_TEST_DOUBLE_STEP)
+        __asm__ __volatile__( "" : : : "memory");
+    }
+    BOOST_CONTEXT_TEST_DOUBLES(BOOST_CONTEXT_TEST_DOUBLE_STORE)
+}
+
+#undef BOOST_CONTEXT_TEST_DOUBLES
+#undef BOOST_CONTEXT_TEST_DOUBLE_LOAD
+#undef BOOST_CONTEXT_TEST_DOUBLE_STEP
+#undef BOOST_CONTEXT_TEST_DOUBLE_STORE
+
+static void test_double_registers() {
+    for ( std::size_t i = 0; i < 18; ++i) {
+        fsrc[ i] = 1.5 * static_cast< double >( i + 1) + 0.25;
+    }
+    alignas(16) static char stack[ 64 * 1024];
+    ctx::fcontext_t c = ctx::make_fcontext(
+        stack + sizeof( stack), sizeof( stack), callee_saved_other);
+    c = ctx::jump_fcontext( c, nullptr).fctx;
+    int const n = callee_saved_rounds;
+    double out[ 18];
+    double ref[ 18];
+    double_loop( c, n, out);
+    double_loop_reference( n, ref);
+    // bit n is set for a corrupted d<n>
+    unsigned bad = 0;
+    for ( std::size_t i = 0; i < 18; ++i) {
+        bad |= static_cast< unsigned >( out[ i] != ref[ i]) << i;
+    }
+    BOOST_TEST_EQ( bad, 0u);
+}
+
+#if defined(__ALTIVEC__)
+
+typedef std::uint32_t boost_context_test_v4su __attribute__(( vector_size( 16) ));
+
+static volatile std::uint32_t vsrc[ 48];
 
 // k and a0-a10: twelve vectors, as many as there are callee-saved vector registers
 #define BOOST_CONTEXT_TEST_VECTORS(X) \
@@ -1786,18 +1860,16 @@ static void vector_other( ctx::transfer_t t) {
     BOOST_CONTEXT_TEST_VECTORS(BOOST_CONTEXT_TEST_VECTOR_SUM1) \
     return s[ 0] ^ s[ 1] ^ s[ 2] ^ s[ 3];
 
-// eleven vectors updated in a loop that switches in every iteration: the compiler keeps them
-// and k in the callee-saved vector registers across the switch
 static BOOST_NOINLINE std::uint32_t vector_loop( ctx::fcontext_t & c, int n) {
     BOOST_CONTEXT_TEST_VECTOR_LOAD
     for ( int i = 0; i < n; ++i) {
         BOOST_CONTEXT_TEST_VECTOR_STEP
-        c = ctx::jump_fcontext( c, nullptr).fctx;
+        c = switch_to( c, 1 == ( i & 3) || 2 == ( i & 3) );
     }
     BOOST_CONTEXT_TEST_VECTOR_SUM
 }
 
-// the same loop without the switch
+// the same loop without the switches
 static BOOST_NOINLINE std::uint32_t vector_loop_reference( int n) {
     BOOST_CONTEXT_TEST_VECTOR_LOAD
     for ( int i = 0; i < n; ++i) {
@@ -1821,11 +1893,14 @@ static void test_vector_registers() {
                    static_cast< std::uint32_t >( i);
     }
     alignas(16) static char stack[ 64 * 1024];
-    ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), vector_other);
+    ctx::fcontext_t c = ctx::make_fcontext(
+        stack + sizeof( stack), sizeof( stack), callee_saved_other);
     c = ctx::jump_fcontext( c, nullptr).fctx;
-    int const n = vector_rounds;
+    int const n = callee_saved_rounds;
     BOOST_TEST_EQ( vector_loop( c, n), vector_loop_reference( n) );
 }
+
+#endif
 
 #endif
 
@@ -1856,8 +1931,11 @@ int main() {
 #if defined(__s390x__) && ( defined(__VX__) || defined(__clang__) )
     test_vector_registers();
 #endif
-#if ( defined(__powerpc64__) || defined(__ppc64__) ) && defined(__ELF__) && defined(__ALTIVEC__)
+#if ( defined(__powerpc64__) || defined(__ppc64__) ) && defined(__ELF__)
+    test_double_registers();
+# if defined(__ALTIVEC__)
     test_vector_registers();
+# endif
 #endif
     return boost::report_errors();
 }
