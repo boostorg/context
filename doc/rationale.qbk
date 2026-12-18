@@ -38,14 +38,15 @@ keeps its own stack; the function passed to `ontop_fcontext()` is called as an
 ordinary C++ call after the asm statement so that exceptions such as
 `forced_unwind` unwind normally; `make_fcontext()` stays in the library; and the
 asm statement still preserves what the separately assembled functions preserve
-beyond the calling convention: the frame pointer, the MXCSR and x87 control
-words, the TLS stack guard (ELF, with `BOOST_CONTEXT_TLS_STACK_PROTECTOR`) and,
-on Windows, the stack and fiber fields of the thread environment block and
-(i386) the SEH exception list. On MIPS the asm statement additionally restores
-the global pointer `$28`: unlike the separately assembled functions, the inlined
-switch can resume a context that runs code of another shared object. On alpha it
-restores the global pointer `$29` for the same reason, as the separately
-assembled functions do; GCC does not accept `$29` as clobbered. On arm,
+beyond the calling convention: the frame pointer, the x87 control word and the
+control bits of MXCSR, the TLS stack guard (ELF, with
+`BOOST_CONTEXT_TLS_STACK_PROTECTOR`) and, on Windows, the stack and fiber fields
+of the thread environment block and (i386) the SEH exception list. On MIPS the
+asm statement additionally restores the global pointer `$28`: unlike the
+separately assembled functions, the inlined switch can resume a context that runs
+code of another shared object. On alpha it restores the global pointer `$29`
+for the same reason, as the separately assembled functions do; GCC does not
+accept `$29` as clobbered. On arm,
 arm64, MIPS, riscv64 and loongarch64 it also restores the register Clang uses as
 base pointer in functions with variable-sized objects (r6, x19, `$23`, s1,
 `$s8`): a register reserved that way can not be declared clobbered. On s390x it
@@ -91,24 +92,34 @@ ABI does not cover: each context has its own rounding mode, exception masks and
 exception flags, and a context created by `make_fcontext()` starts with the
 `fpc` of the thread that created it.
 
-Like the separately assembled functions, the x86 switches keep MXCSR and the x87
-control word per context, and the ppc32 switches with hard floating point the
-FPSCR. Loading these registers is expensive even where the value does not change,
-and the contexts of a thread usually share them, so the inlined switch saves them
-on every switch but loads each value of the resumed context only where it differs
-from the value just saved for the suspended context. The loads sit behind the
-jump of the switch, so that no branch is taken where the values match, and each
-context still keeps its own settings. On a Broadwell Xeon this makes a switch in
-a ping-pong benchmark 1.5 to 2 cycles faster on x86_64 and i386 (x86_64: about
-6.5 to 7 instead of 8 to 8.5 cycles). On ppc32 every FPSCR instruction waits for
-the floating-point instructions before it, and the MPC7400 and MPC7450 serialize
-`mtfsf`; there the effect has not been measured. A switch between contexts with
-different settings still loads them, and on that Xeon such a switch took up to
-about 165 cycles, with or without the comparison. The s390x switch loads the
-`fpc` unconditionally: according to the processor models in LLVM, reading the
-`fpc` into a register for the comparison costs as much as loading it. Built with
-[link context.architectures.tsx `htm=tsx`], the x86 switches neither save nor
-load MXCSR and the x87 control word.
+Like the separately assembled functions, the x86 switches keep the x87 control
+word and the control bits of MXCSR per context, and the ppc32 switches with hard
+floating point the FPSCR. Loading these registers is expensive even where the
+value does not change, and the contexts of a thread usually share them, so the
+inlined switch saves them on every switch but loads each value of the resumed
+context only where it differs from the value just saved for the suspended
+context. The loads sit behind the jump of the switch, so that no branch is taken
+where the values match, and each context still keeps its own settings. On a
+Broadwell Xeon this makes a switch in a ping-pong benchmark 1.5 to 2 cycles
+faster on x86_64 and i386 (x86_64: about 6.5 to 7 instead of 8 to 8.5 cycles).
+On ppc32 every FPSCR instruction waits for the floating-point instructions before
+it, and the MPC7400 and MPC7450 serialize `mtfsf`; there the effect has not been
+measured. The s390x switch loads the `fpc` unconditionally: according to the
+processor models in LLVM, reading the `fpc` into a register for the comparison
+costs as much as loading it. Built with [link context.architectures.tsx
+`htm=tsx`], the x86 switches neither save nor load MXCSR and the x87 control
+word.
+
+The exception flags of MXCSR (bits 0-5) are sticky, and the calling conventions
+treat them as caller-saved. The separately assembled functions restore them
+together with the control bits; the x86 inline-asm switch does not: as after a
+call, the resumed context gets the flags of the suspended context, and where the
+control bits differ, the switch loads them together with these flags. A load
+that changes the flags is the expensive one. On the Broadwell Xeon a ping-pong
+between a context that has computed an inexact result and one that has not took
+165 to 180 cycles per switch on x86_64 (i386: 100 to 170) while the switch
+compared and loaded all of MXCSR, and takes 6.5 cycles now (i386: 8 to 8.5). A
+switch between contexts with different control bits takes about 10 cycles.
 
 The callee-saved registers among those the asm statement declares as clobbered
 are saved in the prologue and restored in the epilogue of the function that
