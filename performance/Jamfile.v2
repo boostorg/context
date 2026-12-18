@@ -1,0 +1,53 @@
+
+#          Copyright Oliver Kowalke 2026.
+# Distributed under the Boost Software License, Version 1.0.
+#    (See accompanying file LICENSE_1_0.txt or copy at
+#          http://www.boost.org/LICENSE_1_0.txt)
+
+# Towers of Hanoi solved by generators (hanoi.cpp), for 2 to 20 disks and relative to
+# function recursion with a callback:
+#
+#   cd libs/context/performance
+#   ../../../b2 toolset=gcc
+#
+# builds hanoi_fcontext, hanoi_inline_asm and hanoi_coroutine.
+
+import-search /boost/config/checks ;
+import config : requires ;
+
+project boost/context/performance
+    : requirements
+      <link>static
+      <optimization>speed
+      <threading>multi
+      <variant>release
+      <define>BOOST_DISABLE_ASSERTS
+    ;
+
+# architecture and address-model are not known yet when a <conditional> rule runs for a
+# default build, so ask the compiler whether the inline assembly implementation applies
+obj is_inline_asm_supported : ../test/is_inline_asm_supported.cpp : <define>BOOST_USE_INLINE_ASM ;
+explicit is_inline_asm_supported ;
+
+# stackful: boost::context::fiber with the separately assembled jump_fcontext() (*.S)
+exe hanoi_fcontext
+    : hanoi.cpp
+      /boost/context//boost_context
+    : <context-impl>fcontext
+    ;
+
+# stackful: boost::context::fiber with the switch inlined as GNU inline assembly
+exe hanoi_inline_asm
+    : hanoi.cpp
+      /boost/context//boost_context
+    : <context-impl>inline-asm
+      [ check-target-builds is_inline_asm_supported "inline assembly context switch" : : <build>no ]
+    ;
+
+# stackless: C++20 coroutines
+exe hanoi_coroutine
+    : hanoi.cpp
+    : <cxxstd>20
+      <define>HANOI_CXX20_COROUTINE
+      [ requires cxx20_hdr_coroutine ]
+    ;
