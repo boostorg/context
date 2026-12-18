@@ -84,8 +84,10 @@
 // calls, not before asm statements) the upper halves of the YMM registers are dirty, and
 // the legacy SSE stmxcsr/ldmxcsr below as well as SSE code of the resumed context pay the
 // AVX-SSE transition penalty. All vector registers are clobbered, zeroing their upper
-// halves loses nothing.
-#if defined(__AVX__)
+// halves loses nothing. vzeroupper aborts an RTM transaction, though, and with
+// BOOST_USE_TSX a switch must not abort the transaction it runs in: the switch leaves the
+// upper halves alone then, as the separately assembled functions always do.
+#if defined(__AVX__) && ! defined(BOOST_USE_TSX)
 # define BOOST_CONTEXT_INLINE_VZEROUPPER "vzeroupper\n\t"
 #else
 # define BOOST_CONTEXT_INLINE_VZEROUPPER
@@ -145,11 +147,32 @@
 // extension. Clang accepts them regardless and lists them unconditionally, which also
 // covers functions whose target attribute enables an extension. With GCC such a function
 // must not inline the switch.
-#if defined(__SSE__) || defined(__clang__)
+//
+// GCC records a clobber of xmm0-xmm7 in the widest mode of the register, 256 bit with AVX
+// (512 bit with AVX-512), so that the upper halves of the YMM registers are dirty for it
+// behind the asm statement: from -O2 on it inserts a vzeroupper before the next call or
+// return, which would abort the RTM transaction that a switch with BOOST_USE_TSX may run
+// in. As 128 bit outputs of the asm statement these registers are just as dead behind it,
+// and GCC inserts nothing.
+#if defined(BOOST_USE_TSX) && defined(__AVX__) && ! defined(__clang__)
+# define BOOST_CONTEXT_INLINE_CLOBBERS_SSE
+# define BOOST_CONTEXT_INLINE_XMM_REGISTERS \
+    typedef float boost_context_xmm __attribute__(( vector_size( 16) )); \
+    register boost_context_xmm xmm0 __asm__( "xmm0"), xmm1 __asm__( "xmm1"), \
+        xmm2 __asm__( "xmm2"), xmm3 __asm__( "xmm3"), xmm4 __asm__( "xmm4"), \
+        xmm5 __asm__( "xmm5"), xmm6 __asm__( "xmm6"), xmm7 __asm__( "xmm7");
+# define BOOST_CONTEXT_INLINE_XMM_OUTPUTS \
+    , "=x"( xmm0), "=x"( xmm1), "=x"( xmm2), "=x"( xmm3), "=x"( xmm4), "=x"( xmm5), \
+      "=x"( xmm6), "=x"( xmm7)
+#elif defined(__SSE__) || defined(__clang__)
 # define BOOST_CONTEXT_INLINE_CLOBBERS_SSE \
     , "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"
+# define BOOST_CONTEXT_INLINE_XMM_REGISTERS
+# define BOOST_CONTEXT_INLINE_XMM_OUTPUTS
 #else
 # define BOOST_CONTEXT_INLINE_CLOBBERS_SSE
+# define BOOST_CONTEXT_INLINE_XMM_REGISTERS
+# define BOOST_CONTEXT_INLINE_XMM_OUTPUTS
 #endif
 
 // x87 and MMX registers share the physical register stack
@@ -177,6 +200,7 @@ BOOST_FORCEINLINE
 void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
     void * target = to;
     void * fctx;
+    BOOST_CONTEXT_INLINE_XMM_REGISTERS
     __asm__ __volatile__(
         BOOST_CONTEXT_INLINE_VZEROUPPER
         // context-data below the stack-pointer of the current context
@@ -203,7 +227,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
         "1:\n\t"
         BOOST_CONTEXT_INLINE_ENDBR
-        : "=a"( fctx), "+D"( target), "+S"( vp), "+c"( fn)
+        : "=a"( fctx), "+D"( target), "+S"( vp), "+c"( fn) BOOST_CONTEXT_INLINE_XMM_OUTPUTS
         :
         : BOOST_CONTEXT_INLINE_CLOBBERS);
     return fctx;
@@ -220,6 +244,8 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 #undef BOOST_CONTEXT_INLINE_SAVE_GUARD
 #undef BOOST_CONTEXT_INLINE_RESTORE_GUARD
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_SSE
+#undef BOOST_CONTEXT_INLINE_XMM_REGISTERS
+#undef BOOST_CONTEXT_INLINE_XMM_OUTPUTS
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_MMX
 #undef BOOST_CONTEXT_INLINE_CLOBBERS
 
