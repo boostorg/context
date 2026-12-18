@@ -30,11 +30,12 @@ bjam command line.]
 assumes that functions declared as extern "C" never throw a C++ exception) to /EHs (tells
 compiler assumes that functions declared as extern "C" may throw an exception).]
 
-With GCC and Clang `fiber::resume()` is always inlined into its caller (with
-fcontext_t and with inline-asm), so a function whose `target` attribute (with
-GCC also `#pragma GCC target`) disables an ISA feature that its translation unit
-enables, for example `__attribute__((target("general-regs-only")))` or
-`__attribute__((target("no-sse2")))` on x86, cannot call it (the compiler
+With GCC and Clang `fiber::resume()` and `fiber::resume_with()` are always
+inlined into their caller (with fcontext_t and with inline-asm), so a function
+whose `target` attribute (with GCC also `#pragma GCC target`) disables an ISA
+feature that its translation unit enables, for example
+`__attribute__((target("general-regs-only")))` or
+`__attribute__((target("no-sse2")))` on x86, cannot call them (the compiler
 rejects the call) and has to call a function without that attribute which is
 not inlined (`__attribute__((noinline))`) and resumes there.
 
