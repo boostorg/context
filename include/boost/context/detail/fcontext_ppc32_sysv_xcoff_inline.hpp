@@ -108,7 +108,11 @@
 # define BOOST_CONTEXT_INLINE_CLOBBERS_ALTIVEC
 #endif
 
-#if defined(__VSX__)
+// GCC numbers vs0-vs31 and vs32-vs63 as the hard registers of fr0-fr31 and v0-v31, which
+// are clobbered already. Naming them twice takes the asm statement past the number of
+// register stores per instruction that GCC's loop invariant motion records, which ends in
+// an internal compiler error at -O3 or with -fira-loop-pressure (GCC 11 to 16).
+#if defined(__VSX__) && defined(__clang__)
 # if defined(__EXTABI__)
 #  define BOOST_CONTEXT_INLINE_CLOBBERS_VSX_HIGH \
     , "vs52", "vs53", "vs54", "vs55", "vs56", "vs57", "vs58", "vs59", \
