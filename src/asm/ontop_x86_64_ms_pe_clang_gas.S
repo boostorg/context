@@ -93,9 +93,15 @@
 .def	ontop_fcontext;	.scl	2;	.type	32;	.endef
 .seh_proc	ontop_fcontext
 ontop_fcontext:
+    /* the ontop-function is called from a frame of 0x38 bytes below the */
+    /* return-address of the context ontop_fcontext() switches to; the */
+    /* unwind data describes that frame */
+    subq  $0x38, %rsp
+.seh_stackalloc	0x38
 .seh_endprologue
 
-    leaq  -0x118(%rsp), %rsp /* prepare stack */
+    /* prepare stack: 0x38 + 0xe0 == 0x118 bytes of context-data */
+    leaq  -0xe0(%rsp), %rsp
 
     /* save XMM storage */
     movaps  %xmm6, 0x0(%rsp)
@@ -187,24 +193,31 @@ ontop_fcontext:
 
     movq  0x110(%rsp), %rax  /* restore hidden address of transport_t */
 
-    leaq  0x118(%rsp), %rsp /* prepare stack */
-
     /* keep return-address on stack */
+    /* frame of 0x38 bytes below it: shadow space, transport_t passed to */
+    /* the ontop-function, alignment */
+    leaq  0xe0(%rsp), %rsp
 
-    /* transport_t returned in RAX */
-    /* return parent fcontext_t */
-    movq  %rcx, 0x0(%rax)
-    /* return data */
-    movq  %r8, 0x8(%rax)
+    /* transport_t as 1.arg of ontop-function, in memory other than the */
+    /* one of the returned transport_t */
+    /* parent fcontext_t */
+    movq  %rcx, 0x20(%rsp)
+    /* data */
+    movq  %r8, 0x28(%rsp)
 
-    /* transport_t as 1.arg of context-function */
     /* RCX contains address of returned (hidden) transfer_t */
     movq  %rax, %rcx
     /* RDX contains address of passed transfer_t */
-    movq  %rax, %rdx
+    leaq  0x20(%rsp), %rdx
 
-    /* indirect jump to context */
-    jmp  *%r9
+    /* call ontop-function, it returns the address of the transport_t in RAX; */
+    /* exceptions thrown by it unwind through this frame */
+    call  *%r9
+
+    addq  $0x38, %rsp
+
+    /* return to the context */
+    ret
 .seh_endproc
 
 .section .drectve
