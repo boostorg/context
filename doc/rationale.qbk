@@ -163,6 +163,22 @@ fcontext_t is the part to port to new platforms.
 
 __fcontext__ is an opaque pointer.
 
+With the Microsoft x64 calling convention (x86_64 Windows and Cygwin) a
+`transfer_t` is returned in memory that the caller provides, and a `transfer_t`
+argument is passed as the address of a copy that the caller makes. The
+separately assembled `ontop_fcontext()` therefore calls the function passed to it
+from a frame of 56 bytes below the return address of the context it resumes:
+the frame holds the shadow space and the copy of the `transfer_t` passed to the
+function, which returns its `transfer_t` directly into the memory where the
+resumed context receives it; then `ontop_fcontext()` returns into that context.
+The unwind data of `ontop_fcontext()` describes this frame, so that an exception
+thrown by the function, such as `forced_unwind`, unwinds into the resumed
+context. Earlier versions passed the function the same memory for its argument
+and its result: a function that stores its result before it reads its argument,
+as code compiled by Clang may, read its own result. The functions that `fiber`
+and `continuation` pass to `ontop_fcontext()` read their argument first and were
+not affected.
+
 
 
 [section Other APIs ]
