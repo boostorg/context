@@ -307,11 +307,11 @@ public:
     continuation( continuation const& other) noexcept = delete;
     continuation & operator=( continuation const& other) noexcept = delete;
 
-    continuation resume() & {
+    BOOST_FORCEINLINE continuation resume() & {
         return std::move( * this).resume();
     }
 
-    continuation resume() && {
+    BOOST_FORCEINLINE continuation resume() && {
         BOOST_ASSERT( nullptr != fctx_);
         return { detail::jump_fcontext(
 #if defined(BOOST_NO_CXX14_STD_EXCHANGE)
@@ -323,12 +323,12 @@ public:
     }
 
     template< typename Fn >
-    continuation resume_with( Fn && fn) & {
+    BOOST_FORCEINLINE continuation resume_with( Fn && fn) & {
         return std::move( * this).resume_with( std::forward< Fn >( fn) );
     }
 
     template< typename Fn >
-    continuation resume_with( Fn && fn) && {
+    BOOST_FORCEINLINE continuation resume_with( Fn && fn) && {
         BOOST_ASSERT( nullptr != fctx_);
         auto p = std::make_tuple( std::forward< Fn >( fn) );
         return { detail::ontop_fcontext(
