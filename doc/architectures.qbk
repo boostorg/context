@@ -175,4 +175,45 @@ b2 toolset=gcc-riscv64 target-os=linux architecture=riscv address-model=64 "test
 
 [endsect]
 
+[section:tsx Intel TSX]
+
+b2 property `htm=tsx` defines `BOOST_USE_TSX` for the library and for every
+target that b2 builds with the property; code built without b2 has to define
+`BOOST_USE_TSX` itself, the CMake build has no option for it. It is meant for
+code that switches contexts inside a transaction of Intel's restricted
+transactional memory (RTM): the TSX spinlocks of Boost.Fiber begin a transaction
+before `fiber::resume_with()` and end it in the function that `resume_with()`
+runs on the resumed fiber. A switch that executes an instruction that aborts a
+transaction makes every such transaction fail. The Intel SDM lists x87 and MMX
+instructions and `vzeroupper` among the instructions that may always abort a
+transaction; on a Broadwell Xeon `fldcw` and `vzeroupper` do, `fldcw` even where
+it loads the value that the x87 control word already has.
+
+With `BOOST_USE_TSX` the x86 switches of fcontext_t and of the
+[link implementation ['inline-asm]] implementation therefore neither save nor
+load MXCSR and the x87 control word: the contexts of a thread share them, and a
+rounding mode set with `fesetround()` in one context applies to every context
+the thread switches to. In translation units compiled for AVX the inline-asm
+switch also leaves out the `vzeroupper` it executes otherwise, as the fcontext_t
+switch always does, and with GCC it declares `xmm0`-`xmm15` (i386: `xmm0`-`xmm7`)
+as 128-bit outputs instead of clobbering them: GCC treats a clobbered vector
+register as written in its full width and would insert a `vzeroupper` behind the
+switch from `-O2` on, before the next call or return, for example before the
+call of the function passed to `ontop_fcontext()`. Legacy SSE code of the
+resumed context may then run slower if AVX code of the function that switched
+left the upper halves of the YMM registers dirty. `BOOST_USE_TSX` has no effect
+on other architectures.
+
+The inline-asm switch is compiled into every translation unit that switches
+contexts, so `BOOST_USE_TSX` has to be defined for all of them or for none: a
+switch compiled without it would load MXCSR and the x87 control word of the
+resumed context from memory that a switch compiled with it has not written.
+
+With `BOOST_USE_TSX` the test `test_fcontext_regs` and its inline-asm variants
+check on processors with RTM that transactions which switch contexts commit;
+the absence of `vzeroupper` is checked only by a build for AVX, for example with
+`htm=tsx cxxflags=-mavx2`.
+
+[endsect]
+
 [endsect]

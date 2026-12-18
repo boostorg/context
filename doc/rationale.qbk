@@ -106,7 +106,9 @@ the floating-point instructions before it, and the MPC7400 and MPC7450 serialize
 different settings still loads them, and on that Xeon such a switch took up to
 about 165 cycles, with or without the comparison. The s390x switch loads the
 `fpc` unconditionally: according to the processor models in LLVM, reading the
-`fpc` into a register for the comparison costs as much as loading it.
+`fpc` into a register for the comparison costs as much as loading it. Built with
+[link context.architectures.tsx `htm=tsx`], the x86 switches neither save nor
+load MXCSR and the x87 control word.
 
 The callee-saved registers among those the asm statement declares as clobbered
 are saved in the prologue and restored in the epilogue of the function that
