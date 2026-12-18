@@ -64,11 +64,8 @@ make_fcontext:
     # context-function
     lda   $0, -0xc0($0)
 
-    # the context-function is the resumption PC
-    stq   $18, 0x88($0)
-
-    # jump_fcontext restores gp before entering the context-function; the
-    # context-function computes its own, but leave a valid value here
+    # jump_fcontext restores gp before entering the trampoline; nothing
+    # there uses it, but leave a valid value here
     stq   $29, 0x78($0)
 
     # point the hidden pointer at the scratch transfer_t
@@ -84,7 +81,8 @@ make_fcontext:
     stt   $f31, 0x28($0)
     stt   $f31, 0x30($0)
     stt   $f31, 0x38($0)
-    stq   $31,  0x40($0)
+    # the context-function is kept in $9, the trampoline calls it
+    stq   $18,  0x40($0)
     stq   $31,  0x48($0)
     stq   $31,  0x50($0)
     stq   $31,  0x58($0)
@@ -92,13 +90,23 @@ make_fcontext:
     stq   $31,  0x68($0)
     stq   $31,  0x70($0)
 
-    # save the address of finish as the return address of the
-    # context-function; it is entered after the context-function returns
-    ldq   $1, finish($29)    !literal
+    # jump_fcontext and an ontop-function that returns on this context
+    # enter the trampoline: it is the resumption PC and the return address
+    ldq   $1, trampoline($29)    !literal
     stq   $1, 0x80($0)
+    stq   $1, 0x88($0)
 
     # return the pointer to the context-data in $0
     ret   $31, ($26), 1
+
+trampoline:
+    # the transfer_t returned through the hidden pointer by jump_fcontext
+    # or by the ontop-function is the argument of the context-function
+    ldq   $16, 0x00($30)
+    ldq   $17, 0x08($30)
+    # call the context-function, finish is its return address
+    bis   $31, $9, $27
+    jsr   $26, ($27), 0
 
 finish:
     # the context-function returned; gp is not live here, so recompute it

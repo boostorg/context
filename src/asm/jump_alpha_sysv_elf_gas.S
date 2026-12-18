@@ -112,9 +112,7 @@ jump_fcontext:
     ldq   $29,  0x78($30)
     ldq   $26,  0x80($30)
 
-    # load the resumption PC into $27; it doubles as the procedure value
-    # for a context-function entered for the first time, which computes
-    # its own gp from it
+    # load the resumption PC into $27
     ldq   $27,  0x88($30)
 
     # load the hidden transfer_t pointer of the resumed context
@@ -127,10 +125,6 @@ jump_fcontext:
     stq   $1,  0x00($2)
     stq   $18, 0x08($2)
     bis   $31, $2, $0
-
-    # and pass it by value, for a context entered via make_fcontext
-    bis   $31, $1,  $16
-    bis   $31, $18, $17
 
     # the ret hint pops the return prediction stack entry pushed by the
     # bsr that called us; the resumption PC is where that call appears to
