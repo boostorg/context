@@ -71,7 +71,6 @@ namespace detail {
 
 // manage_exception_state is a dummy struct unless we have specific support
 struct manage_exception_state {
-    void from_forced_unwind() noexcept {}
 };
 
 } // namespace detail
@@ -87,21 +86,47 @@ struct __cxa_eh_globals {
     unsigned int uncaughtExceptions;
 };
 
+// Gives every fiber an exception state of its own. The constructor runs before
+// the switch: it saves the state of the fiber that is suspended and leaves an
+// empty state to the fiber that is resumed. So when the suspended fiber is
+// resumed, or unwound by an exception that a function executed on top of it
+// throws (forced_unwind, resume_with()), the state holds only what happened
+// since; the destructor adds the saved state to it. While the state is empty,
+// both only test it.
 class manage_exception_state {
 public:
-    BOOST_NOINLINE manage_exception_state() {
-        exception_state_ = *__cxa_get_globals();
+    manage_exception_state() noexcept {
+        __cxa_eh_globals * globals = eh_globals();
+        exception_state_ = * globals;
+        if ( BOOST_UNLIKELY( ! empty() ) ) {
+            globals->caughtExceptions = nullptr;
+            globals->uncaughtExceptions = 0;
+        }
     }
-    // Hack to account for the forced_unwind exception thrown in fiber_unwind
-    // that's run ontop before the destructor.
-    void from_forced_unwind() noexcept {
-        exception_state_.uncaughtExceptions += 1;
+
+    ~manage_exception_state() {
+        if ( BOOST_UNLIKELY( ! empty() ) ) {
+            __cxa_eh_globals * globals = eh_globals();
+            globals->caughtExceptions = exception_state_.caughtExceptions;
+            globals->uncaughtExceptions += exception_state_.uncaughtExceptions;
+        }
     }
-    BOOST_NOINLINE ~manage_exception_state() {
-        *__cxa_get_globals() = exception_state_;
-    }
+
 private:
     __cxa_eh_globals exception_state_;
+
+    bool empty() const noexcept {
+        return nullptr == exception_state_.caughtExceptions &&
+               0 == exception_state_.uncaughtExceptions;
+    }
+
+    static __cxa_eh_globals * eh_globals() noexcept {
+        // __cxa_get_globals() is declared const, so the compiler may reuse its
+        // result after the switch, but the fiber may be resumed in another
+        // thread; a call through a volatile pointer is never reused
+        static __cxa_eh_globals * ( * const volatile get)() noexcept = & __cxa_get_globals;
+        return get();
+    }
 };
 } // namespace __cxxabiv1
 
@@ -383,39 +408,29 @@ public:
         BOOST_ASSERT( nullptr != fctx_);
         detail::manage_exception_state exstate;
         boost::ignore_unused(exstate);
-        try {
-            return { detail::jump_fcontext(
+        return { detail::jump_fcontext(
 #if defined(BOOST_NO_CXX14_STD_EXCHANGE)
-                        detail::exchange( fctx_, nullptr),
+                    detail::exchange( fctx_, nullptr),
 #else
-                        std::exchange( fctx_, nullptr),
+                    std::exchange( fctx_, nullptr),
 #endif
-                        nullptr).fctx };
-        } catch ( detail::forced_unwind const& ) {
-            exstate.from_forced_unwind();
-            throw;
-        }
+                    nullptr).fctx };
     }
 
     template< typename Fn >
     BOOST_FORCEINLINE fiber resume_with( Fn && fn) && {
         BOOST_ASSERT( nullptr != fctx_);
+        auto p = std::forward< Fn >( fn);
         detail::manage_exception_state exstate;
         boost::ignore_unused(exstate);
-        auto p = std::forward< Fn >( fn);
-        try {
-            return { detail::ontop_fcontext(
+        return { detail::ontop_fcontext(
 #if defined(BOOST_NO_CXX14_STD_EXCHANGE)
-                        detail::exchange( fctx_, nullptr),
+                    detail::exchange( fctx_, nullptr),
 #else
-                        std::exchange( fctx_, nullptr),
+                    std::exchange( fctx_, nullptr),
 #endif
-                        & p,
-                        detail::fiber_ontop< fiber, decltype(p) >).fctx };
-        } catch ( detail::forced_unwind const& ) {
-            exstate.from_forced_unwind();
-            throw;
-        }
+                    & p,
+                    detail::fiber_ontop< fiber, decltype(p) >).fctx };
     }
 
     explicit operator bool() const noexcept {
