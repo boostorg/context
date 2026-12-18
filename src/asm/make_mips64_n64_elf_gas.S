@@ -78,24 +78,35 @@ make_fcontext:
     daddiu $v0, $v0, -176
 
     # third arg of make_fcontext() == address of context-function
-    sd  $a2, 152($v0)
+    # stored in S0, the trampoline calls it
+    sd  $a2, 64($v0)
     # save global pointer above the context-data
     sd  $gp, 160($v0)
 
-    # compute abs address of label finish based on GP
+    # compute abs address of label trampoline based on GP
 #if defined(__clang__) && defined(__PIC__)
     # not dla: Clang's assembler takes the label, which is defined further down, for an
     # external function and emits R_MIPS_CALL16, on which GNU ld crashes
-    ld  $t9, %got_disp(finish)($gp)
+    ld  $t9, %got_disp(trampoline)($gp)
 #else
-    dla  $t9, finish
+    dla  $t9, trampoline
 #endif
 
-    # save address of finish as return-address for context-function
-    # will be entered after context-function returns
+    # jump_fcontext and an ontop-function that returns on this context
+    # enter the trampoline: it is the PC and the return-address
     sd  $t9, 144($v0)
+    sd  $t9, 152($v0)
 
     jr  $ra # return pointer to context-data
+
+trampoline:
+    # the transfer_t returned by jump_fcontext or by the ontop-function
+    # in V0/V1 is the argument of the context-function
+    move  $a0, $v0
+    move  $a1, $v1
+    # call the context-function, finish is its return-address
+    move  $t9, $s0
+    jalr  $t9
 
 finish:
     # reload our gp register (needed for la)
