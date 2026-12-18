@@ -29,7 +29,10 @@ extern "C" {
 }
 #endif
 
-#if ! defined(_WIN32)
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -281,6 +284,15 @@ void f18( ctx::transfer_t t_) {
     volatile char buf[64];
     call_fill( buf, sizeof( buf));
     ctx::jump_fcontext( t_.fctx, t_.data);
+}
+
+// context-function whose argument needs a home in memory, because its address is passed
+// on. Where the caller provides memory for the arguments (parameter save area of ppc64
+// ELFv1, argument dump slots of sparc64, argument area of MIPS O32, shadow space of x86_64
+// Windows), compilers put the home there, above the stack-pointer the function starts with.
+void f19( ctx::transfer_t t) {
+    call_see( & t, 0);
+    ctx::jump_fcontext( t.fctx, t.data);
 }
 
 void test_setup() {
@@ -574,6 +586,42 @@ void test_return() {
 #endif
 }
 
+// make_fcontext() reserves the memory that the context-function may use in the frame of its
+// caller below the top of the stack: the page above the top is inaccessible here.
+void test_parameter_area() {
+#if defined(_WIN32)
+    SYSTEM_INFO si;
+    ::GetSystemInfo( & si);
+    std::size_t const page = si.dwPageSize;
+#else
+    std::size_t const page = static_cast< std::size_t >( ::sysconf( _SC_PAGESIZE) );
+#endif
+    std::size_t const size = 16 * page;
+#if defined(_WIN32)
+    char * base = static_cast< char * >(
+        ::VirtualAlloc( 0, size + page, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) );
+    DWORD old;
+    bool const guarded = 0 != base && ::VirtualProtect( base + size, page, PAGE_NOACCESS, & old);
+#else
+    char * base = static_cast< char * >(
+        ::mmap( 0, size + page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0) );
+    bool const guarded = MAP_FAILED != base && 0 == ::mprotect( base + size, page, PROT_NONE);
+#endif
+    BOOST_CHECK( guarded);
+    if ( ! guarded) {
+        return;
+    }
+    ctx::fcontext_t ctx = ctx::make_fcontext( base + size, size, f19);
+    int i = 5;
+    ctx::transfer_t t = ctx::jump_fcontext( ctx, & i);
+    BOOST_CHECK_EQUAL( & i, ( int *) t.data);
+#if defined(_WIN32)
+    ::VirtualFree( base, 0, MEM_RELEASE);
+#else
+    ::munmap( base, size + page);
+#endif
+}
+
 void test_sscanf() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
@@ -611,6 +659,7 @@ int main( int argc, char * argv[])
     test_ontop_argument();
     test_ontop_fresh();
     test_return();
+    test_parameter_area();
     test_sscanf();
     test_snprintf();
 
