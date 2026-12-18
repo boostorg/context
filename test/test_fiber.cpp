@@ -287,13 +287,15 @@ void test_ontop() {
 void test_ontop_exception() {
     value1 = 0;
     value2 = "";
-    ctx::fiber f{ [](ctx::fiber && f){
+    int uncaught = -1;
+    ctx::fiber f{ [&uncaught](ctx::fiber && f){
             for (;;) {
                 value1 = 3;
                 try {
                     f = std::move( f).resume();
                 } catch ( my_exception & ex) {
                     value2 = ex.what();
+                    uncaught = std::uncaught_exceptions();
                     return std::move( ex.f);
                 }
             }
@@ -309,6 +311,7 @@ void test_ontop_exception() {
        });
     BOOST_CHECK_EQUAL( 3, value1);
     BOOST_CHECK_EQUAL( std::string( what), value2);
+    BOOST_CHECK_EQUAL( 0, uncaught);
 }
 
 void test_termination1() {
@@ -532,6 +535,39 @@ void test_uncaught_exceptions() {
     BOOST_CHECK_EQUAL( i, 1);
 }
 
+#if defined(__GLIBCXX__) && ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+// with libstdc++, each fiber_fcontext fiber has an exception state of its own
+void test_uncaught_exceptions_unwinding() {
+    struct scope_test {
+        int &i_;
+        scope_test( int &i) :
+            i_(i) {
+        }
+        ~scope_test() {
+            i_ = std::uncaught_exceptions();
+        }
+    };
+    int i = 42;
+    int j = 42;
+    try {
+        scope_test outer( j);
+        ctx::fiber f{
+            [&i](ctx::fiber && f ) {
+                scope_test scope( i);
+                return std::move( f).resume();
+        }};
+        f = std::move(f).resume();
+        // ~fiber() unwinds the fiber while this exception is in flight
+        throw std::runtime_error("unwinding");
+    } catch ( std::runtime_error const&) {
+    }
+    // the fiber counts only its forced_unwind
+    BOOST_CHECK_EQUAL( i, 1);
+    // the runtime_error is counted again after the fiber is destroyed
+    BOOST_CHECK_EQUAL( j, 1);
+}
+#endif
+
 int main()
 {
     test_move();
@@ -552,6 +588,9 @@ int main()
     test_goodcatch();
     test_badcatch();
     test_uncaught_exceptions();
+#if defined(__GLIBCXX__) && ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+    test_uncaught_exceptions_unwinding();
+#endif
 
     return boost::report_errors();
 }
