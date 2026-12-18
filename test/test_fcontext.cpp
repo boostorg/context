@@ -490,6 +490,9 @@ void test_ontop_fresh() {
     pid_t pid = fork();
     BOOST_CHECK( -1 != pid);
     if ( 0 == pid) {
+        // a child that does not end is killed by SIGALRM, so the test fails instead of
+        // hanging
+        alarm( 30);
         _exit( 0x40 | ontop_fresh() );
     }
     int status = 0;
@@ -552,8 +555,11 @@ void test_return() {
     if ( 0 == pid) {
         ::close( fds[0]);
         return_fd = fds[1];
+        // a child that does not end is killed by SIGALRM
+        alarm( 30);
         _exit( return_child() );
     }
+    // without this copy of the write end, read() returns once the child has ended
     ::close( fds[1]);
     char r = 0;
     int const n = static_cast< int >( ::read( fds[0], & r, 1) );
