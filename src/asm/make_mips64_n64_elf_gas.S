@@ -40,8 +40,15 @@
  *  -------------------------------------------------  *
  *  | 128 | 132 | 136 | 140 | 144 | 148 | 152 | 156 |  *
  *  -------------------------------------------------  *
- *  |    FP     |    GP     |     RA    |     PC    |  *
+ *  |    FP     |           |     RA    |     PC    |  *
  *  -------------------------------------------------  *
+ *  -------------------------                          *
+ *  |  40 |  41 |  42 |  43 |                          *
+ *  -------------------------                          *
+ *  | 160 | 164 | 168 | 172 |                          *
+ *  -------------------------                          *
+ *  |    GP     |           |                          *
+ *  -------------------------                          *
  *                                                     *
  * *****************************************************/
 
@@ -63,12 +70,17 @@ make_fcontext:
     and $v0, $v1, $a0
 
     # reserve space for context-data on context-stack
-    daddiu $v0, $v0, -160
+    #  includes an extra 16 bytes above the stack-pointer the context-function is
+    #  entered with; an n64 function does not write above its incoming stack-pointer
+    #  when its arguments are passed in registers:
+    #  - 8 bytes to save our GP register used in finish
+    #  - 8 bytes for alignment
+    daddiu $v0, $v0, -176
 
     # third arg of make_fcontext() == address of context-function
     sd  $a2, 152($v0)
-    # save global pointer in context-data
-    sd  $gp, 136($v0)
+    # save global pointer above the context-data
+    sd  $gp, 160($v0)
 
     # compute abs address of label finish based on GP
 #if defined(__clang__) && defined(__PIC__)
@@ -87,8 +99,7 @@ make_fcontext:
 
 finish:
     # reload our gp register (needed for la)
-    daddiu $t0, $sp, -160
-    ld $gp, 136($t0)
+    ld $gp, 0($sp)
 
     # call _exit(0)
     #  the previous function should have left the 16 bytes incoming argument
