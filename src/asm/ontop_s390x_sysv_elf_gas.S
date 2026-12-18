@@ -57,6 +57,8 @@
 #define PC_OFFSET          168
 #define CONTEXT_SIZE       176
 
+#define REG_SAVE_AREA_SIZE 160
+
 /*
 
 typedef void*   fcontext_t;
@@ -76,8 +78,8 @@ r3 - Target context
 r4 - Data pointer
 r5 - Function to be executed
 
-This implementation assumes that ontop_fcontext will never be called with target contexts
-created via make_fcontext.
+For a target context created via make_fcontext, the transfer_t returned by the function
+becomes the argument of the context-function.
 
 */
 
@@ -137,10 +139,32 @@ ontop_fcontext:
 	lg	%r2,GR_OFFSET(%r15)
 	lgr	%r3,%r1
 
+	/* A zero r2 save slot marks a context created by make_fcontext.  */
+	ltgr	%r2,%r2
+	jz	use_entry_arg
+
 	/* Deallocate the context.  */
 	aghi	%r15,CONTEXT_SIZE
 
 	br	%r5
+
+use_entry_arg:
+	/* The target function returns its transfer_t into the slot on top
+	   of the ABI defined register save area of the fiber's own stack,
+	   where jump_fcontext places the argument of the context-function,
+	   and it runs on that register save area like the context-function.
+	   The new context has no call-saved registers yet: r12 and r13 keep
+	   the context-function and the return address (finish) across the
+	   call.  */
+	lg	%r12,PC_OFFSET(%r15)
+	lgr	%r13,%r14
+	la	%r2,REG_SAVE_AREA_SIZE(%r15)
+	basr	%r14,%r5
+
+	/* Enter the context-function with the returned transfer_t.  */
+	la	%r2,REG_SAVE_AREA_SIZE(%r15)
+	lgr	%r14,%r13
+	br	%r12
 
 .size   ontop_fcontext,.-ontop_fcontext
 .section .note.GNU-stack,"",%progbits
