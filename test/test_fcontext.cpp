@@ -265,6 +265,24 @@ ctx::transfer_t * f17( ctx::transfer_t * result, ctx::transfer_t * argument) {
 }
 #endif
 
+void fill( volatile char * p, std::size_t n) {
+    for ( std::size_t i = 0; i < n; ++i) {
+        p[i] = static_cast< char >( i);
+    }
+}
+
+void ( * volatile call_fill)( volatile char *, std::size_t) = fill;
+
+// context-function that returns. A call fills a buffer in its frame, and it switches
+// back once before it returns. With GCC and with Clang a frame of this shape made the
+// code after the return crash when mips64 kept the global pointer of that code right
+// below the stack-pointer the context-function starts with.
+void f18( ctx::transfer_t t_) {
+    volatile char buf[64];
+    call_fill( buf, sizeof( buf));
+    ctx::jump_fcontext( t_.fctx, t_.data);
+}
+
 void test_setup() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
@@ -481,6 +499,75 @@ void test_ontop_fresh() {
 #endif
 }
 
+#if ! defined(_WIN32)
+int return_fd = STDOUT_FILENO;
+#endif
+
+// Runs f18 on a context of its own and writes 'R' to return_fd (Windows: stdout) once f18
+// has switched back. When f18 returns, the code that make_fcontext() sets up as its
+// return address ends the process with exit status 0; otherwise this function returns.
+int return_child() {
+    stack_allocator alloc;
+    void * sp = alloc.allocate( stack_allocator::default_stacksize() );
+    ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f18);
+    int i = 7;
+    ctx::transfer_t t = ctx::jump_fcontext( ctx, & i);
+    if ( & i != t.data) {
+        return 0x42;
+    }
+#if defined(_WIN32)
+    if ( EOF == fputc( 'R', stdout) || 0 != fflush( stdout) ) {
+        return 0x43;
+    }
+#else
+    char const r = 'R';
+    if ( 1 != ::write( return_fd, & r, 1) ) {
+        return 0x43;
+    }
+#endif
+    ctx::jump_fcontext( t.fctx, 0);
+    return 0x41;
+}
+
+// A context-function that returns ends the process, so return_child() runs in a child
+// process: forked, on Windows this program started again with the argument "return".
+void test_return() {
+#if defined(_WIN32)
+    char * self = 0;
+    BOOST_CHECK_EQUAL( 0, _get_pgmptr( & self) );
+    // cmd.exe /c removes the outer quotes
+    std::string const cmd = std::string( "\"\"") + self + "\" return\"";
+    FILE * p = _popen( cmd.c_str(), "r");
+    BOOST_CHECK( 0 != p);
+    if ( 0 != p) {
+        int const r = fgetc( p);
+        BOOST_CHECK_EQUAL( 'R', r);
+        BOOST_CHECK_EQUAL( 0, _pclose( p) );
+    }
+#else
+    int fds[2] = { -1, -1 };
+    BOOST_CHECK_EQUAL( 0, ::pipe( fds) );
+    pid_t pid = fork();
+    BOOST_CHECK( -1 != pid);
+    if ( 0 == pid) {
+        ::close( fds[0]);
+        return_fd = fds[1];
+        _exit( return_child() );
+    }
+    ::close( fds[1]);
+    char r = 0;
+    int const n = static_cast< int >( ::read( fds[0], & r, 1) );
+    ::close( fds[0]);
+    int status = 0;
+    BOOST_CHECK_EQUAL( pid, waitpid( pid, & status, 0) );
+    // f18 switched back once, then its return ended the child with status 0
+    BOOST_CHECK_EQUAL( 1, n);
+    BOOST_CHECK_EQUAL( 'R', r);
+    BOOST_CHECK( WIFEXITED( status) );
+    BOOST_CHECK_EQUAL( 0, WEXITSTATUS( status) );
+#endif
+}
+
 void test_sscanf() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
@@ -498,8 +585,12 @@ void test_snprintf() {
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
-int main()
+int main( int argc, char * argv[])
 {
+    // test_return() on Windows
+    if ( 2 == argc && std::string( "return") == argv[1]) {
+        return return_child();
+    }
     test_setup();
     test_start();
     test_jump();
@@ -513,6 +604,7 @@ int main()
     test_ontop_result();
     test_ontop_argument();
     test_ontop_fresh();
+    test_return();
     test_sscanf();
     test_snprintf();
 
