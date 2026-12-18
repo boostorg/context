@@ -154,7 +154,7 @@ ENDIF
 IFNDEF BOOST_USE_TSX
     ; restore MMX control- and status-word
     ldmxcsr  [rsp+0a0h]
-    ; save x87 control-word
+    ; restore x87 control-word
     fldcw   [rsp+0a4h]
 ENDIF
 
