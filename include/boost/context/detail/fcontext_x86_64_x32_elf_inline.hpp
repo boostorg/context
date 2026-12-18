@@ -104,16 +104,21 @@
 
 // MXCSR and x87 control-word. Loading them is expensive, and the contexts of a thread
 // usually share both values: the switch loads each value of the target only if it differs
-// from the one just saved for the suspended context (rax). The loads sit behind the jmp of
-// the switch (BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD), so that no branch is taken where the
-// values match.
+// from the one just saved for the suspended context (rax). Of MXCSR only the control bits
+// 6-15 count: the exception flags 0-5 are sticky and caller-saved, so contexts often
+// differ in them alone. As after a call, the resumed context gets the flags of the
+// suspended one; where the control bits differ, the switch loads them together with these
+// flags. The loads sit behind the jmp of the switch
+// (BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD), so that no branch is taken where the values
+// match.
 #if ! defined(BOOST_USE_TSX)
 # define BOOST_CONTEXT_INLINE_SAVE_FPU \
     "stmxcsr  (%%rsp)\n\t" \
     "fnstcw   0x4(%%rsp)\n\t"
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU \
-    "movl     (%%rsp), %%r8d\n\t" \
-    "cmpl     %%r8d, (%%rax)\n\t" \
+    "movl     (%%rax), %%r8d\n\t" \
+    "xorl     (%%rsp), %%r8d\n\t" \
+    "testl    $0xffc0, %%r8d\n\t" \
     "jne      3f\n" \
     "4:\n\t" \
     "movzwl   0x4(%%rsp), %%r8d\n\t" \
@@ -122,6 +127,10 @@
     "6:\n\t"
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD \
     "3:\n\t" \
+    "andl     $0x3f, %%r8d\n\t" \
+    "je       7f\n\t" \
+    "xorl     %%r8d, (%%rsp)\n" \
+    "7:\n\t" \
     "ldmxcsr  (%%rsp)\n\t" \
     "jmp      4b\n" \
     "5:\n\t" \
