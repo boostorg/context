@@ -212,19 +212,32 @@ return_to_ctx:
 use_entry_arg:
     # compute return-value struct address
     # (passed has hidden arg to ontop_fn)
-    addi  3, 1, 8
+    # ontop_fn is entered with R1 pointing to the context-data and may save
+    # CR and LR at 4(R1) and 8(R1) and its parameters at 24(R1) and above,
+    # so the struct goes into the slots of hidden and FPSCR, restored already,
+    # and R31, from which a fresh context-function expects nothing, keeps the
+    # return-address of the context-function
+    lwz   31, 8(1)
+    addi  3, 1, 244
 
     # jump to context and update LR
     bctrl
 
     # restore CTR
-    lwz   7, 4(1)
+    lwz   7, 240(1)
     mtctr  7
     # restore TOC
     lwz   2, 20(1)
 
     # copy returned transfer_t into entry_fn arg registers
-    lwz  3, 8(1)
-    lwz  4, 12(1)
+    lwz  3, 244(1)
+    lwz  4, 248(1)
 
-    b  return_to_ctx
+    # restore LR
+    mtlr  31
+
+    # adjust stack
+    addi  1, 1, 256
+
+    # jump to context
+    bctr
