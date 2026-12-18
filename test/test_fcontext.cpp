@@ -249,6 +249,22 @@ void f16( ctx::transfer_t t_) {
     ctx::jump_fcontext( t.fctx, t.data);
 }
 
+#if defined(_WIN32) && ( defined(__x86_64__) || defined(_M_X64) ) && ! defined(BOOST_USE_INLINE_ASM)
+bool argument_in_result = false;
+
+// ontop-function for the assembler code of x86_64 Windows, written against the ABI that
+// ontop_fcontext() calls it with: RCX holds the address of the transfer_t it returns, RDX
+// the address of the transfer_t passed to it, and RAX returns RCX. Only the assembler calls
+// it, so its C++ type does not matter.
+ctx::transfer_t * f17( ctx::transfer_t * result, ctx::transfer_t * argument) {
+    std::uintptr_t const r = reinterpret_cast< std::uintptr_t >( result);
+    std::uintptr_t const a = reinterpret_cast< std::uintptr_t >( argument);
+    argument_in_result = r < a + sizeof( ctx::transfer_t) && a < r + sizeof( ctx::transfer_t);
+    * result = * argument;
+    return result;
+}
+#endif
+
 void test_setup() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
@@ -392,6 +408,27 @@ void test_ontop_result() {
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
+// x86_64 Windows: the transfer_t passed to the ontop-function and the one it returns do not
+// share memory, whatever order a compiler reads the argument and writes the result in
+void test_ontop_argument() {
+#if defined(_WIN32) && ( defined(__x86_64__) || defined(_M_X64) ) && ! defined(BOOST_USE_INLINE_ASM)
+    value1 = 0;
+    stack_allocator alloc;
+    void * sp = alloc.allocate( stack_allocator::default_stacksize() );
+    ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f12);
+    ctx::transfer_t t = ctx::jump_fcontext( ctx, 0);
+    int i = -3;
+    t = ctx::ontop_fcontext( t.fctx, & i,
+            reinterpret_cast< ctx::transfer_t (*)( ctx::transfer_t) >(
+                reinterpret_cast< void (*)() >( f17) ) );
+    BOOST_CHECK( ! argument_in_result);
+    // f12 got the transfer_t that f17 passed through
+    BOOST_CHECK_EQUAL( -3, value1);
+    BOOST_CHECK_EQUAL( & i, ( int *) t.data);
+	alloc.deallocate( sp, stack_allocator::default_stacksize() );
+#endif
+}
+
 // ontop_fcontext() on a context that has not run yet: the ontop-function runs on it,
 // then the context-function is entered with the transfer_t the ontop-function returns.
 // Returns a mask of the failed checks.
@@ -474,6 +511,7 @@ int main()
     test_stacked();
     test_ontop();
     test_ontop_result();
+    test_ontop_argument();
     test_ontop_fresh();
     test_sscanf();
     test_snprintf();
