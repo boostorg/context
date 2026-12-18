@@ -174,7 +174,9 @@ the context-function could overwrite it, so that the process could crash
 instead of ending. With the library built by Clang as position-independent code
 for MIPS (O32 and N64), programs that use it did not link at all: Clang's
 assembler turned the address of this code into a relocation for calling an
-external function, and GNU ld crashed on it.
+external function, and GNU ld crashed on it. A context-function that returns has
+been tested on the ELF targets and on x86 Windows; on Mach-O, AIX XCOFF and
+Windows on arm and arm64 this is untested.
 
 `ontop_fcontext()` may also resume a context that `make_fcontext()` has created
 and that has not run yet, with fcontext_t as with the inline-asm implementation:
