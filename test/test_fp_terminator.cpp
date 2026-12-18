@@ -33,13 +33,15 @@ namespace ctx = boost::context::detail;
 
 // Walk the frame-pointer chain from the current frame, dereferencing each frame like a naive
 // stack walker. A 0 terminator stops the walk; a poisoned (guard-page) terminator faults here.
+// The loads are volatile: their results are unused, so an optimizer drops a plain walk.
 static void walk_fiber_fp_chain( ctx::transfer_t t) {
-    void ** fp = static_cast< void ** >( __builtin_frame_address( 0) );
+    void * const volatile * fp =
+        static_cast< void * const volatile * >( __builtin_frame_address( 0) );
     for ( int i = 0; i < 100000 && fp != nullptr; ++i) {
         void * saved_fp = fp[0];   // dereference: faults if fp points into the guard page
         void * saved_lr = fp[1];
         (void)saved_lr;
-        fp = static_cast< void ** >( saved_fp);
+        fp = static_cast< void * const volatile * >( saved_fp);
     }
     ctx::jump_fcontext( t.fctx, nullptr);
 }
