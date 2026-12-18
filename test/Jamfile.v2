@@ -371,6 +371,20 @@ test-suite fc :
     $(only-when-inline-asm-is-supported)
     : test_fcontext_regs_inline_asm_space ]
 
+# BOOST_USE_TSX: the x86 switches neither save nor load the FP control words, must still
+# preserve what the ABI requires and must not abort an RTM transaction they run in
+[ run test_fcontext_regs.cpp :
+    : :
+    <htm>tsx
+    : test_fcontext_regs_tsx ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    <context-impl>inline-asm
+    <htm>tsx
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_regs_inline_asm_tsx ]
+
 [ run test_inline_asm.cpp :
     : :
     <context-impl>inline-asm
