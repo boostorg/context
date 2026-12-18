@@ -1185,10 +1185,10 @@ static void test_registers() {
     }
 
     // Bit n is set for a corrupted integer a<n>, bit n + 16 for a corrupted double d<n>.
-#if ( defined(__powerpc64__) || defined(__ppc64__) ) && ! defined(BOOST_USE_INLINE_ASM)
-    // The .S fcontext implementation on ppc64 preserves v31 only; f14-f31 and v20-v30 are
-    // not saved, so the compiler may hold live doubles in clobbered FPRs across the switch.
-# define BOOST_CONTEXT_TEST_CHECK_DOUBLE(n)
+#if ( defined(__powerpc64__) || defined(__ppc64__) ) && ! defined(__ELF__) && ! defined(BOOST_USE_INLINE_ASM)
+    // The .S fcontext implementations for ppc64 XCOFF and Mach-O do not save f14-f31, so the
+    // compiler may hold live doubles in clobbered FPRs across the switch.
+# define BOOST_CONTEXT_TEST_CHECK_DOUBLE(n) static_cast< void >( d ## n);
 #else
 # define BOOST_CONTEXT_TEST_CHECK_DOUBLE(n) \
     bad |= static_cast< unsigned >( d ## n != dsrc[ n]) << ( n + 16);
@@ -1711,6 +1711,124 @@ static void test_vector_registers() {
 
 #endif
 
+#if ( defined(__powerpc64__) || defined(__ppc64__) ) && defined(__ELF__) && defined(__ALTIVEC__)
+
+// Vector registers on ppc64. v20-v31 are callee-saved: a function keeps the vectors that are
+// live across a call of jump_fcontext() in them, the switch has to preserve all twelve.
+
+typedef std::uint32_t boost_context_test_v4su __attribute__(( vector_size( 16) ));
+
+static volatile std::uint32_t vsrc[ 48];
+
+// not a constant, so that the loops below stay loops
+static volatile int vector_rounds = 5;
+
+// what another context could have left behind in the vector registers
+static void vector_other( ctx::transfer_t t) {
+    for (;;) {
+        __asm__ __volatile__(
+            "vspltisw %%v0, -1\n\t"
+            "vspltisw %%v1, -1\n\t"
+            "vspltisw %%v2, -1\n\t"
+            "vspltisw %%v3, -1\n\t"
+            "vspltisw %%v4, -1\n\t"
+            "vspltisw %%v5, -1\n\t"
+            "vspltisw %%v6, -1\n\t"
+            "vspltisw %%v7, -1\n\t"
+            "vspltisw %%v8, -1\n\t"
+            "vspltisw %%v9, -1\n\t"
+            "vspltisw %%v10, -1\n\t"
+            "vspltisw %%v11, -1\n\t"
+            "vspltisw %%v12, -1\n\t"
+            "vspltisw %%v13, -1\n\t"
+            "vspltisw %%v14, -1\n\t"
+            "vspltisw %%v15, -1\n\t"
+            "vspltisw %%v16, -1\n\t"
+            "vspltisw %%v17, -1\n\t"
+            "vspltisw %%v18, -1\n\t"
+            "vspltisw %%v19, -1\n\t"
+            "vspltisw %%v20, -1\n\t"
+            "vspltisw %%v21, -1\n\t"
+            "vspltisw %%v22, -1\n\t"
+            "vspltisw %%v23, -1\n\t"
+            "vspltisw %%v24, -1\n\t"
+            "vspltisw %%v25, -1\n\t"
+            "vspltisw %%v26, -1\n\t"
+            "vspltisw %%v27, -1\n\t"
+            "vspltisw %%v28, -1\n\t"
+            "vspltisw %%v29, -1\n\t"
+            "vspltisw %%v30, -1\n\t"
+            "vspltisw %%v31, -1"
+            :
+            :
+            : "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11",
+              "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22",
+              "v23", "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31");
+        t = ctx::jump_fcontext( t.fctx, nullptr);
+    }
+}
+
+// k and a0-a10: twelve vectors, as many as there are callee-saved vector registers
+#define BOOST_CONTEXT_TEST_VECTORS(X) \
+    X(0, 1) X(1, 2) X(2, 3) X(3, 4) X(4, 5) X(5, 6) X(6, 7) X(7, 8) X(8, 9) X(9, 10) X(10, 0)
+#define BOOST_CONTEXT_TEST_VECTOR_LOAD1(n, m) \
+    boost_context_test_v4su a ## n = { \
+        vsrc[ 4 * n + 4], vsrc[ 4 * n + 5], vsrc[ 4 * n + 6], vsrc[ 4 * n + 7] };
+#define BOOST_CONTEXT_TEST_VECTOR_LOAD \
+    boost_context_test_v4su const k = { vsrc[ 0], vsrc[ 1], vsrc[ 2], vsrc[ 3] }; \
+    BOOST_CONTEXT_TEST_VECTORS(BOOST_CONTEXT_TEST_VECTOR_LOAD1)
+#define BOOST_CONTEXT_TEST_VECTOR_STEP1(n, m) a ## n += a ## m ^ k;
+#define BOOST_CONTEXT_TEST_VECTOR_STEP \
+    BOOST_CONTEXT_TEST_VECTORS(BOOST_CONTEXT_TEST_VECTOR_STEP1)
+#define BOOST_CONTEXT_TEST_VECTOR_SUM1(n, m) s += a ## n ^ ( a ## m + k);
+#define BOOST_CONTEXT_TEST_VECTOR_SUM \
+    boost_context_test_v4su s = k; \
+    BOOST_CONTEXT_TEST_VECTORS(BOOST_CONTEXT_TEST_VECTOR_SUM1) \
+    return s[ 0] ^ s[ 1] ^ s[ 2] ^ s[ 3];
+
+// eleven vectors updated in a loop that switches in every iteration: the compiler keeps them
+// and k in the callee-saved vector registers across the switch
+static BOOST_NOINLINE std::uint32_t vector_loop( ctx::fcontext_t & c, int n) {
+    BOOST_CONTEXT_TEST_VECTOR_LOAD
+    for ( int i = 0; i < n; ++i) {
+        BOOST_CONTEXT_TEST_VECTOR_STEP
+        c = ctx::jump_fcontext( c, nullptr).fctx;
+    }
+    BOOST_CONTEXT_TEST_VECTOR_SUM
+}
+
+// the same loop without the switch
+static BOOST_NOINLINE std::uint32_t vector_loop_reference( int n) {
+    BOOST_CONTEXT_TEST_VECTOR_LOAD
+    for ( int i = 0; i < n; ++i) {
+        BOOST_CONTEXT_TEST_VECTOR_STEP
+        __asm__ __volatile__( "" : : : "memory");
+    }
+    BOOST_CONTEXT_TEST_VECTOR_SUM
+}
+
+#undef BOOST_CONTEXT_TEST_VECTORS
+#undef BOOST_CONTEXT_TEST_VECTOR_LOAD1
+#undef BOOST_CONTEXT_TEST_VECTOR_LOAD
+#undef BOOST_CONTEXT_TEST_VECTOR_STEP1
+#undef BOOST_CONTEXT_TEST_VECTOR_STEP
+#undef BOOST_CONTEXT_TEST_VECTOR_SUM1
+#undef BOOST_CONTEXT_TEST_VECTOR_SUM
+
+static void test_vector_registers() {
+    for ( std::size_t i = 0; i < 48; ++i) {
+        vsrc[ i] = 0x01234567u * static_cast< std::uint32_t >( i + 3) +
+                   static_cast< std::uint32_t >( i);
+    }
+    alignas(16) static char stack[ 64 * 1024];
+    ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), vector_other);
+    c = ctx::jump_fcontext( c, nullptr).fctx;
+    int const n = vector_rounds;
+    BOOST_TEST_EQ( vector_loop( c, n), vector_loop_reference( n) );
+}
+
+#endif
+
 #undef BOOST_CONTEXT_TEST_GPR
 #undef BOOST_CONTEXT_TEST_FPR
 
@@ -1736,6 +1854,9 @@ int main() {
     test_frame_without_calls();
 #endif
 #if defined(__s390x__) && ( defined(__VX__) || defined(__clang__) )
+    test_vector_registers();
+#endif
+#if ( defined(__powerpc64__) || defined(__ppc64__) ) && defined(__ELF__) && defined(__ALTIVEC__)
     test_vector_registers();
 #endif
     return boost::report_errors();
