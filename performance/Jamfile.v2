@@ -4,13 +4,13 @@
 #    (See accompanying file LICENSE_1_0.txt or copy at
 #          http://www.boost.org/LICENSE_1_0.txt)
 
-# Towers of Hanoi solved by generators (hanoi.cpp), for 2 to 20 disks and relative to
-# function recursion with a callback:
+# Recursive Fibonacci solved by generators (fibonacci.cpp), for n = 2 to 30 and relative
+# to function recursion with a callback:
 #
 #   cd libs/context/performance
 #   ../../../b2 toolset=gcc
 #
-# builds hanoi_fcontext, hanoi_inline_asm and hanoi_coroutine.
+# builds fibonacci_fcontext, fibonacci_inline_asm and fibonacci_coroutine.
 
 import-search /boost/config/checks ;
 import config : requires ;
@@ -30,24 +30,24 @@ obj is_inline_asm_supported : ../test/is_inline_asm_supported.cpp : <define>BOOS
 explicit is_inline_asm_supported ;
 
 # stackful: boost::context::fiber with the separately assembled jump_fcontext() (*.S)
-exe hanoi_fcontext
-    : hanoi.cpp
+exe fibonacci_fcontext
+    : fibonacci.cpp
       /boost/context//boost_context
     : <context-impl>fcontext
     ;
 
 # stackful: boost::context::fiber with the switch inlined as GNU inline assembly
-exe hanoi_inline_asm
-    : hanoi.cpp
+exe fibonacci_inline_asm
+    : fibonacci.cpp
       /boost/context//boost_context
     : <context-impl>inline-asm
       [ check-target-builds is_inline_asm_supported "inline assembly context switch" : : <build>no ]
     ;
 
 # stackless: C++20 coroutines
-exe hanoi_coroutine
-    : hanoi.cpp
+exe fibonacci_coroutine
+    : fibonacci.cpp
     : <cxxstd>20
-      <define>HANOI_CXX20_COROUTINE
+      <define>FIBONACCI_CXX20_COROUTINE
       [ requires cxx20_hdr_coroutine ]
     ;
