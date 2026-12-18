@@ -228,16 +228,16 @@ void see( void *, void *) {
 void ( * volatile call_set_value4)( void *) = set_value4;
 void ( * volatile call_see)( void *, void *) = see;
 
-// ontop-function of ontop_fcontext() on a context that has not run yet. It is no leaf
-// function, so it saves its return address (and with some compilers its arguments) on the
-// stack of that context; its result is stored there before the last call, which may see
-// it; and that call leaves other values than the result in the argument registers. It
-// reads its argument before it writes its result: on x86_64 Windows ontop_fcontext()
-// passes both in the same memory.
+// ontop-function that returns another transfer_t than it gets. It is no leaf function, so
+// on a context that has not run yet it saves its return address (and with some compilers
+// its arguments) on the stack of that context. It stores its result in memory before a
+// call that may see the result and the argument, and reads the argument after that call,
+// so ontop_fcontext() must not pass the argument in the memory of the result. Its last
+// call leaves the data of the argument, not of the result, in an argument register.
 ctx::transfer_t f15( ctx::transfer_t t_) {
-    call_set_value4( t_.data);
     ctx::transfer_t t = { t_.fctx, & value1 };
-    call_see( 0, & t);
+    call_see( & t_, & t);
+    call_set_value4( t_.data);
     return t;
 }
 
@@ -374,6 +374,24 @@ void test_ontop() {
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
+// ontop_fcontext() on a context that waits in jump_fcontext(): f15 runs on it and f12
+// gets the transfer_t that f15 returns
+void test_ontop_result() {
+    value1 = 0;
+    value4 = 0;
+    stack_allocator alloc;
+    void * sp = alloc.allocate( stack_allocator::default_stacksize() );
+    ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f12);
+    ctx::transfer_t t = ctx::jump_fcontext( ctx, 0);
+    int i = -3;
+    t = ctx::ontop_fcontext( t.fctx, & i, f15);
+    // f15 got the data passed to ontop_fcontext()
+    BOOST_CHECK_EQUAL( & i, value4);
+    // f12 got the transfer_t returned by f15 and passed its data on
+    BOOST_CHECK_EQUAL( & value1, ( int *) t.data);
+	alloc.deallocate( sp, stack_allocator::default_stacksize() );
+}
+
 // ontop_fcontext() on a context that has not run yet: the ontop-function runs on it,
 // then the context-function is entered with the transfer_t the ontop-function returns.
 // Returns a mask of the failed checks.
@@ -455,6 +473,7 @@ int main()
     test_fp();
     test_stacked();
     test_ontop();
+    test_ontop_result();
     test_ontop_fresh();
     test_sscanf();
     test_snprintf();
