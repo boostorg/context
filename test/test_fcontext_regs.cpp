@@ -1319,6 +1319,59 @@ static void test_mxcsr_flags() {
 
 #endif
 
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__) && defined(BOOST_USE_INLINE_ASM)
+
+// Of the FPSCR the inline-asm switch compares only the control bits RN, NI and VE-XE (the
+// least significant byte). Where they match, the resumed context gets the status and
+// exception bits of the suspended context; where they differ, the switch loads the whole
+// FPSCR of the resumed context, which keeps its own exception bits then.
+
+static const std::uint32_t fpscr_zx = 0x84000000;     // FX, zero divide
+static const std::uint32_t fpscr_xx = 0x82000000;     // FX, inexact
+
+static std::uint32_t fpscr_other_value;
+static std::uint32_t fpscr_other_expected;
+
+static void set_fpscr( std::uint32_t v) {
+    std::uint64_t const image = v;
+    __asm__ __volatile__( "lfd " BOOST_CONTEXT_TEST_FPR(0) ", %0\n\tmtfsf 0xff, " BOOST_CONTEXT_TEST_FPR(0) : : "m"( image) : "fr0", "memory");
+}
+
+static void fpscr_other( ctx::transfer_t t) {
+    for (;;) {
+        set_fpscr( fpscr_other_value);
+        t = ctx::jump_fcontext( t.fctx, nullptr);
+        BOOST_TEST_EQ( get_fpscr(), fpscr_other_expected);
+    }
+}
+
+static void switch_with_fpscr( std::uint32_t value, std::uint32_t expected) {
+    alignas(16) static char stack[ 64 * 1024];
+    ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), fpscr_other);
+    set_fpscr( value);
+    c = ctx::jump_fcontext( c, nullptr).fctx;
+    for ( int i = 0; i < 3; ++i) {
+        BOOST_TEST_EQ( get_fpscr(), expected);
+        set_fpscr( value);
+        c = ctx::jump_fcontext( c, nullptr).fctx;
+    }
+}
+
+static void test_fpscr_status() {
+    // the contexts differ in the exception bits only: they pass from one context to the other
+    fpscr_other_value = fpscr_xx | 1u;
+    fpscr_other_expected = fpscr_zx | 1u;
+    switch_with_fpscr( fpscr_zx | 1u, fpscr_xx | 1u);
+    // the rounding modes differ as well: each context keeps its own FPSCR
+    fpscr_other_value = fpscr_xx | 2u;
+    fpscr_other_expected = fpscr_xx | 2u;
+    switch_with_fpscr( fpscr_zx | 1u, fpscr_zx | 1u);
+    // default environment for the rest of the process
+    set_fpscr( 0u);
+}
+
+#endif
+
 #if ( defined(__x86_64__) || defined(__i386__) ) && defined(BOOST_USE_TSX)
 
 // With BOOST_USE_TSX a switch must not abort the RTM transaction it runs in: the TSX
@@ -1668,6 +1721,9 @@ int main() {
 # if defined(BOOST_USE_INLINE_ASM)
     test_mxcsr_flags();
 # endif
+#endif
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__) && defined(BOOST_USE_INLINE_ASM)
+    test_fpscr_status();
 #endif
 #if ( defined(__x86_64__) || defined(__i386__) ) && defined(BOOST_USE_TSX)
     test_switch_in_transaction();
