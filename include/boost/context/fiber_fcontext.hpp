@@ -398,7 +398,7 @@ public:
     }
 
     template< typename Fn >
-    fiber resume_with( Fn && fn) && {
+    BOOST_FORCEINLINE fiber resume_with( Fn && fn) && {
         BOOST_ASSERT( nullptr != fctx_);
         detail::manage_exception_state exstate;
         boost::ignore_unused(exstate);
