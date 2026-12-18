@@ -66,6 +66,11 @@ trampoline:
     /* store return address on stack */
     /* fix stack alignment */
     push %rbp
+
+    /* the transfer_t returned by jump_fcontext() or by an ontop-function */
+    /* is the first arg of the context-function: RDI == fctx, RSI == data */
+    movq  %rax, %rdi
+    movq  %rdx, %rsi
     /* jump to context-function */
     jmp *%rbx
 
