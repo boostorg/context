@@ -1221,9 +1221,9 @@ static void test_registers() {
 
 #if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
 
-// The inline-asm switch loads MXCSR and the x87 control-word of the resumed context only
-// where they differ from the values of the suspended context, each on its own: contexts
-// that differ in one of the two values only.
+// The inline-asm switch loads the control bits of MXCSR and the x87 control-word of the
+// resumed context only where they differ from the values of the suspended context, each on
+// its own: contexts that differ in one of the two values only.
 
 static std::uint32_t fp_other_mxcsr;
 static std::uint16_t fp_other_cw;
@@ -1263,6 +1263,59 @@ static void test_fp_control_one_differs() {
     set_mxcsr( 0x1f80);
     set_cw( 0x037f);
 }
+
+# if defined(BOOST_USE_INLINE_ASM)
+
+// Of MXCSR the inline-asm switch keeps only the control bits per context. The exception
+// flags are caller-saved: the resumed context gets those of the suspended context, whether
+// the switch loads the control bits or not. The separately assembled functions restore all
+// of MXCSR.
+
+static const std::uint32_t mxcsr_ze = 0x04;     // division by zero
+static const std::uint32_t mxcsr_pe = 0x20;     // inexact result
+
+static std::uint32_t flags_other_control;
+
+static std::uint32_t get_mxcsr_flags() {
+    std::uint32_t v;
+    __asm__ __volatile__( "stmxcsr %0" : "=m"( v) );
+    return v & ~mxcsr_control;
+}
+
+static void flags_other( ctx::transfer_t t) {
+    for (;;) {
+        set_mxcsr( flags_other_control | mxcsr_ze);
+        t = ctx::jump_fcontext( t.fctx, nullptr);
+        BOOST_TEST_EQ( get_mxcsr(), flags_other_control);
+        BOOST_TEST_EQ( get_mxcsr_flags(), mxcsr_pe);
+    }
+}
+
+static void switch_with_mxcsr_flags( std::uint32_t control) {
+    alignas(16) static char stack[ 64 * 1024];
+    ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), flags_other);
+    set_mxcsr( control | mxcsr_pe);
+    c = ctx::jump_fcontext( c, nullptr).fctx;
+    for ( int i = 0; i < 3; ++i) {
+        BOOST_TEST_EQ( get_mxcsr(), control);
+        BOOST_TEST_EQ( get_mxcsr_flags(), mxcsr_ze);
+        set_mxcsr( control | mxcsr_pe);
+        c = ctx::jump_fcontext( c, nullptr).fctx;
+    }
+}
+
+static void test_mxcsr_flags() {
+    // the contexts differ in the flags only: MXCSR is not loaded
+    flags_other_control = main_mxcsr & mxcsr_control;
+    switch_with_mxcsr_flags( main_mxcsr & mxcsr_control);
+    // the control bits differ as well: they are loaded with the flags of the suspended context
+    flags_other_control = other_mxcsr & mxcsr_control;
+    switch_with_mxcsr_flags( main_mxcsr & mxcsr_control);
+    // default environment for the rest of the process
+    set_mxcsr( 0x1f80);
+}
+
+# endif
 
 #endif
 
@@ -1612,6 +1665,9 @@ int main() {
     test_registers();
 #if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
     test_fp_control_one_differs();
+# if defined(BOOST_USE_INLINE_ASM)
+    test_mxcsr_flags();
+# endif
 #endif
 #if ( defined(__x86_64__) || defined(__i386__) ) && defined(BOOST_USE_TSX)
     test_switch_in_transaction();
