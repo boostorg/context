@@ -68,17 +68,31 @@
 
 #define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
-// floating point control register
+// floating point control register. Every FPSCR instruction synchronizes floating point
+// execution, and the contexts of a thread usually share the FPSCR: the switch loads it only
+// if it differs from the value just saved for the suspended context (r3). mffs puts the FPSCR
+// into the low word of f0 (offset 12, big-endian) and leaves the high word undefined, so only
+// the low word is compared. The load sits behind the bctr of the switch
+// (BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD), so that no branch is taken where the values match.
 #if defined(_SOFT_FLOAT) || defined(__NO_FPRS__)
 # define BOOST_CONTEXT_INLINE_SAVE_FPU
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU
+# define BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
 #else
 # define BOOST_CONTEXT_INLINE_SAVE_FPU \
     "mffs  0\n\t" \
     "stfd  0, 8(1)\n\t"
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU \
+    "lwz   11, 12(1)\n\t" \
+    "lwz   12, 12(3)\n\t" \
+    "cmpw  7, 11, 12\n\t" \
+    "bne   7, L..bc_fpscr%=\n" \
+    "L..bc_fpscr_done%=:\n\t"
+# define BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD \
+    "L..bc_fpscr%=:\n\t" \
     "lfd   0, 8(1)\n\t" \
-    "mtfsf 0xff, 0\n\t"
+    "mtfsf 0xff, 0\n\t" \
+    "b     L..bc_fpscr_done%=\n"
 #endif
 
 #if defined(_SOFT_FLOAT) || defined(__NO_FPRS__)
@@ -182,6 +196,8 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "addi  1, 1, " BOOST_CONTEXT_INLINE_FRAME "\n\t"
         "mtctr 12\n\t"
         "bctr\n"
+        // load of the FPSCR, reached only where it differs
+        BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
         "L..bc_res%=:\n\t"
         : "+r"( fctx), "+r"( vp_reg), "+r"( fn_reg)
         :
@@ -196,6 +212,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 #undef BOOST_CONTEXT_INLINE_FRAME
 #undef BOOST_CONTEXT_INLINE_SAVE_FPU
 #undef BOOST_CONTEXT_INLINE_RESTORE_FPU
+#undef BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_FP
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_ALTIVEC
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_ALTIVEC_HIGH
