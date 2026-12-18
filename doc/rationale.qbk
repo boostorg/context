@@ -94,11 +94,12 @@ exception flags, and a context created by `make_fcontext()` starts with the
 
 Like the separately assembled functions, the x86 switches keep the x87 control
 word and the control bits of MXCSR per context, and the ppc32 switches with hard
-floating point the FPSCR. Loading these registers is expensive even where the
-value does not change, and the contexts of a thread usually share them, so the
-inlined switch saves them on every switch but loads each value of the resumed
-context only where it differs from the value just saved for the suspended
-context. The loads sit behind the jump of the switch, so that no branch is taken
+floating point the control bits of the FPSCR (RN, NI and the exception enables
+VE-XE). Loading these registers is expensive even where the value does not
+change, and the contexts of a thread usually share them, so the inlined switch
+saves them on every switch but loads each value of the resumed context only
+where it differs from the value just saved for the suspended context. The loads
+sit behind the jump of the switch, so that no branch is taken
 where the values match, and each context still keeps its own settings. On a
 Broadwell Xeon this makes a switch in a ping-pong benchmark 1.5 to 2 cycles
 faster on x86_64 and i386 (x86_64: about 6.5 to 7 instead of 8 to 8.5 cycles).
@@ -120,6 +121,17 @@ between a context that has computed an inexact result and one that has not took
 165 to 180 cycles per switch on x86_64 (i386: 100 to 170) while the switch
 compared and loaded all of MXCSR, and takes 6.5 cycles now (i386: 8 to 8.5). A
 switch between contexts with different control bits takes about 10 cycles.
+
+The ppc32 switch compares only the control bits of the FPSCR as well, which the
+ABI preserves across calls, while it treats the status and exception bits as
+volatile: they change with most floating-point instructions, so that contexts
+that compute rarely had the same FPSCR. Where the control bits match, the
+resumed context gets the status and exception bits of the suspended context, as
+after a call. Where they differ, the switch loads the whole FPSCR of the resumed
+context, as the separately assembled functions always do: a `mtfsf` that sets an
+exception enable bit whose exception bit is set raises that exception (FEX) in a
+thread that runs with floating-point exceptions enabled, so enabling exceptions
+of the resumed context on top of exception bits of another context is not safe.
 
 The callee-saved registers among those the asm statement declares as clobbered
 are saved in the prologue and restored in the epilogue of the function that
