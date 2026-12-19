@@ -226,6 +226,20 @@ bytes out, so that such a context-function wrote 16 bytes above the top of the
 stack passed to `make_fcontext()`. `fiber` and `continuation` were not affected:
 they leave 64 bytes between that top and their control structure.
 
+On i386 SysV ELF the calling convention of Linux returns a `transfer_t` through
+a hidden pointer that the caller passes, while FreeBSD, OpenBSD and DragonFly
+return it in `EAX:EDX`, as code compiled with `-freg-struct-return` does. The
+separately assembled functions follow the convention of the system they are
+assembled for; earlier versions of fcontext_t always expected the hidden
+pointer, so that on these systems `jump_fcontext()` took its second argument for
+the context to resume. A build that changes the convention with
+`-freg-struct-return` or `-fpcc-struct-return` has to define
+`BOOST_CONTEXT_I386_REG_STRUCT_RETURN` as `1` or `0` for the library (b2 property
+`struct-return=reg` passes `-freg-struct-return` and defines it as `1`). The
+register variant has been tested on i386 Linux with GCC and Clang and
+`-freg-struct-return`; on FreeBSD, OpenBSD and DragonFly it is untested. The
+inline-asm implementation does not depend on this convention.
+
 
 
 [section Other APIs ]

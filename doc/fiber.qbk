@@ -561,6 +561,9 @@ suspended.]]
 [[Note:] [Because `*this` gets invalidated, `resume()` and `resume_with()` are rvalue-ref
 qualified and bind only to rvalues.]]
 [[Note:] [Function `fn` needs to return `fiber`.]]
+[[Note:] [`resume_with()` keeps a copy of `fn` (moved from an rvalue). With
+fcontext_t and inline-asm `fn` only has to be move-constructible; with
+__ucontext__ and __winfib__ it has to be copy-constructible.]]
 [[Note:] [The returned fiber indicates if the suspended fiber has
 terminated (return from context-function) via `bool operator()`.]]
 ]
