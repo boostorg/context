@@ -42,20 +42,20 @@ beyond the calling convention: the frame pointer, the x87 control word and the
 control bits of MXCSR, the TLS stack guard (ELF, with
 `BOOST_CONTEXT_TLS_STACK_PROTECTOR`) and, on Windows, the stack and fiber fields
 of the thread environment block and (i386) the SEH exception list. On MIPS the
-asm statement additionally restores the global pointer `$28`: unlike the
+asm statement additionally restores the global pointer $28: unlike the
 separately assembled functions, the inlined switch can resume a context that runs
-code of another shared object. On alpha it restores the global pointer `$29`
+code of another shared object. On alpha it restores the global pointer $29
 for the same reason, as the separately assembled functions do; GCC does not
-accept `$29` as clobbered. On arm,
+accept $29 as clobbered. On arm,
 arm64, MIPS, riscv64 and loongarch64 it also restores the register Clang uses as
-base pointer in functions with variable-sized objects (r6, x19, `$23`, s1,
-`$s8`): a register reserved that way can not be declared clobbered. On s390x it
+base pointer in functions with variable-sized objects (r6, x19, $23, s1,
+$s8): a register reserved that way can not be declared clobbered. On s390x it
 restores r11, r12 and r13: GCC does not accept the frame pointer r11 or, in
 position-independent code, the GOT pointer r12 as clobbered, and it may address
 its literal pool through r13.
 
 On alpha the asm statement also saves and restores the callee-saved registers
-`$9`-`$14` and `$f2`-`$f9` instead of declaring them clobbered. Declared
+$9-$14 and $f2-$f9 instead of declaring them clobbered. Declared
 clobbered, they make GCC (13 to 17) move values between registers and the stack
 at the start of exception landing pads, ahead of the instructions that compute
 the global pointer there, so that catch handlers and cleanups run with a wrong

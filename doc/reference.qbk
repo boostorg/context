@@ -40,4 +40,24 @@
 * MS PE: [@http://msdn.microsoft.com/en-us/library/7kcdt6fy%28VS.80%29.aspx x64 Software Conventions]
 
 
+[section:flags Constants in `boost/context/flags.hpp`]
+
+        #include <boost/context/flags.hpp>
+
+[heading `exec_ontop_arg_t`]
+
+        struct exec_ontop_arg_t {};
+
+Tag of the removed execution_context API; no function of the current API accepts
+it.
+
+[heading `exec_ontop_arg`]
+
+        const exec_ontop_arg_t exec_ontop_arg{};
+
+Constant of type `exec_ontop_arg_t`, also unused by the current API.
+
+[endsect]
+
+
 [endsect]

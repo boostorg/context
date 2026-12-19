@@ -422,7 +422,7 @@ Windows/Cygwin PE targets with GCC 10 or newer or Clang 12 or newer, __fib__
 can use an opt-in inline-assembly implementation selected with
 `BOOST_USE_INLINE_ASM` and b2 property `context-impl=inline-asm` (CMake variable
 `BOOST_CONTEXT_IMPLEMENTATION=inline-asm`). See
-[link architectures Architectures] for the supported targets.
+[link context.architectures Architectures] for the supported targets.
 `jump_fcontext()` and `ontop_fcontext()` are emitted as GNU inline assembly at
 the call site instead of calling separately assembled functions, while
 `make_fcontext()` remains in the library.
@@ -468,6 +468,9 @@ by `ConvertThreadToFiber()` (e.g. after using boost.context). ]
         template<typename StackAlloc, typename Fn>
         fiber(std::allocator_arg_t, StackAlloc && salloc, Fn && fn);
 
+        template<typename StackAlloc, typename Fn>
+        fiber(std::allocator_arg_t, preallocated palloc, StackAlloc && salloc, Fn && fn);
+
         ~fiber();
 
         fiber(fiber && other) noexcept;
@@ -500,10 +503,14 @@ by `ConvertThreadToFiber()` (e.g. after using boost.context). ]
 
         template<typename charT,class traitsT>
         friend std::basic_ostream<charT,traitsT> &
-        operator<<(std::basic_ostream<charT,traitsT> & os,fiber const& other) {
+        operator<<(std::basic_ostream<charT,traitsT> & os,fiber const& other);
 
         void swap(fiber & other) noexcept;
     };
+
+    void swap(fiber & l, fiber & r) noexcept;
+
+    typedef fiber fiber_context;
 
 [constructor_heading ff..constructor1]
 
@@ -522,13 +529,18 @@ by `ConvertThreadToFiber()` (e.g. after using boost.context). ]
     template<typename StackAlloc, typename Fn>
     fiber(std::allocator_arg_t, StackAlloc && salloc, Fn && fn);
 
+    template<typename StackAlloc, typename Fn>
+    fiber(std::allocator_arg_t, preallocated palloc, StackAlloc && salloc, Fn && fn);
+
 [variablelist
 [[Effects:] [Creates a new fiber and prepares the context to execute `fn`.
 `fixedsize_stack` is used as default stack allocator
 (stack size == fixedsize_stack::traits::default_size()). The constructor with
 argument type `preallocated`, is used to create a user defined data
 [link ff_prealloc (for instance additional control structures)] on top of the
-stack.]]
+stack. When the library is built with `BOOST_USE_SEGMENTED_STACKS` and the
+ucontext_t implementation, `segmented_stack` is the default stack allocator and
+may also be passed as `StackAlloc`.]]
 ]
 
 [destructor_heading ff..destructor destructor]
@@ -667,6 +679,23 @@ before `other`, false otherwise.]]
 [[Effects:] [Writes the representation of `other` to stream `os`.]]
 [[Returns:] [`os`]]
 ]
+
+[heading `swap()`]
+
+        void swap(fiber & other) noexcept;
+
+        void swap(fiber & l, fiber & r) noexcept;
+
+[variablelist
+[[Effects:] [`swap(other)` exchanges the captured fibers of `*this` and `other`; the non-member `swap(l, r)` calls `l.swap(r)`.]]
+[[Throws:] [Nothing.]]
+]
+
+[heading `fiber_context`]
+
+        typedef fiber fiber_context;
+
+`fiber_context` is a synonym for `fiber`.
 
 [endsect]
 
