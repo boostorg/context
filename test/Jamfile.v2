@@ -112,6 +112,25 @@ local only-when-segmented-stack-is-available =
     [ check-target-builds is_libstdcxx "is libstdc++" : : <build>no ]
   ;
 
+# i386 SysV ELF: the variant of the separately assembled switch for systems that return a
+# transfer_t in registers (FreeBSD, OpenBSD, DragonFly) is built with -freg-struct-return
+obj is_i386_reg_struct_return_supported : is_i386_reg_struct_return_supported.cpp
+    : <cxxflags>-freg-struct-return ;
+explicit is_i386_reg_struct_return_supported ;
+
+local only-on-i386-sysv-elf =
+    [ check-target-builds is_i386_reg_struct_return_supported "i386 struct return in registers" : : <build>no ]
+  ;
+
+# x86 ELF: the CET shadow stack code of fiber and continuation
+obj is_cet_shadow_stack_supported : is_cet_shadow_stack_supported.cpp
+    : <cxxflags>-fcf-protection=full ;
+explicit is_cet_shadow_stack_supported ;
+
+local only-with-cet-shadow-stack =
+    [ check-target-builds is_cet_shadow_stack_supported "CET shadow stack" : : <build>no ]
+  ;
+
 test-suite minimal :
 [ run test_invoke.cpp :
     : :
@@ -162,6 +181,23 @@ test-suite minimal :
                cxx11_thread_local
                cxx11_variadic_templates ]
     : test_fiber_asm ]
+
+[ run test_fiber.cpp :
+    : :
+    <conditional>@fcontext-impl
+    <struct-return>reg
+    $(only-on-i386-sysv-elf)
+    $(inline-asm-cxx11-requires)
+    : test_fiber_reg_struct_return ]
+
+[ compile test_shadow_stack_compile.cpp :
+    <conditional>@fcontext-impl
+    <cxxflags>-fcf-protection=full
+    <define>SHADOW_STACK_SYSCALL=1
+    <variant>debug
+    $(only-with-cet-shadow-stack)
+    $(inline-asm-cxx11-requires)
+    : test_shadow_stack_compile ]
 
 [ run test_fiber.cpp :
     : :
@@ -255,6 +291,14 @@ test-suite minimal :
 
 [ run test_callcc.cpp :
     : :
+    <conditional>@fcontext-impl
+    <struct-return>reg
+    $(only-on-i386-sysv-elf)
+    $(inline-asm-cxx11-requires)
+    : test_callcc_reg_struct_return ]
+
+[ run test_callcc.cpp :
+    : :
     <context-impl>inline-asm
     $(only-when-inline-asm-is-supported)
     [ requires cxx11_auto_declarations
@@ -334,6 +378,21 @@ test-suite fc :
     : :
     <conditional>@fcontext-impl
     ]
+
+# i386 SysV ELF with a transfer_t returned in registers
+[ run test_fcontext.cpp :
+    : :
+    <conditional>@fcontext-impl
+    <struct-return>reg
+    $(only-on-i386-sysv-elf)
+    : test_fcontext_reg_struct_return ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    <conditional>@fcontext-impl
+    <struct-return>reg
+    $(only-on-i386-sysv-elf)
+    : test_fcontext_regs_reg_struct_return ]
 
 [ run test_fcontext.cpp :
     : :

@@ -284,6 +284,58 @@ void test_ontop() {
     }
 }
 
+#if ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+struct move_only_ontop {
+    std::unique_ptr< int >  p;
+    int                 &   value;
+
+    move_only_ontop( int v, int & value_) : p{ new int{ v } }, value( value_) {}
+    move_only_ontop( move_only_ontop &&) = default;
+    move_only_ontop( move_only_ontop const&) = delete;
+
+    ctx::fiber operator()( ctx::fiber && f) {
+        value = * p;
+        return std::move( f);
+    }
+};
+
+// a callable that can only be moved
+void test_ontop_move_only() {
+    int value = 0;
+    ctx::fiber f{ [](ctx::fiber && f) {
+                f = std::move( f).resume();
+                return std::move( f);
+            }};
+    f = std::move( f).resume();
+    BOOST_CHECK( f);
+    f = std::move( f).resume_with( move_only_ontop{ 7, value });
+    BOOST_CHECK( ! f);
+    BOOST_CHECK_EQUAL( value, 7);
+}
+#endif
+
+void test_compare() {
+    auto fn = [](ctx::fiber && f) { return std::move( f); };
+    ctx::fiber e1, e2;
+    BOOST_CHECK( e1 == e2);
+    BOOST_CHECK( ! ( e1 != e2) );
+    BOOST_CHECK( ! ( e1 < e2) );
+    BOOST_CHECK( ! ( e1 > e2) );
+    BOOST_CHECK( e1 <= e2);
+    BOOST_CHECK( e1 >= e2);
+    ctx::fiber f1{ fn }, f2{ fn };
+    BOOST_CHECK( f1 == f1);
+    BOOST_CHECK( f1 != f2);
+    BOOST_CHECK( ! ( f1 == f2) );
+    BOOST_CHECK( f1 != e1);
+    BOOST_CHECK( ( f1 < f2) != ( f2 < f1) );
+    BOOST_CHECK( ( f1 < f2) == ( f2 > f1) );
+    BOOST_CHECK( ( f1 <= f2) == ! ( f2 < f1) );
+    BOOST_CHECK( ( f1 >= f2) == ! ( f1 < f2) );
+    BOOST_CHECK( f1 <= f1);
+    BOOST_CHECK( f1 >= f1);
+}
+
 void test_ontop_exception() {
     value1 = 0;
     value2 = "";
@@ -624,6 +676,10 @@ int main()
     test_stacked();
     test_prealloc();
     test_ontop();
+#if ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+    test_ontop_move_only();
+#endif
+    test_compare();
     test_ontop_exception();
     test_termination1();
     test_termination2();
