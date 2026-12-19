@@ -53,8 +53,10 @@ enable CET by default still compile), and `make_fcontext()` aborts the process
 if the shadow stack is enabled at run time (x86_64, and i386 on ELF). Nor are
 Zicfiss shadow stacks: riscv64 code compiled with `-fcf-protection=return` or
 `-fcf-protection=full` for Zicfiss is rejected at compile time.
-[link segmented ['Segmented stacks]] (`BOOST_USE_SEGMENTED_STACKS`) need GCC or
-Clang with `-fsplit-stack` and the split-stack functions of libgcc.
+[link segmented ['Segmented stacks]] (`BOOST_USE_SEGMENTED_STACKS`) need
+`-fsplit-stack` and the split-stack functions of libgcc: on Linux GCC on x86 (i386,
+x86_64, x32), ppc64 and s390x, Clang only on x86 (for ppc64 and s390x Clang emits no
+split-stack prologue, which the library rejects with an `#error`).
 
 On x86 the inlined switch declares the registers of ISA extensions as clobbered
 (APX `r16`-`r31`, AVX-512 `xmm16`-`xmm31` and `k0`-`k7`, MMX, and SSE on i386).

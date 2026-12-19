@@ -216,10 +216,11 @@ Class __segmented__ models the __stack_allocator_concept__.
 In contrast to __protected_fixedsize__ and __fixedsize__ it creates a
 stack which grows on demand.
 
-[note Segmented stacks need GCC or Clang with `-fsplit-stack` and the split-stack
-functions of libgcc. In order to use a __segmented_stack__ __boost_context__ must
-be built with property `segmented-stacks`, e.g. [*toolset=gcc segmented-stacks=on],
-which compiles with `-fsplit-stack` and defines `BOOST_USE_SEGMENTED_STACKS`.]
+[note Segmented stacks need `-fsplit-stack` and the split-stack functions of libgcc:
+on Linux GCC on x86, ppc64 and s390x, Clang only on x86. In order to use a
+__segmented_stack__ __boost_context__ must be built with property `segmented-stacks`,
+e.g. [*toolset=gcc segmented-stacks=on], which compiles with `-fsplit-stack` and
+defines `BOOST_USE_SEGMENTED_STACKS`.]
 
 With `BOOST_USE_SEGMENTED_STACKS` a fiber switch also switches the split-stack
 context of libgcc: the stack segments and the guard that the prologue of a function

@@ -54,6 +54,12 @@
          (defined(__clang__) && (__clang_major__ > 2 || ( __clang_major__ == 2 && __clang_minor__ > 3) ) ) )
 #  error "compiler does not support segmented_stack stacks"
 # endif
+// Clang accepts -fsplit-stack for every architecture, but for ppc64 and s390x (whose
+// libgcc has the split-stack functions) it emits no split-stack prologue (Clang 19, 23):
+// the stack would not grow
+# if defined(__clang__) && ! ( defined(__i386__) || defined(__x86_64__) )
+#  error "Clang supports segmented_stack stacks only on x86"
+# endif
 # define BOOST_CONTEXT_SEGMENTS 10
 #endif
 
