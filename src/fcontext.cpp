@@ -3,13 +3,16 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
-// This code wraps the plain C asm symbols into properly
-// namespaced and mangled C++ symbols that are safe to
-// export from a library.
+// make_fcontext() and the trampoline that enters a new context for the GNU
+// inline assembly fcontext_t implementation. The context switch itself is
+// emitted into its callers by the architecture headers in
+// boost/context/detail/fcontext_<arch>_<abi>_<format>_inline.hpp; this file
+// provides the context-data those headers expect.
 
 #include <boost/context/detail/fcontext.hpp>
 
-#if defined(BOOST_USE_INLINE_ASM) && defined(__x86_64__) && ! ( defined(__APPLE__) && defined(__MACH__) )
+#if ( defined(__x86_64__) && ! ( defined(__APPLE__) && defined(__MACH__) ) ) || \
+    ( defined(__i386__) && defined(__ELF__) )
 
 #include <cstdlib>
 
@@ -17,15 +20,20 @@ namespace boost {
 namespace context {
 namespace detail {
 
-// The inline switch does not maintain the CET shadow stack (the ELF headers reject
-// -fcf-protection=return). The shadow stack may still be enabled at run time for objects
-// that are not marked compatible (glibc tunable glibc.cpu.x86_shstk=on, ld -z shstk, a
-// /CETCOMPAT image on Windows); the first return across a switch would then fault far from
-// the cause. RDSSP is a NOP, which leaves the operand zero, unless the shadow stack is
-// enabled.
+// The inline switch does not maintain the CET shadow stack. -fcf-protection=return and
+// =full are accepted so that compilers that enable CET by default still compile, but if
+// the shadow stack is enabled at run time the first return across a switch would fault
+// far from the cause (glibc tunable glibc.cpu.x86_shstk=on, ld -z shstk, a /CETCOMPAT
+// image on Windows); make_fcontext() aborts instead. RDSSP is a NOP, which leaves the
+// operand zero, unless the shadow stack is enabled.
 static void reject_cet_shadow_stack() noexcept {
+# if defined(__x86_64__)
     unsigned long long ssp = 0;
     __asm__ __volatile__( "rdsspq %0" : "+r"( ssp) );
+# else
+    unsigned long ssp = 0;
+    __asm__ __volatile__( "rdsspd %0" : "+r"( ssp) );
+# endif
     if ( 0 != ssp) {
         std::abort();
     }
@@ -35,38 +43,7 @@ static void reject_cet_shadow_stack() noexcept {
 
 #endif
 
-#if ! defined(BOOST_USE_INLINE_ASM)
-
-extern "C"
-boost::context::detail::transfer_t BOOST_CONTEXT_CALLDECL jump_fcontext( boost::context::detail::fcontext_t const to, void * vp);
-extern "C"
-boost::context::detail::fcontext_t BOOST_CONTEXT_CALLDECL make_fcontext( void * sp, std::size_t size, void (* fn)( boost::context::detail::transfer_t) );
-
-// based on an idea of Giovanni Derreta
-extern "C"
-boost::context::detail::transfer_t BOOST_CONTEXT_CALLDECL ontop_fcontext( boost::context::detail::fcontext_t const to, void * vp, boost::context::detail::transfer_t (* fn)( boost::context::detail::transfer_t) );
-
-namespace boost {
-namespace context {
-namespace detail {
-
-transfer_t jump_fcontext( fcontext_t const to, void * vp)
-{
-    return ::jump_fcontext(to, vp);
-}
-
-fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) )
-{
-    return ::make_fcontext(sp, size, fn);
-}
-
-transfer_t ontop_fcontext( fcontext_t const to, void * vp, transfer_t (* fn)( transfer_t) )
-{
-    return ::ontop_fcontext(to, vp, fn);
-}
-}}}
-
-#elif defined(__x86_64__) && defined(__ELF__) && ! defined(__ILP32__)
+#if defined(__x86_64__) && defined(__ELF__) && ! defined(__ILP32__)
 
 // x86_64 SysV ELF. jump_fcontext() and ontop_fcontext() are inline functions, the layout of
 // the context-data written by make_fcontext() is described in
@@ -165,11 +142,11 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 }}}
 
-#else // BOOST_USE_INLINE_ASM, architectures other than x86_64
+#else // architectures other than x86_64 ELF
 
-// All targets except x86_64 SysV ELF (LP64): SysV/AAPCS ELF and ARM AAPCS Mach-O/PE.
-// jump_fcontext() and ontop_fcontext() are inline functions, the layout of the
-// context-data written by make_fcontext() is described in
+// All targets except x86_64 SysV ELF (LP64): SysV/AAPCS ELF and XCOFF, and
+// AAPCS/x86 Mach-O/PE. jump_fcontext() and ontop_fcontext() are inline functions,
+// the layout of the context-data written by make_fcontext() is described in
 // boost/context/detail/fcontext_<arch>_<abi>_<format>_inline.hpp.
 
 #include <cstddef>
@@ -266,6 +243,7 @@ namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
 {
+    reject_cet_shadow_stack();
     // shift address to the lower 16 byte boundary
     std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
     // stack-pointer of the new context when the trampoline is entered; the slot holds the
@@ -1451,7 +1429,7 @@ fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) 
 }}}
 
 #else
-# error "BOOST_USE_INLINE_ASM: unsupported architecture; use context-impl=fcontext"
+# error "fcontext_t: unsupported architecture; use context-impl=ucontext or context-impl=winfib"
 #endif
 
-#endif // BOOST_USE_INLINE_ASM
+#endif

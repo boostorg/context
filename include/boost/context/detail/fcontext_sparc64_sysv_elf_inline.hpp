@@ -8,11 +8,10 @@
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_SPARC64_SYSV_ELF_INLINE_H
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (sparc64, SysV, ELF).
-// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
-// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
-// (src/fcontext.cpp) and shares the context-data layout defined here.
+// make_fcontext() stays in the library (src/fcontext.cpp) and shares the context-data
+// layout defined here.
 //
-// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// The switch is an asm statement in the caller.
 // o0, o1 and o2 carry the switch contract; fp and i7 are saved and restored explicitly;
 // every other register except sp and the global registers g6 and g7 is declared clobbered
 // (the resumed context may have changed all of them), so the compiler spills exactly what
@@ -60,17 +59,17 @@
 
 #if ! defined(__sparc__) || ! defined(__arch64__) || ! defined(__ELF__) || \
     ! ( defined(__GNUC__) || defined(__clang__) )
-# error "BOOST_USE_INLINE_ASM: only sparc64 SysV ELF with GCC/Clang"
+# error "fcontext_t: only sparc64 SysV ELF with GCC/Clang"
 #endif
 
 // Clang before 15 binds a 64-bit value in a register operand to the 32-bit register class
 // and loads only its low word into o0-o2 (ld instead of ldx).
 #if defined(__clang__)
 # if __clang_major__ < 15
-#  error "BOOST_USE_INLINE_ASM requires Clang >= 15 on sparc64"
+#  error "fcontext_t requires Clang >= 15 on sparc64"
 # endif
 #elif __GNUC__ < 10
-# error "BOOST_USE_INLINE_ASM requires GCC >= 10"
+# error "fcontext_t requires GCC >= 10"
 #endif
 
 // size of the frame of the context-data below the stack-pointer of the suspending function:

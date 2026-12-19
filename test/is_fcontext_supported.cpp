@@ -4,16 +4,12 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
-// Platform check for the inline assembly implementation: ELF architectures, Apple
-// arm64/x86_64/ppc/ppc64, AIX and Windows arm64/x86_64/i386 with a supported compiler.
-// Mirrors the #error conditions at the top of
+// Platform check for the GNU inline assembly fcontext_t implementation: ELF
+// architectures, Apple arm64/x86_64/ppc/ppc64, AIX and Windows arm64/x86_64/i386 with a
+// supported compiler. Mirrors the #error conditions at the top of
 // boost/context/detail/fcontext_inline.hpp and the architecture headers without
 // including any Boost header, so that a compile error in the implementation itself makes
-// the inline-asm tests fail to build instead of silently disabling them.
-
-#if ! defined(BOOST_USE_INLINE_ASM)
-# error "BOOST_USE_INLINE_ASM is not defined"
-#endif
+// the fcontext tests fail to build instead of silently disabling them.
 
 #if defined(__ELF__)
 # if defined(__x86_64__) && ! defined(__ILP32__)
@@ -99,11 +95,6 @@
 # endif
 #else
 # error "inline assembly context switch requires GCC or Clang"
-#endif
-
-// x86 ELF: -fcf-protection=return and =full are rejected by the inline switch
-#if defined(__ELF__) && defined(__CET__) && ( __CET__ & 2)
-# error "inline assembly context switch does not support CET shadow stack"
 #endif
 
 // riscv64: -fcf-protection=return and =full with Zicfiss are rejected by the inline switch

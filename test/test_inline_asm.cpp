@@ -4,7 +4,7 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
-// Focused tests for contracts that are specific to context-impl=inline-asm:
+// Focused tests for contracts of the GNU inline assembly context switch:
 // - suspend-site x resume-site matrix across jump_fcontext and ontop_fcontext
 // - exceptions thrown by a raw ontop_fcontext callback are caught at the target's
 //   suspension point
@@ -14,10 +14,6 @@
 //
 // The test is built only when the inline assembly implementation is supported; the
 // preprocessor checks below mirror the supported compiler and architecture matrix.
-
-#if ! defined(BOOST_USE_INLINE_ASM)
-# error "test_inline_asm.cpp requires BOOST_USE_INLINE_ASM (context-impl=inline-asm)"
-#endif
 
 #if ! ( defined(__GNUC__) || defined(__clang__) )
 # error "inline assembly context switch requires GCC or Clang"
@@ -101,10 +97,6 @@
 #elif defined(_WIN32) && defined(__i386__)
 #else
 # error "inline assembly context switch requires ELF, Apple arm64/x86_64/ppc/ppc64, AIX or Windows arm64/x86_64/i386"
-#endif
-
-#if defined(__ELF__) && defined(__CET__) && ( __CET__ & 2)
-# error "inline assembly context switch does not support CET shadow stack"
 #endif
 
 #if defined(__riscv_shadow_stack)

@@ -9,10 +9,8 @@
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (SysV ELF, x86_64 x32 ELF,
 // MIPS o32/n64 ELF, x86_64 SysV Mach-O, PowerPC SysV XCOFF/Mach-O, x86_64/i386 MS PE and
-// ARM AAPCS ELF/Mach-O/PE). Selected with BOOST_USE_INLINE_ASM (b2:
-// context-impl=inline-asm, CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext()
-// stays in the library (src/fcontext.cpp) and shares the context-data layout defined by the
-// architecture header.
+// ARM AAPCS ELF/Mach-O/PE). make_fcontext() stays in the library (src/fcontext.cpp) and
+// shares the context-data layout defined by the architecture header.
 //
 // Each architecture supplies `inline_switch()` and the layout of the context-data in
 // boost/context/detail/fcontext_<arch>_<abi>_<format>_inline.hpp.
@@ -23,7 +21,7 @@
 #endif
 
 #if ! ( defined(__GNUC__) || defined(__clang__) )
-# error "BOOST_USE_INLINE_ASM: requires GCC or Clang"
+# error "fcontext_t: requires GCC or Clang"
 #endif
 
 #if defined(__ELF__)
@@ -52,13 +50,13 @@
 #elif defined(__mips__) && defined(_ABI64) && ( _MIPS_SIM == _ABI64)
 # include <boost/context/detail/fcontext_mips64_n64_elf_inline.hpp>
 #elif defined(__mips__)
-# error "BOOST_USE_INLINE_ASM: on mips only the o32 and n64 ABIs are supported"
+# error "fcontext_t: on mips only the o32 and n64 ABIs are supported"
 #elif defined(__aarch64__) && ! defined(__ILP32__)
 # include <boost/context/detail/fcontext_arm64_aapcs_elf_inline.hpp>
 #elif defined(__arm__)
 # include <boost/context/detail/fcontext_arm_aapcs_elf_inline.hpp>
 #else
-# error "BOOST_USE_INLINE_ASM: unsupported architecture; use context-impl=fcontext"
+# error "fcontext_t: unsupported architecture; use context-impl=ucontext or context-impl=winfib"
 #endif
 #elif defined(__APPLE__) && defined(__MACH__) && defined(__aarch64__) && ! defined(__ILP32__)
 # include <boost/context/detail/fcontext_arm64_aapcs_macho_inline.hpp>
@@ -79,7 +77,7 @@
 #elif defined(_WIN32) && defined(__i386__)
 # include <boost/context/detail/fcontext_i386_ms_pe_inline.hpp>
 #else
-# error "BOOST_USE_INLINE_ASM: unsupported platform; use context-impl=fcontext"
+# error "fcontext_t: unsupported platform; use context-impl=ucontext or context-impl=winfib"
 #endif
 
 namespace boost {

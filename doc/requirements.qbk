@@ -10,11 +10,10 @@
 If __boost_context__ uses fcontext_t (the default) as its implementation,
 it must be built for the particular compiler(s) and CPU architecture(s)
 being targeted.
-Using [link implementation ['fcontext_t]], __boost_context__ includes assembly
-code and, therefore, requires GNU as and GNU preprocessor for supported POSIX
-systems, MASM for Windows/x86 systems and ARMasm for Windows/arm systems.
-
-[note MASM64 (ml64.exe) is a part of Microsoft's Windows Driver Kit.]
+Using [link implementation ['fcontext_t]], __boost_context__ emits the context
+switch as GNU inline assembly at the call site (in the headers) and requires
+GCC 10 or newer or Clang 12 or newer; `make_fcontext()` is compiled into the
+library.
 
 [important Please note that `address-model=64` must be given to bjam command
 line on 64bit Windows for 64bit build; otherwise 32bit code will be generated.]
@@ -23,50 +22,41 @@ line on 64bit Windows for 64bit build; otherwise 32bit code will be generated.]
 properties at bjam command line: `target-os`, `abi`, `binary-format`,
 `architecture` and `address-model`.]
 
-[important Windows using fcontext_t: for safe SEH the property 'asmflags=\safeseh' must be specified at
-bjam command line.]
-
-[important Windows using fcontext_t: turn off global program optimization (/GL) and change /EHsc (compiler
-assumes that functions declared as extern "C" never throw a C++ exception) to /EHs (tells
-compiler assumes that functions declared as extern "C" may throw an exception).]
-
 With GCC and Clang `fiber::resume()` and `fiber::resume_with()` are always
-inlined into their caller (with fcontext_t and with inline-asm), so a function
-whose `target` attribute (with GCC also `#pragma GCC target`) disables an ISA
-feature that its translation unit enables, for example
-`__attribute__((target("general-regs-only")))` or
+inlined into their caller, so a function whose `target` attribute (with GCC also
+`#pragma GCC target`) disables an ISA feature that its translation unit enables,
+for example `__attribute__((target("general-regs-only")))` or
 `__attribute__((target("no-sse2")))` on x86, cannot call them (the compiler
 rejects the call) and has to call a function without that attribute which is
 not inlined (`__attribute__((noinline))`) and resumes there.
 
-[heading inline-asm]
-Using [link implementation ['inline-asm]], `jump_fcontext()` and
+[heading fcontext_t]
+Using [link implementation ['fcontext_t]], `jump_fcontext()` and
 `ontop_fcontext()` are emitted as GNU inline assembly at the call site, while
 `make_fcontext()` remains in the library. This implementation requires GCC 10
 or newer or Clang 12 or newer (loongarch64: GCC 12 or newer, Clang 17 or
 newer; sparc64: Clang 15 or newer) and supports x86_64 (LP64 and x32), i386,
-arm/arm64 AAPCS, riscv64,
-s390x, sparc64, alpha (GCC only) and loongarch64 on SysV ELF; mips32 (O32) and
-mips64 (N64) on ELF, not in MIPS16 or microMIPS mode; ppc32 and ppc64 on SysV
-ELF, AIX XCOFF (GCC 10 or newer or Clang 12 or newer, including Open
-XL) and Darwin Mach-O (GCC only, untested); x86_64, arm64 (Clang only) and the
-arm+x86 universal build on Apple Mach-O; x86_64 and i386 MS ABI and arm64 AAPCS
-(Clang only) on Windows PE; and x86_64 MS ABI on Cygwin PE. The ppc32+ppc64
-universal Mach-O build stays out-of-line. Enable it with `BOOST_USE_INLINE_ASM`
-and b2 property `context-impl=inline-asm` (CMake variable
-`BOOST_CONTEXT_IMPLEMENTATION=inline-asm`); the default remains fcontext_t.
-CET shadow stacks are not supported: x86 ELF code compiled with
-`-fcf-protection=return` or `-fcf-protection=full` is rejected at compile time
-(`-fcf-protection=branch` is supported), and on x86_64 `make_fcontext()` aborts
-the process if the shadow stack is enabled at run time nevertheless. Nor are
+arm/arm64 AAPCS, riscv64, s390x, sparc64, alpha (GCC only) and loongarch64 on
+SysV ELF; mips32 (O32) and mips64 (N64) on ELF, not in MIPS16 or microMIPS
+mode; ppc32 and ppc64 on SysV ELF, AIX XCOFF (GCC 10 or newer or Clang 12 or
+newer, including Open XL) and Darwin Mach-O (GCC only, untested); x86_64,
+arm64 (Clang only) and the arm+x86 universal build on Apple Mach-O; x86_64 and
+i386 MS ABI and arm64 AAPCS (Clang only) on Windows PE; and x86_64 MS ABI on
+Cygwin PE. The ppc32+ppc64 universal Mach-O build, i386 and arm32 Mach-O, arm32
+PE and MSVC `cl` are not supported and must use another implementation
+(`ucontext_t` or `winfib` where available). The b2 properties and compiler
+options of each target are listed in
+[link context.architectures.fcontext_b2 Building fcontext_t with b2].
+
+CET shadow stacks are not supported: the switch does not maintain the shadow
+stack. x86 code compiled with `-fcf-protection=return` or `-fcf-protection=full`
+is accepted (endbr64/endbr32 is emitted for IBT, and distro compilers that
+enable CET by default still compile), and `make_fcontext()` aborts the process
+if the shadow stack is enabled at run time (x86_64, and i386 on ELF). Nor are
 Zicfiss shadow stacks: riscv64 code compiled with `-fcf-protection=return` or
-`-fcf-protection=full` for Zicfiss is rejected at compile time. i386 Mach-O,
-32-bit Cygwin and MSVC `cl` targets must use another implementation (fcontext_t,
-ucontext_t or winfib where available).
-[link segmented ['Segmented stacks]] are not supported with inline-asm.
-The b2 properties and compiler options of each target are listed in
-[link context.architectures.inline_asm_b2 Building the inline-asm implementation
-with b2].
+`-fcf-protection=full` for Zicfiss is rejected at compile time.
+[link segmented ['Segmented stacks]] are not supported with fcontext_t; they
+need `context-impl=ucontext`.
 
 On x86 the inlined switch declares the registers of ISA extensions as clobbered
 (APX `r16`-`r31`, AVX-512 `xmm16`-`xmm31` and `k0`-`k7`, MMX, and SSE on i386).
@@ -109,12 +99,13 @@ inserts instructions into it (`-Wa,-mfix-loongson2f-jump`) stops the build with
 an error.
 
 Because this library uses C++11 extensively, it requires a compatible compiler.
-Known minimum working versions are as follows: Microsoft Visual Studio 2015
-(msvc-14.0), GCC 4.8 (with -std=c++11), Clang 3.4 (with -std=c++11). Other
-compilers may work, if they support the following language features:  auto
-declarations, constexpr, defaulted functions, final, hdr thread, hdr tuple,
-lambdas, noexcept, nullptr, rvalue references, template aliases. thread local,
-variadic templates.
+The fcontext_t implementation requires the GCC or Clang versions listed above;
+`ucontext_t` and `WinFiber` need a compiler that supports the following language
+features: auto declarations, constexpr, defaulted functions, final, hdr thread,
+hdr tuple, lambdas, noexcept, nullptr, rvalue references, template aliases,
+thread local and variadic templates. Known minimum working versions for those
+implementations are Microsoft Visual Studio 2015 (msvc-14.0), GCC 4.8 (with
+-std=c++11) and Clang 3.4 (with -std=c++11).
 
 [section:cmake CMake build options]
 
@@ -124,10 +115,10 @@ The CMake build uses cache variables that correspond to the b2 properties:
     [[Variable] [Values] [Meaning]]
     [
         [`BOOST_CONTEXT_IMPLEMENTATION`]
-        [`fcontext`, `ucontext`, `winfib`, `inline-asm`]
+        [`fcontext`, `ucontext`, `winfib`]
         [context-switch implementation; defaults to `fcontext` (`ucontext` on
-        e2k). `ucontext`, `winfib` and `inline-asm` define `BOOST_USE_UCONTEXT`,
-        `BOOST_USE_WINFIB` and `BOOST_USE_INLINE_ASM` for the library and its
+        e2k, `winfib` with MSVC on Windows). `ucontext` and `winfib` define
+        `BOOST_USE_UCONTEXT` and `BOOST_USE_WINFIB` for the library and its
         consumers.]
     ]
     [
@@ -148,30 +139,19 @@ The CMake build uses cache variables that correspond to the b2 properties:
         [`aapcs`, `eabi`, `ms`, `n32`, `n64`, `o32`, `o64`, `sysv`, `x32`]
         [calling convention]
     ]
-    [
-        [`BOOST_CONTEXT_ASSEMBLER`]
-        [`gas`, `masm`, `armasm`, `armclang`]
-        [assembler used for the separately assembled fcontext_t sources]
-    ]
-    [
-        [`BOOST_CONTEXT_ASM_SUFFIX`]
-        [`.S`, `.asm`]
-        [assembler source suffix]
-    ]
 ]
 
 The defaults are deduced from the platform and compiler. A cross build sets
-`BOOST_CONTEXT_ARCHITECTURE`, `BOOST_CONTEXT_BINARY_FORMAT`,
-`BOOST_CONTEXT_ABI` and `BOOST_CONTEXT_ASSEMBLER` explicitly.
-`BOOST_CONTEXT_IMPLEMENTATION=inline-asm` additionally validates the selected
-target and compiler combination and defines `BOOST_USE_INLINE_ASM`.
+`BOOST_CONTEXT_ARCHITECTURE`, `BOOST_CONTEXT_BINARY_FORMAT` and
+`BOOST_CONTEXT_ABI` explicitly.
+`BOOST_CONTEXT_IMPLEMENTATION=fcontext` validates the selected target and
+compiler combination and requires GCC or Clang.
 
 The remaining build options have no CMake cache variable and have to be defined
 for the library and its consumers manually, for example through `CMAKE_CXX_FLAGS`
 or `target_compile_definitions`: `BOOST_USE_SEGMENTED_STACKS`,
-`BOOST_USE_VALGRIND`, `BOOST_USE_ASAN`, `BOOST_USE_TSX`,
-`BOOST_CONTEXT_TLS_STACK_PROTECTOR`, `SHADOW_STACK_SYSCALL` and
-`BOOST_CONTEXT_I386_REG_STRUCT_RETURN`.
+`BOOST_USE_VALGRIND`, `BOOST_USE_ASAN`, `BOOST_USE_TSX` and
+`BOOST_CONTEXT_TLS_STACK_PROTECTOR`.
 
 [endsect]
 

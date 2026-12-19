@@ -4,14 +4,15 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
-// Compile-fail guard test for context-impl=inline-asm. Selected by the supported
-// platform probe and built with Boost.Build's compile-fail rule: the preprocessor
-// state below must make including fcontext.hpp fail on every supported target.
+// Compile-fail guard test for the GNU inline assembly context switch. Selected by the
+// supported platform probe and built with Boost.Build's compile-fail rule: the
+// preprocessor state below must make including fcontext.hpp fail on every supported
+// target.
 //   arm64:          define __ILP32__
 //   ARM32 targets:  force the Thumb-1 macros
-//   i386:           set the CET shadow-stack bit of __CET__ (ELF)
-//   x32:            set the CET shadow-stack bit of __CET__
-//   x86_64 LP64:    set the CET shadow-stack bit of __CET__
+//   i386 ELF:       undefine __i386__
+//   x32:            undefine __x86_64__
+//   x86_64 LP64:    undefine __x86_64__
 //   i386 Windows:   undefine _WIN32
 //   AIX:            undefine _AIX
 //   Apple PowerPC:  undefine __ppc__ and __ppc64__
@@ -19,10 +20,6 @@
 //   riscv64:        define __riscv_shadow_stack (Zicfiss shadow stack)
 //   other supported ELF architectures: invalidate their architecture macro so the
 //                   dispatcher's unsupported-architecture guard fires.
-
-#if ! defined(BOOST_USE_INLINE_ASM)
-# define BOOST_USE_INLINE_ASM 1
-#endif
 
 // Pre-include the configuration headers so the mutated architecture macros are only
 // observed by the inline assembly guards, not by the platform standard library.
@@ -37,18 +34,15 @@
 #  endif
 #  undef __thumb2__
 # elif defined(__x86_64__) && defined(__ILP32__)
-#  undef __CET__
-#  define __CET__ 2
+#  undef __x86_64__
 # elif defined(__x86_64__)
-#  undef __CET__
-#  define __CET__ 2
+#  undef __x86_64__
 # elif defined(__aarch64__)
 #  if ! defined(__ILP32__)
 #   define __ILP32__ 1
 #  endif
 # elif defined(__i386__)
-#  undef __CET__
-#  define __CET__ 2
+#  undef __i386__
 # elif defined(__powerpc64__) || defined(__powerpc__)
 #  undef __powerpc64__
 #  undef __powerpc__

@@ -13,43 +13,47 @@ architectures:
 [table Supported architectures (<ABI|binary format>)
     [[Architecture]  [LINUX (UNIX)]   [Windows]  [MacOS X]      [iOS]]
     [[alpha]         [SYSV|ELF]       [-]        [-]            [-]]
-    [[arm (aarch32)] [AAPCS|ELF]      [AAPCS|PE] [-]            [AAPCS|MACH-O]]
-    [[arm (aarch64)] [AAPCS|ELF]      [-]        [AAPCS|MACH-O] [AAPCS|MACH-O]]
-    [[i386]          [SYSV|ELF]       [MS|PE]    [SYSV|MACH-O]  [-]]
+    [[arm (aarch32)] [AAPCS|ELF]      [-]        [-]            [-]]
+    [[arm (aarch64)] [AAPCS|ELF]      [AAPCS|PE] [AAPCS|MACH-O] [AAPCS|MACH-O]]
+    [[i386]          [SYSV|ELF]       [MS|PE]    [-]            [-]]
     [[loongarch64]   [SYSV|ELF]       [-]        [-]            [-]]
     [[mips]          [O32|N64|ELF]    [-]        [-]            [-]]
     [[ppc32]         [SYSV|ELF|XCOFF] [-]        [SYSV|MACH-O]  [-]]
     [[ppc64]         [SYSV|ELF|XCOFF] [-]        [SYSV|MACH-O]  [-]]
-    [[riscv64]       [SYSV|ELF]       [-]        [SYSV]         [-]]
+    [[riscv64]       [SYSV|ELF]       [-]        [-]            [-]]
     [[s390x]         [SYSV|ELF]       [-]        [-]            [-]]
     [[sparc64]       [SYSV|ELF]       [-]        [-]            [-]]
-    [[x86_64]        [SYSV,X32|ELF]   [MS|PE]    [SYSV|MACH-O]  [-]]
+    [[x86_64]        [SYSV,X32|ELF]   [MS|PE]    [SYSV|MACH-O]  [-]  ]
 ]
 
-On supported targets with GCC 10 or newer or Clang 12 or newer, an optional
-[link implementation ['inline-asm]] implementation is also available. It emits
-the context switch as GNU inline assembly at the call site instead of calling
-separately assembled functions, while `make_fcontext()` remains in the library.
-Enable it with `BOOST_USE_INLINE_ASM` and b2 property `context-impl=inline-asm`
-(CMake variable `BOOST_CONTEXT_IMPLEMENTATION=inline-asm`); the default remains
-fcontext_t.
-
-The inline-assembly implementation covers x86_64 (LP64 and x32), i386,
-arm/arm64 AAPCS, riscv64, s390x, sparc64, alpha (GCC only) and loongarch64 on
-SysV ELF; mips32 (O32) and mips64 (N64) on ELF, not in MIPS16 or microMIPS
-mode; ppc32 and ppc64 on SysV ELF, AIX XCOFF (GCC 10 or newer or Clang 12
-or newer, including Open XL) and Darwin Mach-O (GCC only, untested); x86_64,
-arm64 (Clang only) and the arm+x86 universal build on Apple Mach-O; x86_64 and
-i386 MS ABI and arm64 AAPCS (Clang only) on Windows PE; and x86_64 MS ABI on
-Cygwin PE. The ppc32+ppc64 universal Mach-O build stays out-of-line. CET shadow
-stacks (x86) and Zicfiss shadow stacks (riscv64) are rejected at compile time
-(`-fcf-protection=return` or `=full`; `-fcf-protection=branch` is supported).
-i386 Mach-O and 32-bit Cygwin are not supported; MSVC `cl` is not supported by
-the inline-assembly implementation.
+The [link implementation ['fcontext_t]] implementation emits the context switch
+as GNU inline assembly at the call site and requires GCC 10 or newer or Clang
+12 or newer (alpha: GCC only; loongarch64: GCC 12 or newer or Clang 17 or newer;
+sparc64: Clang 15 or newer); `make_fcontext()` remains in the library. The switch
+covers x86_64 (LP64 and x32), i386, arm/arm64 AAPCS, riscv64, s390x, sparc64,
+alpha (GCC only) and loongarch64 on SysV ELF; mips32 (O32) and mips64 (N64) on
+ELF, not in MIPS16 or microMIPS mode; ppc32 and ppc64 on SysV ELF, AIX XCOFF
+(GCC 10 or newer or Clang 12 or newer, including Open XL) and Darwin Mach-O
+(GCC only, untested); x86_64, arm64 (Clang only) and the arm+x86 universal build
+on Apple Mach-O; x86_64 and i386 MS ABI and arm64 AAPCS (Clang only) on Windows
+PE; and x86_64 MS ABI on Cygwin PE. The ppc32+ppc64 universal Mach-O build,
+i386 and arm32 Mach-O, arm32 PE and MSVC `cl` are not supported. CET shadow
+stacks (x86) are not supported: the switch does not maintain the shadow stack.
+x86 code compiled with `-fcf-protection=return` or `=full` is accepted (so
+compilers that enable CET by default still compile; `endbr64`/`endbr32` is
+emitted for IBT), and `make_fcontext()` aborts the process if the shadow stack
+is enabled at run time. Zicfiss shadow stacks (riscv64) are rejected at compile
+time (`-fcf-protection=return` or `=full`; `-fcf-protection=branch` is
+supported). arm64 ILP32 (`-mabi=ilp32`) and the shadow call stack
+(`-fsanitize=shadow-call-stack`) are rejected; with
+`-mbranch-protection=standard` the Guarded Control Stack must stay disabled at
+run time.
 
 [note If the architecture is not supported but the platform provides
 [link implementation __ucontext__], __boost_context__ should be
-compiled with `BOOST_USE_UCONTEXT` and b2 property `context-impl=ucontext`.]
+compiled with `BOOST_USE_UCONTEXT` and b2 property `context-impl=ucontext`.
+On Windows the alternative is [link implementation __winfib__] with
+`BOOST_USE_WINFIB` and b2 property `context-impl=winfib`.]
 
 [section:crosscompiling Cross compiling]
 
@@ -58,22 +62,24 @@ Cross compiling the library requires to specify the build properties
 
 [endsect]
 
-[section:inline_asm_b2 Building the inline-asm implementation with b2]
+[section:fcontext_b2 Building fcontext_t with b2]
 
-b2 property `context-impl=inline-asm` selects the
-[link implementation ['inline-asm]] implementation. It defines
-`BOOST_USE_INLINE_ASM` for the library and for every target that b2 builds with
-the property; code built without b2 has to define `BOOST_USE_INLINE_ASM` itself.
+b2 property `context-impl=fcontext` selects the
+[link implementation ['fcontext_t]] implementation and is the default.
+It defines no macro; the switches are emitted from the headers included by
+`boost/context/detail/fcontext.hpp`.
 A native build needs no further property:
 
 [pre
-b2 toolset=gcc context-impl=inline-asm --with-context
+b2 toolset=gcc --with-context
 ]
 
 b2 deduces `architecture` and `address-model` from the compiler and derives
 `abi` and `binary-format` from `target-os`. The toolset has to be `gcc` or
-`clang` with GCC 10 or newer or Clang 12 or newer, unless the table below says
-otherwise. MSVC `cl` and `segmented-stacks=on` are not supported.
+`clang` (including `clang-win`) with GCC 10 or newer or Clang 12 or newer,
+unless the table below says otherwise. MSVC `cl` and `segmented-stacks=on` are
+not supported; on Windows MSVC the default implementation is `winfib`, and
+segmented stacks need `context-impl=ucontext`.
 
 A cross build names the cross compiler in a toolset of `user-config.jam` and
 selects the target with the properties of the table:
@@ -81,14 +87,16 @@ selects the target with the properties of the table:
 [pre
 using gcc : riscv64 : riscv64-linux-gnu-g++ ;
 
-b2 toolset=gcc-riscv64 target-os=linux architecture=riscv address-model=64 context-impl=inline-asm --with-context
+b2 toolset=gcc-riscv64 target-os=linux architecture=riscv address-model=64 --with-context
 ]
 
-[table b2 properties and compiler options of the inline-asm targets
+[table b2 properties and compiler options of the fcontext_t targets
     [[Target] [b2 properties] [Compiler] [Compiler options]]
     [[x86_64 SysV ELF] [`architecture=x86 address-model=64`] [GCC, Clang]
-        [`-fcf-protection=branch` is supported, `-fcf-protection=return` and
-        `-fcf-protection=full` (CET shadow stack) are rejected]]
+        [`-fcf-protection=branch` is supported; `-fcf-protection=return` and
+        `-fcf-protection=full` compile too, but the switch does not maintain the
+        CET shadow stack and `make_fcontext()` aborts at run time if it is
+        enabled]]
     [[x86_64 x32 ELF] [`architecture=x86 address-model=32 abi=x32`
         `"cxxflags=-mx32 -march=x86-64"` `"linkflags=-mx32 -march=x86-64"`] [GCC, Clang]
         [b2 passes `-m32 -march=i686` for `address-model=32`; the later
@@ -147,7 +155,8 @@ b2 toolset=gcc-riscv64 target-os=linux architecture=riscv address-model=64 conte
         [GCC (MinGW-w64), Clang] [-]]
     [[arm64 AAPCS PE (Windows)] [`target-os=windows architecture=arm address-model=64`]
         [Clang only, for example llvm-mingw]
-        [without `context-impl=inline-asm` b2 selects winfib for this target]]
+        [Windows ARM64 selects winfib by default; `context-impl=fcontext` selects this
+        target]]
 ]
 
 The flags that enable ISA extensions on x86 (`-mavx512f`, `-mapxf`, ...) change
@@ -162,12 +171,12 @@ Otherwise b2 adds a `--target` of its own for `architecture=arm` and
 with a built-in target, such as `aarch64-w64-mingw32-clang++` of llvm-mingw,
 takes `<triple>none`.
 
-The test suite builds its inline-asm variants (`test_*_inline_asm`, their
-`_debug` and `_space` variants, `test_fcontext_regs_inline_asm_tsx` and
+The test suite builds its fcontext_t variants (`test_fiber_asm`, their
+`_debug` and `_space` variants, `test_fcontext_regs_tsx`, `test_inline_asm` and
 `test_inline_asm_compile_fail` in the test suites `minimal` and `fc`) with
-`context-impl=inline-asm` regardless of the command line, provided the compiler
-passes the platform probe `is_inline_asm_supported`; otherwise b2 skips them and
-reports `inline assembly context switch : no`. Cross-built tests run through a
+`context-impl=fcontext`, provided the compiler passes the platform probe
+`is_fcontext_supported`; otherwise b2 skips them and reports
+`fcontext_t (GNU inline assembly) : no`. Cross-built tests run through a
 launcher:
 
 [pre
@@ -192,13 +201,12 @@ it loads the value that the x87 control word already has. With
 `context-impl=ucontext` every switch sets the signal mask with a system call
 (`swapcontext()`), which aborts the transaction, so `htm=tsx` gains nothing there.
 
-With `BOOST_USE_TSX` the x86 switches of fcontext_t and of the
-[link implementation ['inline-asm]] implementation therefore neither save nor
+With `BOOST_USE_TSX` the x86 switches of fcontext_t therefore neither save nor
 load MXCSR and the x87 control word: the contexts of a thread share them, and a
 rounding mode set with `fesetround()` in one context applies to every context
-the thread switches to. In translation units compiled for AVX the inline-asm
-switch also leaves out the `vzeroupper` it executes otherwise, as the fcontext_t
-switch always does, and with GCC it declares `xmm0`-`xmm15` (i386: `xmm0`-`xmm7`)
+the thread switches to. In translation units compiled for AVX the switch also
+leaves out the `vzeroupper` it executes otherwise, and with GCC it declares
+`xmm0`-`xmm15` (i386: `xmm0`-`xmm7`)
 as 128-bit outputs instead of clobbering them: GCC treats a clobbered vector
 register as written in its full width and would insert a `vzeroupper` behind the
 switch from `-O2` on, before the next call or return, for example before the
@@ -207,18 +215,16 @@ resumed context may then run slower if AVX code of the function that switched
 left the upper halves of the YMM registers dirty. `BOOST_USE_TSX` has no effect
 on other architectures.
 
-The inline-asm switch is compiled into every translation unit that switches
-contexts, so `BOOST_USE_TSX` has to be defined for all of them or for none: a
-switch compiled without it would load MXCSR and the x87 control word of the
-resumed context from memory that a switch compiled with it has not written.
+The switch is compiled into every translation unit that switches contexts, so
+`BOOST_USE_TSX` has to be defined for all of them or for none: a switch compiled
+without it would load MXCSR and the x87 control word of the resumed context from
+memory that a switch compiled with it has not written.
 
-The test suite `fc` builds `test_fcontext_regs_tsx` and
-`test_fcontext_regs_inline_asm_tsx` with `htm=tsx`. With GCC and Clang they check
+The test suite `fc` builds `test_fcontext_regs_tsx` with `htm=tsx`. It checks
 that values kept in registers survive a switch, that the contexts share MXCSR
 and the x87 control word and, on processors with RTM, that transactions which
-switch contexts commit; with MSVC `cl` the test does nothing.
-The absence of `vzeroupper` is checked only by a build for AVX, for example with
-`cxxflags=-mavx2`.
+switch contexts commit. The absence of `vzeroupper` is checked only by a build
+for AVX, for example with `cxxflags=-mavx2`.
 
 [endsect]
 

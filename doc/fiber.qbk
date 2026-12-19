@@ -138,7 +138,7 @@ can be used to transfer exceptions between different fibers.
 
 [important Do not jump from inside a catch block.]
 
-With [link implementation ['fcontext_t]] and [link implementation ['inline-asm]]
+With [link implementation ['fcontext_t]]
 and the C++ runtimes libstdc++ and libc++abi each __fib__ has an exception state
 of its own (`std::uncaught_exceptions()`, the exceptions being handled and, with
 the ARM EHABI, the exceptions whose cleanups are running): a fiber may be
@@ -402,32 +402,25 @@ The data (character) is transferred between the two fibers.
 
 
 [#implementation]
-[section Implementations: fcontext_t, inline-asm, ucontext_t and WinFiber]
+[section Implementations: fcontext_t, ucontext_t and WinFiber]
 
 [heading fcontext_t]
-The implementation uses __fcontext__ per default. fcontext_t is based on
-assembler and not available for all platforms. It provides a much better
-performance than __ucontext__
-(the context switch takes two magnitudes of order less CPU cycles; see section
-[link performance ['performance]]) and __winfib__.
+The implementation uses __fcontext__ per default. fcontext_t emits the context
+switch as GNU inline assembly at the call site (GCC 10 or newer or Clang 12 or
+newer), while `make_fcontext()` remains in the library; it is available on the
+targets listed in [link context.architectures Architectures]. It provides much
+better performance than __ucontext__ (the context switch takes two magnitudes of
+order less CPU cycles; see section [link performance ['performance]]) and
+__winfib__.
+
+CET and Zicfiss shadow stacks are not supported (x86 code compiles with
+`-fcf-protection=full`, and `make_fcontext()` aborts at run time if the shadow
+stack is enabled; see [link context.requirements Requirements]);
+[link segmented ['Segmented stacks]] are supported only by __ucontext__.
 
 [note Because the TIB (thread information block on Windows) is not fully
 described in the MSDN, it might be possible that not all required TIB-parts are
 swapped. Using WinFiber implementation might be an alternative.]
-
-
-[heading inline-asm]
-On supported SysV ELF, MIPS O32/N64 ELF, AIX XCOFF, Apple Mach-O and
-Windows/Cygwin PE targets with GCC 10 or newer or Clang 12 or newer, __fib__
-can use an opt-in inline-assembly implementation selected with
-`BOOST_USE_INLINE_ASM` and b2 property `context-impl=inline-asm` (CMake variable
-`BOOST_CONTEXT_IMPLEMENTATION=inline-asm`). See
-[link context.architectures Architectures] for the supported targets.
-`jump_fcontext()` and `ontop_fcontext()` are emitted as GNU inline assembly at
-the call site instead of calling separately assembled functions, while
-`make_fcontext()` remains in the library.
-The default remains fcontext_t. CET and Zicfiss shadow stacks are not supported;
-[link segmented ['Segmented stacks]] are supported only by __ucontext__.
 
 
 [heading ucontext_t]
@@ -588,7 +581,7 @@ suspended.]]
 qualified and bind only to rvalues.]]
 [[Note:] [Function `fn` needs to return `fiber`.]]
 [[Note:] [`resume_with()` keeps a copy of `fn` (moved from an rvalue). With
-fcontext_t and inline-asm `fn` only has to be move-constructible; with
+fcontext_t `fn` only has to be move-constructible; with
 __ucontext__ and __winfib__ it has to be copy-constructible.]]
 [[Note:] [The returned fiber indicates if the suspended fiber has
 terminated (return from context-function) via `bool operator()`.]]

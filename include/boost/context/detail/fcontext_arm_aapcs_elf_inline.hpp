@@ -8,11 +8,10 @@
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_ARM_AAPCS_ELF_INLINE_H
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (arm, AAPCS, ELF).
-// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
-// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
-// (src/fcontext.cpp) and shares the context-data layout defined here.
+// make_fcontext() stays in the library (src/fcontext.cpp) and shares the context-data
+// layout defined here.
 //
-// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// The switch is an asm statement in the caller.
 // r0, r1 and r2 carry the switch contract; r6, r7, r9 and r11 are saved and restored
 // explicitly; every other register except sp, r0-r2, r6, r7, r9 and r11 is declared
 // clobbered (the resumed context may have changed all of them), so the compiler spills
@@ -61,27 +60,27 @@
 
 #if ! defined(__arm__) || ! defined(__ELF__) || \
     ! ( defined(__GNUC__) || defined(__clang__) )
-# error "BOOST_USE_INLINE_ASM: only arm AAPCS ELF with GCC/Clang"
+# error "fcontext_t: only arm AAPCS ELF with GCC/Clang"
 #endif
 
 #if defined(__clang__)
 # if __clang_major__ < 12
-#  error "BOOST_USE_INLINE_ASM requires Clang >= 12"
+#  error "fcontext_t requires Clang >= 12"
 # endif
 #elif __GNUC__ < 10
-# error "BOOST_USE_INLINE_ASM requires GCC >= 10"
+# error "fcontext_t requires GCC >= 10"
 #endif
 
 #if ! defined(__ARM_ARCH) || ( __ARM_ARCH < 5)
-# error "BOOST_USE_INLINE_ASM on arm requires ARMv5 or later"
+# error "fcontext_t on arm requires ARMv5 or later"
 #endif
 
 #if defined(__thumb__) && ! defined(__thumb2__)
-# error "BOOST_USE_INLINE_ASM does not support Thumb-1; use context-impl=fcontext"
+# error "fcontext_t does not support Thumb-1"
 #endif
 
 #if ! ( defined(__VFP_FP__) || defined(__SOFTFP__) )
-# error "BOOST_USE_INLINE_ASM on arm requires a supported floating-point ABI"
+# error "fcontext_t on arm requires a supported floating-point ABI"
 #endif
 
 // bytes between the stack-pointer of a suspended context and its context-data

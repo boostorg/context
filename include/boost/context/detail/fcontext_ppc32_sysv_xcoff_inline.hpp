@@ -8,11 +8,10 @@
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_PPC32_SYSV_XCOFF_INLINE_H
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (ppc32, SysV, XCOFF).
-// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
-// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
-// (src/fcontext.cpp) and shares the context-data layout defined here.
+// make_fcontext() stays in the library (src/fcontext.cpp) and shares the context-data
+// layout defined here.
 //
-// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// The switch is an asm statement in the caller.
 // r3, r4 and r5 carry the switch contract; r2 (TOC), r30 and r31 are saved and restored
 // explicitly; r13 is callee-saved on 32-bit AIX and declared clobbered, so the compiler
 // spills it around the switch; every other register except r1 is declared clobbered (the
@@ -52,15 +51,15 @@
 
 #if ! defined(_AIX) || defined(__powerpc64__) || \
     ! ( defined(__GNUC__) || defined(__clang__) )
-# error "BOOST_USE_INLINE_ASM: only ppc32 SysV XCOFF with GCC/Clang"
+# error "fcontext_t: only ppc32 SysV XCOFF with GCC/Clang"
 #endif
 
 #if defined(__clang__)
 # if __clang_major__ < 12
-#  error "BOOST_USE_INLINE_ASM requires Clang >= 12"
+#  error "fcontext_t requires Clang >= 12"
 # endif
 #elif __GNUC__ < 10
-# error "BOOST_USE_INLINE_ASM requires GCC >= 10"
+# error "fcontext_t requires GCC >= 10"
 #endif
 
 // bytes between the stack-pointer of a suspended context and its context-data

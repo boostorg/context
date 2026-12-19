@@ -8,11 +8,10 @@
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_LOONGARCH64_SYSV_ELF_INLINE_H
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (loongarch64, SysV, ELF).
-// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
-// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
-// (src/fcontext.cpp) and shares the context-data layout defined here.
+// make_fcontext() stays in the library (src/fcontext.cpp) and shares the context-data
+// layout defined here.
 //
-// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// The switch is an asm statement in the caller.
 // a0, a1 and a2 carry the switch contract; fp and s8 are saved and restored explicitly;
 // every other register except sp, tp and the reserved r21 is declared clobbered (the
 // resumed context may have changed all of them), so the compiler spills exactly what is
@@ -51,17 +50,17 @@
 
 #if ! defined(__loongarch64) || ! defined(__ELF__) || \
     ! ( defined(__GNUC__) || defined(__clang__) )
-# error "BOOST_USE_INLINE_ASM: only loongarch64 SysV ELF with GCC/Clang"
+# error "fcontext_t: only loongarch64 SysV ELF with GCC/Clang"
 #endif
 
 // Clang 16 rejects the register names a0-a2 of the register variables and the clobbers
 // $fcc0-$fcc7 (unknown register name)
 #if defined(__clang__)
 # if __clang_major__ < 17
-#  error "BOOST_USE_INLINE_ASM requires Clang >= 17 on loongarch64"
+#  error "fcontext_t requires Clang >= 17 on loongarch64"
 # endif
 #elif __GNUC__ < 12
-# error "BOOST_USE_INLINE_ASM requires GCC >= 12 on loongarch64"
+# error "fcontext_t requires GCC >= 12 on loongarch64"
 #endif
 
 // bytes between the stack-pointer of a suspended context and its context-data

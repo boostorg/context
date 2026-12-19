@@ -8,10 +8,8 @@
 // back although that context leaves every register trashed, and each context keeps its own
 // floating-point control state (MXCSR, x87 control-word).
 //
-// With the assembled implementation the switch is a call and jump_fcontext() itself preserves
-// the callee-saved registers. With BOOST_USE_INLINE_ASM it is an asm statement and the
-// compiler is told which registers it destroys: a register missing from that list shows up
-// here as a corrupted value.
+// The switch is an asm statement and the compiler is told which registers it destroys: a
+// register missing from that list shows up here as a corrupted value.
 //
 // With BOOST_USE_TSX (b2 htm=tsx) the x86 contexts of a thread share the floating-point
 // control state instead, and a switch must not abort the RTM transaction it runs in.
@@ -305,11 +303,8 @@ static inline __attribute__(( always_inline )) void trash_registers() {
 # define BOOST_CONTEXT_TEST_CLOBBER_R2
 #endif
 
-// r13 is callee-saved on 32-bit AIX and clobbered by the inline switch; the out-of-line
-// .S sources do not preserve r13, so the AIX check is limited to BOOST_USE_INLINE_ASM.
-// r13 is likewise callee-saved and clobbered on 32-bit Darwin.
-#if ( defined(__APPLE__) && defined(__MACH__) ) || \
-    ( defined(_AIX) && defined(BOOST_USE_INLINE_ASM) )
+// r13 is callee-saved and clobbered by the switch on 32-bit AIX and 32-bit Darwin.
+#if ( defined(__APPLE__) && defined(__MACH__) ) || defined(_AIX)
 # define BOOST_CONTEXT_TEST_TRASH_R13 \
     "mr    " BOOST_CONTEXT_TEST_GPR(13) ", " BOOST_CONTEXT_TEST_GPR(0) "\n\t"
 # define BOOST_CONTEXT_TEST_CLOBBER_R13 , "r13"
@@ -1185,14 +1180,8 @@ static void test_registers() {
     }
 
     // Bit n is set for a corrupted integer a<n>, bit n + 16 for a corrupted double d<n>.
-#if ( defined(__powerpc64__) || defined(__ppc64__) ) && ! defined(__ELF__) && ! defined(BOOST_USE_INLINE_ASM)
-    // The .S fcontext implementations for ppc64 XCOFF and Mach-O do not save f14-f31, so the
-    // compiler may hold live doubles in clobbered FPRs across the switch.
-# define BOOST_CONTEXT_TEST_CHECK_DOUBLE(n) static_cast< void >( d ## n);
-#else
-# define BOOST_CONTEXT_TEST_CHECK_DOUBLE(n) \
+#define BOOST_CONTEXT_TEST_CHECK_DOUBLE(n) \
     bad |= static_cast< unsigned >( d ## n != dsrc[ n]) << ( n + 16);
-#endif
     unsigned bad = 0;
 #define BOOST_CONTEXT_TEST_CHECK(n) \
     bad |= static_cast< unsigned >( a ## n != isrc[ n]) << n; \
@@ -1221,9 +1210,9 @@ static void test_registers() {
 
 #if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
 
-// The inline-asm switch loads the control bits of MXCSR and the x87 control-word of the
-// resumed context only where they differ from the values of the suspended context, each on
-// its own: contexts that differ in one of the two values only.
+// The switch loads the control bits of MXCSR and the x87 control-word of the resumed
+// context only where they differ from the values of the suspended context, each on its
+// own: contexts that differ in one of the two values only.
 
 static std::uint32_t fp_other_mxcsr;
 static std::uint16_t fp_other_cw;
@@ -1264,12 +1253,9 @@ static void test_fp_control_one_differs() {
     set_cw( 0x037f);
 }
 
-# if defined(BOOST_USE_INLINE_ASM)
-
-// Of MXCSR the inline-asm switch keeps only the control bits per context. The exception
-// flags are caller-saved: the resumed context gets those of the suspended context, whether
-// the switch loads the control bits or not. The separately assembled functions restore all
-// of MXCSR.
+// Of MXCSR the switch keeps only the control bits per context. The exception flags are
+// caller-saved: the resumed context gets those of the suspended context, whether the
+// switch loads the control bits or not.
 
 static const std::uint32_t mxcsr_ze = 0x04;     // division by zero
 static const std::uint32_t mxcsr_pe = 0x20;     // inexact result
@@ -1315,13 +1301,11 @@ static void test_mxcsr_flags() {
     set_mxcsr( 0x1f80);
 }
 
-# endif
-
 #endif
 
-#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__) && defined(BOOST_USE_INLINE_ASM)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
 
-// Of the FPSCR the inline-asm switch compares only the control bits RN, NI and VE-XE (the
+// Of the FPSCR the switch compares only the control bits RN, NI and VE-XE (the
 // least significant byte). Where they match, the resumed context gets the status and
 // exception bits of the suspended context; where they differ, the switch loads the whole
 // FPSCR of the resumed context, which keeps its own exception bits then.
@@ -1587,7 +1571,7 @@ static void test_base_pointer() {
 
 #endif
 
-#if defined(BOOST_USE_INLINE_ASM) && defined(__sparc__) && defined(__arch64__)
+#if defined(__sparc__) && defined(__arch64__)
 
 // A function that switches and makes no call. Clang gives such a function no argument slots,
 // so sp + 2047 + 128 is the register save area of its caller there, which `flushw` has just
@@ -1957,11 +1941,9 @@ int main() {
     test_registers();
 #if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
     test_fp_control_one_differs();
-# if defined(BOOST_USE_INLINE_ASM)
     test_mxcsr_flags();
-# endif
 #endif
-#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__) && defined(BOOST_USE_INLINE_ASM)
+#if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
     test_fpscr_status();
 #endif
 #if ( defined(__x86_64__) || defined(__i386__) ) && defined(BOOST_USE_TSX)
@@ -1972,7 +1954,7 @@ int main() {
     defined(__riscv) || defined(__loongarch64)
     test_base_pointer();
 #endif
-#if defined(BOOST_USE_INLINE_ASM) && defined(__sparc__) && defined(__arch64__)
+#if defined(__sparc__) && defined(__arch64__)
     test_frame_without_calls();
 #endif
 #if defined(__s390x__) && ( defined(__VX__) || defined(__clang__) )

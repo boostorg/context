@@ -8,11 +8,10 @@
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_ALPHA_SYSV_ELF_INLINE_H
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (alpha, SysV, ELF).
-// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
-// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
-// (src/fcontext.cpp) and shares the context-data layout defined here.
+// make_fcontext() stays in the library (src/fcontext.cpp) and shares the context-data
+// layout defined here.
 //
-// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// The switch is an asm statement in the caller.
 // $16, $17 and $18 carry the switch contract; $15, the global pointer $29 and the
 // callee-saved registers $9 - $14 and $f2 - $f9 are saved and restored explicitly; every
 // other register except $30, $31 and the FP zero register $f31 is declared clobbered (the
@@ -58,11 +57,11 @@
 #endif
 
 #if ! defined(__alpha__) || ! defined(__ELF__) || ! defined(__GNUC__) || defined(__clang__)
-# error "BOOST_USE_INLINE_ASM: only alpha SysV ELF with GCC"
+# error "fcontext_t: only alpha SysV ELF with GCC"
 #endif
 
 #if __GNUC__ < 10
-# error "BOOST_USE_INLINE_ASM requires GCC >= 10"
+# error "fcontext_t requires GCC >= 10"
 #endif
 
 // bytes between the stack-pointer of a suspended context and its context-data

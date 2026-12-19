@@ -8,11 +8,10 @@
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_MIPS64_N64_ELF_INLINE_H
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (mips64, n64, ELF).
-// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
-// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
-// (src/fcontext.cpp) and shares the context-data layout defined here.
+// make_fcontext() stays in the library (src/fcontext.cpp) and shares the context-data
+// layout defined here.
 //
-// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// The switch is an asm statement in the caller.
 // $4, $5 and $6 carry the switch contract; $23, $28 and $30 are saved and restored
 // explicitly; every other register except $0, $26, $27 and $29 is declared clobbered (the
 // resumed context may have changed all of them), so the compiler spills exactly what is
@@ -62,19 +61,19 @@
 
 #if ! defined(__mips__) || ! defined(_ABI64) || ( _MIPS_SIM != _ABI64) || \
     ! defined(__ELF__) || ! ( defined(__GNUC__) || defined(__clang__) )
-# error "BOOST_USE_INLINE_ASM: only mips64 n64 ELF with GCC/Clang"
+# error "fcontext_t: only mips64 n64 ELF with GCC/Clang"
 #endif
 
 #if defined(__mips16) || defined(__mips_micromips)
-# error "BOOST_USE_INLINE_ASM does not support MIPS16 or microMIPS; use context-impl=fcontext"
+# error "fcontext_t does not support MIPS16 or microMIPS"
 #endif
 
 #if defined(__clang__)
 # if __clang_major__ < 12
-#  error "BOOST_USE_INLINE_ASM requires Clang >= 12"
+#  error "fcontext_t requires Clang >= 12"
 # endif
 #elif __GNUC__ < 10
-# error "BOOST_USE_INLINE_ASM requires GCC >= 10"
+# error "fcontext_t requires GCC >= 10"
 #endif
 
 // bytes between the stack-pointer of a suspended context and its context-data
@@ -96,7 +95,7 @@
 #else
 # define BOOST_CONTEXT_INLINE_CHECK_RESUME \
     ".if ( 1b - 2b) != " BOOST_CONTEXT_INLINE_RESUME "\n\t" \
-    ".error \"BOOST_USE_INLINE_ASM: instructions inserted into the context switch\"\n\t" \
+    ".error \"fcontext_t: instructions inserted into the context switch\"\n\t" \
     ".endif\n\t"
 #endif
 

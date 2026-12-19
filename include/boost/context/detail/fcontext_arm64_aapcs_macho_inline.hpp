@@ -8,11 +8,10 @@
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_ARM64_AAPCS_MACHO_INLINE_H
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (arm64, AAPCS64, Mach-O).
-// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
-// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
-// (src/fcontext.cpp) and shares the context-data layout defined here.
+// make_fcontext() stays in the library (src/fcontext.cpp) and shares the context-data
+// layout defined here.
 //
-// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// The switch is an asm statement in the caller.
 // x0, x1 and x2 carry the switch contract; x19 and x29 are saved and restored explicitly;
 // every other register except sp, x0-x2, x18, x19 and x29 is declared clobbered (the
 // resumed context may have changed all of them), so the compiler spills exactly what is
@@ -58,11 +57,11 @@
 
 #if ! defined(__clang__) || ! defined(__aarch64__) || ! defined(__APPLE__) || \
     ! defined(__MACH__) || defined(__ILP32__)
-# error "BOOST_USE_INLINE_ASM: only arm64 AAPCS Mach-O with Clang"
+# error "fcontext_t: only arm64 AAPCS Mach-O with Clang"
 #endif
 
 #if __clang_major__ < 12
-# error "BOOST_USE_INLINE_ASM requires Clang >= 12"
+# error "fcontext_t requires Clang >= 12"
 #endif
 
 // bytes between the stack-pointer of a suspended context and its context-data

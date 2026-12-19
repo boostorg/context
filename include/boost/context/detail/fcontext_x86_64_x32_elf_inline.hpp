@@ -8,11 +8,10 @@
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_X86_64_X32_ELF_INLINE_H
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (x86_64, x32, ELF).
-// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
-// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
-// (src/fcontext.cpp) and shares the context-data layout defined here.
+// make_fcontext() stays in the library (src/fcontext.cpp) and shares the context-data
+// layout defined here.
 //
-// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// The switch is an asm statement in the caller.
 // It declares every register but rsp and rbp as clobbered (the resumed context may have
 // changed all of them), so the compiler spills exactly what is live at the call site; the
 // asm itself only saves rbp, the FP control words and (optionally) the TLS stack guard.
@@ -52,23 +51,21 @@
 
 #if ! defined(__x86_64__) || ! defined(__ILP32__) || ! defined(__ELF__) || \
     ! ( defined(__GNUC__) || defined(__clang__) )
-# error "BOOST_USE_INLINE_ASM: only x86_64 x32 ELF with GCC/Clang"
+# error "fcontext_t: only x86_64 x32 ELF with GCC/Clang"
 #endif
 
 #if defined(__clang__)
 # if __clang_major__ < 12
-#  error "BOOST_USE_INLINE_ASM requires Clang >= 12"
+#  error "fcontext_t requires Clang >= 12"
 # endif
 #elif __GNUC__ < 10
-# error "BOOST_USE_INLINE_ASM requires GCC >= 10"
+# error "fcontext_t requires GCC >= 10"
 #endif
 
 // The switch does not maintain the shadow stack of CET. -fcf-protection=return and =full
-// mark the object as shadow stack compatible, so the loader may enable the shadow stack and
-// the first return across a switch would fault. -fcf-protection=branch (IBT) is supported.
-#if defined(__CET__) && ( __CET__ & 2)
-# error "BOOST_USE_INLINE_ASM does not support the CET shadow stack; compile with -fcf-protection=branch or use context-impl=fcontext"
-#endif
+// are accepted so that compilers that enable CET by default still compile; endbr64 is
+// emitted for IBT when __CET__ & 1 (-fcf-protection=branch is supported as well). If the
+// shadow stack is enabled at run time, make_fcontext() aborts before a context is used.
 
 // bytes between the stack-pointer of a suspended context and its context-data
 #define BOOST_CONTEXT_INLINE_FRAME_SIZE 0xa0
@@ -95,7 +92,7 @@
 // AVX-SSE transition penalty. All vector registers are clobbered, zeroing their upper
 // halves loses nothing. vzeroupper aborts an RTM transaction, though, and with
 // BOOST_USE_TSX a switch must not abort the transaction it runs in: the switch leaves the
-// upper halves alone then, as the separately assembled functions always do.
+// upper halves alone then.
 #if defined(__AVX__) && ! defined(BOOST_USE_TSX)
 # define BOOST_CONTEXT_INLINE_VZEROUPPER "vzeroupper\n\t"
 #else

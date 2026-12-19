@@ -8,11 +8,10 @@
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_ARM64_AAPCS_PE_INLINE_H
 
 // jump_fcontext() and ontop_fcontext() as GNU inline assembly (arm64, AAPCS64, PE).
-// Selected with BOOST_USE_INLINE_ASM (b2: context-impl=inline-asm,
-// CMake: BOOST_CONTEXT_IMPLEMENTATION=inline-asm); make_fcontext() stays in the library
-// (src/fcontext.cpp) and shares the context-data layout defined here.
+// make_fcontext() stays in the library (src/fcontext.cpp) and shares the context-data
+// layout defined here.
 //
-// The switch is an asm statement in the caller instead of a call into src/asm/*.S.
+// The switch is an asm statement in the caller.
 // x0, x1 and x2 carry the switch contract; x19 and x29 are saved and restored explicitly;
 // every other register except sp, x0-x2, x18, x19 and x29 is declared clobbered (the
 // resumed context may have changed all of them), so the compiler spills exactly what is
@@ -48,11 +47,10 @@
 // context inside the few instructions of the asm statement can not unwind it.
 //
 // This is the Windows arm64 AAPCS PE path. x18 is the TEB pointer on Windows arm64 and is
-// never clobbered; the switch saves and restores the four TEB fields that the out-of-line
-// armclang implementation saves. Clang (clang-cl or MinGW clang) is required: MSVC has no
-// ARM64 inline assembler and uses context-impl=fcontext or winfib; no GCC ARM64 PE
-// toolchain is supported. When __ARM_FEATURE_SVE is defined the SVE predicate registers
-// p0-p15 are clobbered.
+// never clobbered; the switch saves and restores the four TEB fields of the thread
+// environment block. Clang (clang-cl or MinGW clang) is required: MSVC has no ARM64
+// inline assembler and uses context-impl=winfib; no GCC ARM64 PE toolchain is supported.
+// When __ARM_FEATURE_SVE is defined the SVE predicate registers p0-p15 are clobbered.
 
 #include <boost/config.hpp>
 
@@ -62,17 +60,17 @@
 #endif
 
 #if ! defined(_WIN32) || ! defined(__aarch64__) || defined(__ILP32__)
-# error "BOOST_USE_INLINE_ASM: only arm64 AAPCS PE"
+# error "fcontext_t: only arm64 AAPCS PE"
 #endif
 
-// MSVC has no ARM64 inline assembler (use winfib/fcontext); no GCC ARM64 PE toolchain
+// MSVC has no ARM64 inline assembler (use winfib); no GCC ARM64 PE toolchain
 // is supported.
 #if ! defined(__clang__)
-# error "BOOST_USE_INLINE_ASM on Windows arm64 requires Clang; MSVC uses winfib/fcontext"
+# error "fcontext_t on Windows arm64 requires Clang; MSVC uses winfib"
 #endif
 
 #if __clang_major__ < 12
-# error "BOOST_USE_INLINE_ASM requires Clang >= 12"
+# error "fcontext_t requires Clang >= 12"
 #endif
 
 // bytes between the stack-pointer of a suspended context and its context-data

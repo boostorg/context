@@ -12,9 +12,8 @@
 // fib(n). The time per value is printed for n = 2 to 30, also relative to the plain recursion
 // that hands each value to a callback.
 //
-// Jamfile.v2 builds this file three times:
-//   fibonacci_fcontext    stackful: boost::context::fiber, separately assembled jump_fcontext()
-//   fibonacci_inline_asm  stackful: boost::context::fiber, inline-asm (BOOST_USE_INLINE_ASM)
+// Jamfile.v2 builds this file twice:
+//   fibonacci_fcontext    stackful: boost::context::fiber, fcontext_t (GNU inline assembly)
 //   fibonacci_coroutine   stackless: a C++20 coroutine per recursion level
 //                         (FIBONACCI_CXX20_COROUTINE)
 
@@ -199,15 +198,13 @@ static void solve_generator( int n, digest & d) {
 
 namespace ctx = boost::context;
 
-# if defined(BOOST_USE_INLINE_ASM)
-static char const * const generator_name = "boost::context::fiber, inline-asm (stackful)";
-# elif defined(BOOST_USE_UCONTEXT)
+#if defined(BOOST_USE_UCONTEXT)
 static char const * const generator_name = "boost::context::fiber, ucontext_t (stackful)";
-# elif defined(BOOST_USE_WINFIB)
+#elif defined(BOOST_USE_WINFIB)
 static char const * const generator_name = "boost::context::fiber, Windows fiber (stackful)";
-# else
+#else
 static char const * const generator_name = "boost::context::fiber, fcontext_t (stackful)";
-# endif
+#endif
 
 // every generator runs on the same stack, as if a pool handed it out: allocating a stack
 // for each run would dominate the time of small n

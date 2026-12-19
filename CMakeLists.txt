@@ -87,52 +87,18 @@ unset(_all_archs)
 unset(_bits)
 unset(_default_arch)
 
-## Assembler type
-
-if(MSVC)
-  if(BOOST_CONTEXT_ARCHITECTURE STREQUAL arm64 OR BOOST_CONTEXT_ARCHITECTURE STREQUAL arm)
-    set(_default_asm armasm)
-  else()
-    set(_default_asm masm)
-  endif()
-elseif(BOOST_CONTEXT_ARCHITECTURE STREQUAL arm64 AND MINGW)
-  set(_default_asm armclang)
-else()
-  set(_default_asm gas)
-endif()
-
-set(BOOST_CONTEXT_ASSEMBLER "${_default_asm}" CACHE STRING "Boost.Context assembler (masm, gas, armasm, armclang)")
-set_property(CACHE BOOST_CONTEXT_ASSEMBLER PROPERTY STRINGS masm gas armasm armclang)
-
-unset(_default_asm)
-
-## Assembler source suffix
-
-if(BOOST_CONTEXT_ASSEMBLER STREQUAL armclang)
-  set(_default_ext .S)
-elseif(BOOST_CONTEXT_BINARY_FORMAT STREQUAL pe)
-  set(_default_ext .asm)
-elseif(BOOST_CONTEXT_ASSEMBLER STREQUAL gas)
-  set(_default_ext .S)
-else()
-  set(_default_ext .asm)
-endif()
-
-set(BOOST_CONTEXT_ASM_SUFFIX "${_default_ext}" CACHE STRING "Boost.Context assembler source suffix (.asm, .S)")
-set_property(CACHE BOOST_CONTEXT_ASM_SUFFIX PROPERTY STRINGS .asm .S)
-
-unset(_default_ext)
-
 ## Implementation
 
 if(BOOST_CONTEXT_ARCHITECTURE STREQUAL e2k)
   set(_default_impl ucontext)
+elseif(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+  set(_default_impl winfib)
 else()
   set(_default_impl fcontext)
 endif()
 
-set(BOOST_CONTEXT_IMPLEMENTATION "${_default_impl}" CACHE STRING "Boost.Context implementation (fcontext, ucontext, winfib, inline-asm)")
-set_property(CACHE BOOST_CONTEXT_IMPLEMENTATION PROPERTY STRINGS fcontext ucontext winfib inline-asm)
+set(BOOST_CONTEXT_IMPLEMENTATION "${_default_impl}" CACHE STRING "Boost.Context implementation (fcontext, ucontext, winfib)")
+set_property(CACHE BOOST_CONTEXT_IMPLEMENTATION PROPERTY STRINGS fcontext ucontext winfib)
 
 unset(_default_impl)
 
@@ -142,161 +108,94 @@ message(STATUS "Boost.Context: "
   "architecture ${BOOST_CONTEXT_ARCHITECTURE}, "
   "binary format ${BOOST_CONTEXT_BINARY_FORMAT}, "
   "ABI ${BOOST_CONTEXT_ABI}, "
-  "assembler ${BOOST_CONTEXT_ASSEMBLER}, "
-  "suffix ${BOOST_CONTEXT_ASM_SUFFIX}, "
   "implementation ${BOOST_CONTEXT_IMPLEMENTATION}")
 
-# The inline assembly implementation exists for the SysV ELF architectures, the PowerPC
-# targets (SysV ELF/XCOFF/Mach-O: ppc32, ppc64), the x86 targets (SysV ELF, x86_64 x32
-# ELF, x86_64 SysV Mach-O, x86_64/i386 MS PE), the combined Mach-O target, the ARM AAPCS
-# targets (arm ELF, arm64 ELF/Mach-O/PE) and the MIPS targets (mips32 o32 ELF, mips64 n64
-# ELF).
-if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
-  set(_inline_asm_archs riscv64 s390x sparc64 alpha loongarch64)
-  set(_inline_asm_x86_targets x86_64/sysv/elf i386/sysv/elf x86_64/sysv/mach-o x86_64/ms/pe i386/ms/pe x86_64/x32/elf)
-  if(BOOST_CONTEXT_ARCHITECTURE IN_LIST _inline_asm_archs)
+# fcontext_t is GNU inline assembly (GCC or Clang) on the SysV ELF architectures, the
+# PowerPC targets (SysV ELF/XCOFF/Mach-O: ppc32, ppc64), the x86 targets (SysV ELF, x86_64
+# x32 ELF, x86_64 SysV Mach-O, x86_64/i386 MS PE), the combined Mach-O target, the ARM
+# AAPCS targets (arm ELF, arm64 ELF/Mach-O/PE) and the MIPS targets (mips32 o32 ELF,
+# mips64 n64 ELF).
+if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "fcontext")
+  set(_fcontext_archs riscv64 s390x sparc64 alpha loongarch64)
+  set(_fcontext_x86_targets x86_64/sysv/elf i386/sysv/elf x86_64/sysv/mach-o x86_64/ms/pe i386/ms/pe x86_64/x32/elf)
+  if(BOOST_CONTEXT_ARCHITECTURE IN_LIST _fcontext_archs)
     if(NOT (BOOST_CONTEXT_ABI STREQUAL sysv AND BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} requires sysv/elf with GCC or Clang")
+      message(FATAL_ERROR "Boost.Context: fcontext_t on ${BOOST_CONTEXT_ARCHITECTURE} requires sysv/elf with GCC or Clang")
     endif()
     if(BOOST_CONTEXT_ARCHITECTURE STREQUAL alpha AND NOT CMAKE_CXX_COMPILER_ID STREQUAL GNU)
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on alpha requires GCC")
+      message(FATAL_ERROR "Boost.Context: fcontext_t on alpha requires GCC")
     endif()
   elseif(BOOST_CONTEXT_ARCHITECTURE STREQUAL ppc32 OR BOOST_CONTEXT_ARCHITECTURE STREQUAL ppc64)
     if(NOT BOOST_CONTEXT_ABI STREQUAL sysv)
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} requires abi sysv (got ${BOOST_CONTEXT_ABI})")
+      message(FATAL_ERROR "Boost.Context: fcontext_t on ${BOOST_CONTEXT_ARCHITECTURE} requires abi sysv (got ${BOOST_CONTEXT_ABI})")
     endif()
     if(BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf OR BOOST_CONTEXT_BINARY_FORMAT STREQUAL xcoff)
       if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} with binary format ${BOOST_CONTEXT_BINARY_FORMAT} requires GCC or Clang (got ${CMAKE_CXX_COMPILER_ID})")
+        message(FATAL_ERROR "Boost.Context: fcontext_t on ${BOOST_CONTEXT_ARCHITECTURE} with binary format ${BOOST_CONTEXT_BINARY_FORMAT} requires GCC or Clang (got ${CMAKE_CXX_COMPILER_ID})")
       endif()
     elseif(BOOST_CONTEXT_BINARY_FORMAT STREQUAL "mach-o")
       if(NOT CMAKE_CXX_COMPILER_ID STREQUAL GNU)
-        message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} with binary format mach-o requires GCC (got ${CMAKE_CXX_COMPILER_ID})")
+        message(FATAL_ERROR "Boost.Context: fcontext_t on ${BOOST_CONTEXT_ARCHITECTURE} with binary format mach-o requires GCC (got ${CMAKE_CXX_COMPILER_ID})")
       endif()
     else()
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} supports binary formats elf, xcoff or mach-o (got ${BOOST_CONTEXT_BINARY_FORMAT})")
+      message(FATAL_ERROR "Boost.Context: fcontext_t on ${BOOST_CONTEXT_ARCHITECTURE} supports binary formats elf, xcoff or mach-o (got ${BOOST_CONTEXT_BINARY_FORMAT})")
     endif()
   elseif(BOOST_CONTEXT_ARCHITECTURE STREQUAL x86_64 OR BOOST_CONTEXT_ARCHITECTURE STREQUAL i386)
-    set(_inline_asm_target "${BOOST_CONTEXT_ARCHITECTURE}/${BOOST_CONTEXT_ABI}/${BOOST_CONTEXT_BINARY_FORMAT}")
-    if(NOT _inline_asm_target IN_LIST _inline_asm_x86_targets)
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm does not support ${_inline_asm_target} (supported: ${_inline_asm_x86_targets})")
+    set(_fcontext_target "${BOOST_CONTEXT_ARCHITECTURE}/${BOOST_CONTEXT_ABI}/${BOOST_CONTEXT_BINARY_FORMAT}")
+    if(NOT _fcontext_target IN_LIST _fcontext_x86_targets)
+      message(FATAL_ERROR "Boost.Context: fcontext_t does not support ${_fcontext_target} (supported: ${_fcontext_x86_targets})")
     endif()
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} requires GCC or Clang (got ${CMAKE_CXX_COMPILER_ID})")
+      message(FATAL_ERROR "Boost.Context: fcontext_t on ${BOOST_CONTEXT_ARCHITECTURE} requires GCC or Clang (got ${CMAKE_CXX_COMPILER_ID})")
     endif()
   elseif(BOOST_CONTEXT_ARCHITECTURE STREQUAL combined)
     if(NOT (BOOST_CONTEXT_BINARY_FORMAT STREQUAL "mach-o" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang"))
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on combined requires binary format mach-o and Clang (got ${BOOST_CONTEXT_BINARY_FORMAT}, ${CMAKE_CXX_COMPILER_ID})")
+      message(FATAL_ERROR "Boost.Context: fcontext_t on combined requires binary format mach-o and Clang (got ${BOOST_CONTEXT_BINARY_FORMAT}, ${CMAKE_CXX_COMPILER_ID})")
     endif()
   elseif(BOOST_CONTEXT_ARCHITECTURE STREQUAL arm)
     if(NOT BOOST_CONTEXT_ABI STREQUAL aapcs)
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on arm requires abi aapcs (got ${BOOST_CONTEXT_ABI})")
+      message(FATAL_ERROR "Boost.Context: fcontext_t on arm requires abi aapcs (got ${BOOST_CONTEXT_ABI})")
     endif()
     if(NOT BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf)
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on arm with abi aapcs supports only binary format elf (got ${BOOST_CONTEXT_BINARY_FORMAT})")
+      message(FATAL_ERROR "Boost.Context: fcontext_t on arm with abi aapcs supports only binary format elf (got ${BOOST_CONTEXT_BINARY_FORMAT})")
     endif()
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on arm requires GCC or Clang (got ${CMAKE_CXX_COMPILER_ID})")
+      message(FATAL_ERROR "Boost.Context: fcontext_t on arm requires GCC or Clang (got ${CMAKE_CXX_COMPILER_ID})")
     endif()
   elseif(BOOST_CONTEXT_ARCHITECTURE STREQUAL arm64)
     if(NOT BOOST_CONTEXT_ABI STREQUAL aapcs)
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on arm64 requires abi aapcs (got ${BOOST_CONTEXT_ABI})")
+      message(FATAL_ERROR "Boost.Context: fcontext_t on arm64 requires abi aapcs (got ${BOOST_CONTEXT_ABI})")
     endif()
     if(BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf)
       if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        message(FATAL_ERROR "Boost.Context: implementation inline-asm on arm64 with binary format elf requires GCC or Clang (got ${CMAKE_CXX_COMPILER_ID})")
+        message(FATAL_ERROR "Boost.Context: fcontext_t on arm64 with binary format elf requires GCC or Clang (got ${CMAKE_CXX_COMPILER_ID})")
       endif()
     elseif(BOOST_CONTEXT_BINARY_FORMAT STREQUAL "mach-o" OR BOOST_CONTEXT_BINARY_FORMAT STREQUAL pe)
       if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-        message(FATAL_ERROR "Boost.Context: implementation inline-asm on arm64 with binary format ${BOOST_CONTEXT_BINARY_FORMAT} requires Clang (got ${CMAKE_CXX_COMPILER_ID})")
+        message(FATAL_ERROR "Boost.Context: fcontext_t on arm64 with binary format ${BOOST_CONTEXT_BINARY_FORMAT} requires Clang (got ${CMAKE_CXX_COMPILER_ID})")
       endif()
     else()
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on arm64 with abi aapcs supports binary formats elf, mach-o or pe (got ${BOOST_CONTEXT_BINARY_FORMAT})")
+      message(FATAL_ERROR "Boost.Context: fcontext_t on arm64 with abi aapcs supports binary formats elf, mach-o or pe (got ${BOOST_CONTEXT_BINARY_FORMAT})")
     endif()
   elseif(BOOST_CONTEXT_ARCHITECTURE STREQUAL mips32 OR BOOST_CONTEXT_ARCHITECTURE STREQUAL mips64)
     if(BOOST_CONTEXT_ARCHITECTURE STREQUAL mips32)
-      set(_inline_asm_mips_abi o32)
+      set(_fcontext_mips_abi o32)
     else()
-      set(_inline_asm_mips_abi n64)
+      set(_fcontext_mips_abi n64)
     endif()
-    if(NOT (BOOST_CONTEXT_ABI STREQUAL "${_inline_asm_mips_abi}" AND BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
-      message(FATAL_ERROR "Boost.Context: implementation inline-asm on ${BOOST_CONTEXT_ARCHITECTURE} requires ${_inline_asm_mips_abi}/elf with GCC or Clang (got ${BOOST_CONTEXT_ABI}/${BOOST_CONTEXT_BINARY_FORMAT}, ${CMAKE_CXX_COMPILER_ID})")
+    if(NOT (BOOST_CONTEXT_ABI STREQUAL "${_fcontext_mips_abi}" AND BOOST_CONTEXT_BINARY_FORMAT STREQUAL elf AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
+      message(FATAL_ERROR "Boost.Context: fcontext_t on ${BOOST_CONTEXT_ARCHITECTURE} requires ${_fcontext_mips_abi}/elf with GCC or Clang (got ${BOOST_CONTEXT_ABI}/${BOOST_CONTEXT_BINARY_FORMAT}, ${CMAKE_CXX_COMPILER_ID})")
     endif()
   else()
-    message(FATAL_ERROR "Boost.Context: implementation inline-asm is not supported for architecture ${BOOST_CONTEXT_ARCHITECTURE} (requires sysv/elf, sysv/xcoff or sysv/mach-o on ppc32/ppc64, sysv/elf on riscv64, s390x, sparc64, alpha or loongarch64, o32/elf on mips32, n64/elf on mips64, aapcs on arm/arm64, combined mach-o with Clang, or one of: ${_inline_asm_x86_targets})")
+    message(FATAL_ERROR "Boost.Context: fcontext_t is not supported for architecture ${BOOST_CONTEXT_ARCHITECTURE} (requires sysv/elf, sysv/xcoff or sysv/mach-o on ppc32/ppc64, sysv/elf on riscv64, s390x, sparc64, alpha or loongarch64, o32/elf on mips32, n64/elf on mips64, aapcs on arm/arm64, combined mach-o with Clang, or one of: ${_fcontext_x86_targets})")
   endif()
-  unset(_inline_asm_archs)
-  unset(_inline_asm_x86_targets)
-  unset(_inline_asm_target)
-  unset(_inline_asm_mips_abi)
+  unset(_fcontext_archs)
+  unset(_fcontext_x86_targets)
+  unset(_fcontext_target)
+  unset(_fcontext_mips_abi)
 endif()
-
-# Enable the right assembler
-set(ASM_LANGUAGE)
-if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "fcontext")
-  if(BOOST_CONTEXT_ASSEMBLER STREQUAL gas OR BOOST_CONTEXT_ASSEMBLER STREQUAL armclang)
-    if(CMAKE_CXX_PLATFORM_ID MATCHES "Cygwin")
-      set(ASM_LANGUAGE ASM-ATT)
-    else()
-      set(ASM_LANGUAGE ASM)
-    endif()
-  elseif(BOOST_CONTEXT_ASSEMBLER STREQUAL armasm)
-    if(MSVC)
-      set(ASM_LANGUAGE ASM_MARMASM)
-    else()
-      set(ASM_LANGUAGE ASM_ARMASM)
-    endif()
-  else()
-    set(ASM_LANGUAGE ASM_MASM)
-  endif()
-endif()
-
-# Choose .asm sources
-
-if(BOOST_CONTEXT_BINARY_FORMAT STREQUAL mach-o)
-  set(BOOST_CONTEXT_BINARY_FORMAT macho)
-endif()
-
-set(_asm_suffix ${BOOST_CONTEXT_ARCHITECTURE}_${BOOST_CONTEXT_ABI}_${BOOST_CONTEXT_BINARY_FORMAT}_${BOOST_CONTEXT_ASSEMBLER}${BOOST_CONTEXT_ASM_SUFFIX})
-
-set(ASM_SOURCES
-  src/asm/make_${_asm_suffix}
-  src/asm/jump_${_asm_suffix}
-  src/asm/ontop_${_asm_suffix}
-)
-
-unset(_asm_suffix)
-
-#
 
 if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "fcontext")
-
-  set(IMPL_SOURCES ${ASM_SOURCES} src/fcontext.cpp)
-
-  if(BOOST_CONTEXT_ASSEMBLER STREQUAL masm)
-
-    set_property(SOURCE ${ASM_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "/nologo")
-
-    if(MSVC AND NOT(MSVC_VERSION LESS 1936) AND NOT(CMAKE_CXX_SIMULATE_VERSION))
-      set_property(SOURCE ${ASM_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "/quiet")
-    endif()
-
-    if(BOOST_CONTEXT_ARCHITECTURE STREQUAL i386)
-      set_property(SOURCE ${ASM_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "/safeseh")
-    endif()
-
-  # armasm doesn't support most of these options
-  elseif(NOT BOOST_CONTEXT_ASSEMBLER STREQUAL armasm) # masm
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-      set_property(SOURCE ${ASM_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "-x" "assembler-with-cpp")
-    elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-      set_property(SOURCE ${ASM_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "-Wno-unused-command-line-argument")
-    endif()
-  endif() # masm
-
-  enable_language(${ASM_LANGUAGE})
-  set_source_files_properties(${ASM_SOURCES} PROPERTIES LANGUAGE ${ASM_LANGUAGE})
-elseif(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
   set(IMPL_SOURCES src/fcontext.cpp)
 else()
   set(IMPL_SOURCES
@@ -334,9 +233,6 @@ target_link_libraries(boost_context
     Boost::smart_ptr
 )
 
-# ATTENTION. Some assemblers are picky to get --defsym,KEY=VALUE pairs where '=' is non-optional!
-# Be sure all defines have the '=' character. Overkill solution: always put '=' throughout this module.
-
 target_compile_definitions(boost_context
   PUBLIC BOOST_CONTEXT_NO_LIB=
   PRIVATE BOOST_CONTEXT_SOURCE=
@@ -354,10 +250,6 @@ endif()
 
 if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "winfib")
   target_compile_definitions(boost_context PUBLIC BOOST_USE_WINFIB=)
-endif()
-
-if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
-  target_compile_definitions(boost_context PUBLIC BOOST_USE_INLINE_ASM=)
 endif()
 
 if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/CMakeLists.txt")
