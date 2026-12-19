@@ -221,10 +221,10 @@ XCOFF and Mach-O is unchanged and preserves none of these registers.
 On ppc64 ELFv1 `make_fcontext()` also reserves the 16 bytes of the parameter save
 area where a context-function may keep its `transfer_t` argument, as code
 compiled by GCC does without optimization or when the function takes the address
-of its argument. Earlier versions of fcontext_t left these bytes out, so that
-such a context-function wrote 16 bytes above the top of the stack passed to
-`make_fcontext()`. `fiber` and `continuation` were not affected: they leave 64
-bytes between that top and their control structure.
+of its argument. The versions of fcontext_t in Boost 1.88 to 1.93 left these
+bytes out, so that such a context-function wrote 16 bytes above the top of the
+stack passed to `make_fcontext()`. `fiber` and `continuation` were not affected:
+they leave 64 bytes between that top and their control structure.
 
 
 
