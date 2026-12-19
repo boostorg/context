@@ -38,6 +38,13 @@ namespace ctx = boost::context;
 static std::size_t requested_size = 0;
 static int requests = 0;
 
+// map_shadow_stack is system call 453 on x86_64, i386 and x32 Linux (the x32 kernel headers
+// add __X32_SYSCALL_BIT, 0x40000000). The number itself is checked, not the
+// __NR_map_shadow_stack macro of the headers under test, so a wrong number fails the test.
+static bool is_map_shadow_stack( long number) {
+    return 453 == ( number & ~0x40000000L);
+}
+
 // libstdc++ and libc call syscall() too: everything but map_shadow_stack is forwarded
 extern "C" long syscall( long number, ...) noexcept {
     va_list ap;
@@ -45,7 +52,7 @@ extern "C" long syscall( long number, ...) noexcept {
     long a[6];
     for ( int i = 0; i < 6; ++i) a[i] = va_arg( ap, long);
     va_end( ap);
-    if ( __NR_map_shadow_stack == number) {
+    if ( is_map_shadow_stack( number) ) {
         requested_size = static_cast< std::size_t >( a[1]);
         ++requests;
         errno = ENOSYS;
