@@ -1050,7 +1050,7 @@ static inline __attribute__(( always_inline )) void trash_registers() {
 
 #endif
 
-#if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
+#if defined(__x86_64__) || defined(__i386__)
 
 // MXCSR bits 6-15: DAZ, exception masks, rounding control, FTZ; bits 0-5 are sticky flags
 // that any floating-point instruction may set
@@ -1469,6 +1469,52 @@ static void test_switch_in_transaction() {
     }
     BOOST_TEST_GE( 2 * jump, empty);
     BOOST_TEST_GE( 2 * ontop, empty);
+}
+
+// With BOOST_USE_TSX the contexts of a thread share MXCSR and the x87 control-word: a switch
+// neither saves nor loads them, so the resumed context goes on with the values that the
+// suspended one had, also when it runs for the first time, where a switch that loads them
+// would take the values that make_fcontext() stored. Both sides switch alternately with
+// jump_fcontext() and ontop_fcontext(), this function with jump, ontop, ontop, jump, the
+// other context with jump, ontop, jump, ontop, so that each pairing of the two is used.
+
+static ctx::transfer_t pass_through( ctx::transfer_t t) {
+    return t;
+}
+
+static ctx::fcontext_t switch_to( ctx::fcontext_t c, bool ontop) {
+    return ontop ? ctx::ontop_fcontext( c, nullptr, pass_through).fctx
+                 : ctx::jump_fcontext( c, nullptr).fctx;
+}
+
+static void shared_other( ctx::transfer_t t) {
+    for ( unsigned i = 0;; ++i) {
+        // the values that the resuming context set
+        BOOST_TEST_EQ( get_mxcsr(), main_mxcsr & mxcsr_control);
+        BOOST_TEST_EQ( get_cw(), main_cw);
+        set_mxcsr( other_mxcsr);
+        set_cw( other_cw);
+        t.fctx = switch_to( t.fctx, 1u == ( i & 1u) );
+    }
+}
+
+static void test_fp_control_shared() {
+    std::uint32_t const saved_mxcsr = get_mxcsr();
+    std::uint16_t const saved_cw = get_cw();
+    alignas(16) static char stack[ 64 * 1024];
+    // make_fcontext() stores the current values, which differ from those set below
+    ctx::fcontext_t c = ctx::make_fcontext(
+        stack + sizeof( stack), sizeof( stack), shared_other);
+    for ( int i = 0; i < 8; ++i) {
+        set_mxcsr( main_mxcsr);
+        set_cw( main_cw);
+        c = switch_to( c, 1 == ( i & 3) || 2 == ( i & 3) );
+        // the values that the other context set
+        BOOST_TEST_EQ( get_mxcsr(), other_mxcsr & mxcsr_control);
+        BOOST_TEST_EQ( get_cw(), other_cw);
+    }
+    set_mxcsr( saved_mxcsr);
+    set_cw( saved_cw);
 }
 
 #endif
@@ -1920,6 +1966,7 @@ int main() {
 #endif
 #if ( defined(__x86_64__) || defined(__i386__) ) && defined(BOOST_USE_TSX)
     test_switch_in_transaction();
+    test_fp_control_shared();
 #endif
 #if defined(__arm__) || ( defined(__aarch64__) && ! defined(__ILP32__) ) || defined(__mips__) || \
     defined(__riscv) || defined(__loongarch64)
