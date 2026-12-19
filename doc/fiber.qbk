@@ -45,8 +45,8 @@ yet returned, the stack is traversed in order to access the control structure
 (address stored at the first stack frame) and fiber's stack is deallocated via
 the __stack_allocator__.
 
-[note [link segmented ['Segmented stacks]] are supported by __fib__ using [link
-implementation ['ucontext_t]].]
+[note With `BOOST_USE_SEGMENTED_STACKS` __fib__ supports [link segmented
+['segmented stacks]]: the stack of a fiber grows on demand.]
 
 
 __fib__ represents a __fiber__; it contains the content of preserved registers
@@ -138,15 +138,14 @@ can be used to transfer exceptions between different fibers.
 
 [important Do not jump from inside a catch block.]
 
-With [link implementation ['fcontext_t]]
-and the C++ runtimes libstdc++ and libc++abi each __fib__ has an exception state
+With the C++ runtimes libstdc++ and libc++abi each __fib__ has an exception state
 of its own (`std::uncaught_exceptions()`, the exceptions being handled and, with
 the ARM EHABI, the exceptions whose cleanups are running): a fiber may be
 suspended in a destructor that runs during stack unwinding and be resumed
 later, also after other fibers have thrown and caught exceptions.
 A fiber that is suspended in such a destructor must be resumed and not be
-destroyed. __ucontext__ and other C++ runtimes share the
-exception state of the thread.
+destroyed. With other C++ runtimes the fibers share the exception state of the
+thread.
 
 If the copy or move of the __context_fn__ or of the __stack_allocator__ throws
 while a __fib__ is constructed, the constructor gives the stack back to the
@@ -402,31 +401,19 @@ The data (character) is transferred between the two fibers.
 
 
 [#implementation]
-[section Implementations: fcontext_t and ucontext_t]
+[section Implementation: fcontext_t]
 
-[heading fcontext_t]
-The implementation uses __fcontext__ per default. fcontext_t emits the context
-switch as GNU inline assembly at the call site (GCC 10 or newer or Clang 12 or
-newer), while `make_fcontext()` remains in the library; it is available on the
-targets listed in [link context.architectures Architectures]. It provides much
-better performance than __ucontext__ (the context switch takes two magnitudes of
-order less CPU cycles; see section [link performance ['performance]]).
+__fib__ is implemented with __fcontext__, which emits the context switch as GNU
+inline assembly at the call site (GCC 10 or newer or Clang 12 or newer), while
+`make_fcontext()` remains in the library; it is available on the targets listed
+in [link context.architectures Architectures].
 
 CET and Zicfiss shadow stacks are not supported (x86 code compiles with
 `-fcf-protection=full`, and `make_fcontext()` aborts at run time if the shadow
-stack is enabled; see [link context.requirements Requirements]);
-[link segmented ['Segmented stacks]] are supported only by __ucontext__.
+stack is enabled; see [link context.requirements Requirements]).
 
-[heading ucontext_t]
-As an alternative, [@https://en.wikipedia.org/wiki/Setcontext __ucontext__]
-can be used by compiling with `BOOST_USE_UCONTEXT` and b2 property
-`context-impl=ucontext`.
-__ucontext__ might be available on a broader range of POSIX-platforms but has
-some [link ucontext ['disadvantages]] (for instance deprecated since
-POSIX.1-2003, not C99 conform).
-
-[note __fib__ supports [link segmented ['Segmented stacks]] only with
-__ucontext__ as its implementation.]
+With `BOOST_USE_SEGMENTED_STACKS` each switch also switches the split-stack
+context of libgcc, so that __fib__ supports [link segmented ['segmented stacks]].
 
 [endsect]
 
@@ -515,9 +502,8 @@ __ucontext__ as its implementation.]
 (stack size == fixedsize_stack::traits::default_size()). The constructor with
 argument type `preallocated`, is used to create a user defined data
 [link ff_prealloc (for instance additional control structures)] on top of the
-stack. When the library is built with `BOOST_USE_SEGMENTED_STACKS` and the
-ucontext_t implementation, `segmented_stack` is the default stack allocator and
-may also be passed as `StackAlloc`.]]
+stack. When the library is built with `BOOST_USE_SEGMENTED_STACKS`,
+`segmented_stack` is the default stack allocator.]]
 ]
 
 [destructor_heading ff..destructor destructor]
@@ -564,9 +550,8 @@ suspended.]]
 [[Note:] [Because `*this` gets invalidated, `resume()` and `resume_with()` are rvalue-ref
 qualified and bind only to rvalues.]]
 [[Note:] [Function `fn` needs to return `fiber`.]]
-[[Note:] [`resume_with()` keeps a copy of `fn` (moved from an rvalue). With
-fcontext_t `fn` only has to be move-constructible; with
-__ucontext__ it has to be copy-constructible.]]
+[[Note:] [`resume_with()` keeps a copy of `fn` (moved from an rvalue); `fn` only
+has to be move-constructible.]]
 [[Note:] [The returned fiber indicates if the suspended fiber has
 terminated (return from context-function) via `bool operator()`.]]
 ]

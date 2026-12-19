@@ -49,10 +49,6 @@ supported). arm64 ILP32 (`-mabi=ilp32`) and the shadow call stack
 `-mbranch-protection=standard` the Guarded Control Stack must stay disabled at
 run time.
 
-[note If the architecture is not supported but the platform provides
-[link implementation __ucontext__], __boost_context__ should be
-compiled with `BOOST_USE_UCONTEXT` and b2 property `context-impl=ucontext`.]
-
 [section:crosscompiling Cross compiling]
 
 Cross compiling the library requires to specify the build properties
@@ -62,11 +58,9 @@ Cross compiling the library requires to specify the build properties
 
 [section:fcontext_b2 Building fcontext_t with b2]
 
-b2 property `context-impl=fcontext` selects the
-[link implementation ['fcontext_t]] implementation and is the default.
-It defines no macro; the switches are emitted from the headers included by
-`boost/context/detail/fcontext.hpp`.
-A native build needs no further property:
+The switches of [link implementation ['fcontext_t]] are emitted from the
+headers included by `boost/context/detail/fcontext.hpp`.
+A native build needs only the toolset:
 
 [pre
 b2 toolset=gcc --with-context
@@ -75,8 +69,9 @@ b2 toolset=gcc --with-context
 b2 deduces `architecture` and `address-model` from the compiler and derives
 `abi` and `binary-format` from `target-os`. The toolset has to be `gcc` or
 `clang` (including `clang-win`) with GCC 10 or newer or Clang 12 or newer,
-unless the table below says otherwise. MSVC `cl` and `segmented-stacks=on` are
-not supported; segmented stacks need `context-impl=ucontext`.
+unless the table below says otherwise. MSVC `cl` is not supported.
+`segmented-stacks=on` compiles with `-fsplit-stack` (GCC on Linux, Clang) and
+defines `BOOST_USE_SEGMENTED_STACKS` for [link segmented ['segmented stacks]].
 
 A cross build names the cross compiler in a toolset of `user-config.jam` and
 selects the target with the properties of the table:
@@ -168,11 +163,12 @@ takes `<triple>none`.
 
 The test suite builds its fcontext_t variants (`test_fiber_asm`, their
 `_debug` and `_space` variants, `test_fcontext_regs_tsx`, `test_inline_asm` and
-`test_inline_asm_compile_fail` in the test suites `minimal` and `fc`) with
-`context-impl=fcontext`, provided the compiler passes the platform probe
-`is_fcontext_supported`; otherwise b2 skips them and reports
-`fcontext_t (GNU inline assembly) : no`. Cross-built tests run through a
-launcher:
+`test_inline_asm_compile_fail` in the test suites `minimal` and `fc`) only if
+the compiler passes the platform probe `is_fcontext_supported`; otherwise b2
+skips them and reports `fcontext_t (GNU inline assembly) : no`.
+`test_fiber_segmented` runs `test_fiber.cpp` with `segmented-stacks=on` if
+additionally the probe `is_segmented_stack_supported` links and the C++ library
+is libstdc++. Cross-built tests run through a launcher:
 
 [pre
 b2 toolset=gcc-riscv64 target-os=linux architecture=riscv address-model=64 "testing.launcher=qemu-riscv64 -L /usr/riscv64-linux-gnu" libs/context/test//minimal libs/context/test//fc
@@ -192,9 +188,7 @@ runs on the resumed fiber. A switch that executes an instruction that aborts a
 transaction makes every such transaction fail. The Intel SDM lists x87 and MMX
 instructions and `vzeroupper` among the instructions that may always abort a
 transaction; on a Broadwell Xeon `fldcw` and `vzeroupper` do, `fldcw` even where
-it loads the value that the x87 control word already has. With
-`context-impl=ucontext` every switch sets the signal mask with a system call
-(`swapcontext()`), which aborts the transaction, so `htm=tsx` gains nothing there.
+it loads the value that the x87 control word already has.
 
 With `BOOST_USE_TSX` the x86 switches of fcontext_t therefore neither save nor
 load MXCSR and the x87 control word: the contexts of a thread share them, and a

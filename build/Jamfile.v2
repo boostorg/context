@@ -6,14 +6,11 @@
 #    (See accompanying file LICENSE_1_0.txt or copy at
 #          http://www.boost.org/LICENSE_1_0.txt)
 
-import-search /boost/config/checks ;
-
 import common ;
 import indirect ;
 import modules ;
 import os ;
 import toolset ;
-import config : requires ;
 import boost-context-features ;
 
 project
@@ -47,7 +44,6 @@ project
       <define>BOOST_CONTEXT_SOURCE
       <threading>multi
     : usage-requirements
-      <context-impl>ucontext:<define>BOOST_USE_UCONTEXT
       <link>shared:<define>BOOST_CONTEXT_DYN_LINK=1
       <define>BOOST_CONTEXT_NO_LIB=1
       <optimization>speed:<define>BOOST_DISABLE_ASSERTS
@@ -64,8 +60,7 @@ project
 # x86_64 SysV ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>64
       <architecture>x86
       <binary-format>elf
@@ -74,8 +69,7 @@ alias impl_sources
 # i386 SysV ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>32
       <architecture>x86
       <binary-format>elf
@@ -84,8 +78,7 @@ alias impl_sources
 # x86_64 x32 ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>x32
+    : <abi>x32
       <address-model>32
       <architecture>x86
       <binary-format>elf
@@ -94,8 +87,7 @@ alias impl_sources
 # x86_64 SysV Mach-O
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>64
       <architecture>x86
       <binary-format>mach-o
@@ -104,8 +96,7 @@ alias impl_sources
 # arm+x86 universal Mach-O
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <architecture>arm+x86
       <binary-format>mach-o
     ;
@@ -113,8 +104,7 @@ alias impl_sources
 # x86_64 MS PE (Windows and Cygwin)
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>ms
+    : <abi>ms
       <address-model>64
       <architecture>x86
       <binary-format>pe
@@ -123,8 +113,7 @@ alias impl_sources
 # i386 MS PE
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>ms
+    : <abi>ms
       <address-model>32
       <architecture>x86
       <binary-format>pe
@@ -133,8 +122,7 @@ alias impl_sources
 # ppc32 SysV ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>32
       <architecture>power
       <binary-format>elf
@@ -143,8 +131,7 @@ alias impl_sources
 # ppc64 SysV ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>64
       <architecture>power
       <binary-format>elf
@@ -153,8 +140,7 @@ alias impl_sources
 # ppc32 SysV XCOFF (AIX)
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>32
       <architecture>power
       <binary-format>xcoff
@@ -163,8 +149,7 @@ alias impl_sources
 # ppc64 SysV XCOFF (AIX)
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>64
       <architecture>power
       <binary-format>xcoff
@@ -173,8 +158,7 @@ alias impl_sources
 # ppc32 SysV Mach-O
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>32
       <architecture>power
       <binary-format>mach-o
@@ -184,8 +168,7 @@ alias impl_sources
 alias impl_sources
     : fcontext.cpp
       untested.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>64
       <architecture>power
       <binary-format>mach-o
@@ -194,8 +177,7 @@ alias impl_sources
 # riscv64 SysV ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>64
       <architecture>riscv
       <binary-format>elf
@@ -204,8 +186,7 @@ alias impl_sources
 # s390x SysV ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>64
       <architecture>s390x
       <binary-format>elf
@@ -214,8 +195,7 @@ alias impl_sources
 # sparc64 SysV ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>64
       <architecture>sparc
       <binary-format>elf
@@ -224,8 +204,7 @@ alias impl_sources
 # alpha SysV ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>64
       <architecture>alpha
       <binary-format>elf
@@ -234,8 +213,7 @@ alias impl_sources
 # loongarch64 SysV ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>sysv
+    : <abi>sysv
       <address-model>64
       <architecture>loongarch
       <binary-format>elf
@@ -244,8 +222,7 @@ alias impl_sources
 # mips32 o32 ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>o32
+    : <abi>o32
       <address-model>32
       <architecture>mips
       <binary-format>elf
@@ -254,8 +231,7 @@ alias impl_sources
 # mips64 n64 ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>n64
+    : <abi>n64
       <address-model>64
       <architecture>mips
       <binary-format>elf
@@ -264,8 +240,7 @@ alias impl_sources
 # arm64 AAPCS ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>aapcs
+    : <abi>aapcs
       <address-model>64
       <architecture>arm
       <binary-format>elf
@@ -274,8 +249,7 @@ alias impl_sources
 # arm AAPCS ELF
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>aapcs
+    : <abi>aapcs
       <address-model>32
       <architecture>arm
       <binary-format>elf
@@ -284,8 +258,7 @@ alias impl_sources
 # arm64 AAPCS Mach-O
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>aapcs
+    : <abi>aapcs
       <address-model>64
       <architecture>arm
       <binary-format>mach-o
@@ -294,30 +267,10 @@ alias impl_sources
 # arm64 AAPCS PE
 alias impl_sources
     : fcontext.cpp
-    : <context-impl>fcontext
-      <abi>aapcs
+    : <abi>aapcs
       <address-model>64
       <architecture>arm
       <binary-format>pe
-    ;
-
-# ucontext_t
-alias impl_sources
-    : fiber.cpp
-    : <context-impl>ucontext
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ]
     ;
 
 explicit impl_sources ;

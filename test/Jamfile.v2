@@ -32,23 +32,6 @@ project boost/context/test
     ;
 
 
-rule native-impl ( properties * )
-{
-    local result  ;
-    if ( <target-os>android in $(properties) ||
-         <target-os>darwin in $(properties) ||
-         <target-os>openbsd in $(properties) ||
-         <target-os>windows in $(properties) )
-    {
-        result = <build>no ;
-    }
-    else
-    {
-        result = <context-impl>ucontext ;
-    }
-    return $(result) ;
-}
-
 obj is_libstdcxx : is_libstdcxx.cpp ;
 explicit is_libstdcxx ;
 
@@ -81,7 +64,7 @@ local fcontext-cxx11-requires =
 # (libgcc): Clang accepts -fsplit-stack for targets whose libgcc has none, so the probe is
 # linked
 exe is_segmented_stack_supported : is_segmented_stack_supported.cpp
-    : <cxxflags>-fsplit-stack <context-impl>ucontext <segmented-stacks>on ;
+    : <cxxflags>-fsplit-stack <segmented-stacks>on ;
 explicit is_segmented_stack_supported ;
 
 local only-when-segmented-stack-is-available =
@@ -129,7 +112,6 @@ test-suite minimal :
 
 [ run test_fiber.cpp :
     : :
-    <context-impl>fcontext
     $(only-when-fcontext-is-supported)
     [ requires cxx11_auto_declarations
                cxx11_constexpr
@@ -148,7 +130,6 @@ test-suite minimal :
 
 [ run test_fiber.cpp :
     : :
-    <context-impl>fcontext
     <variant>debug
     $(only-when-fcontext-is-supported)
     $(fcontext-cxx11-requires)
@@ -156,7 +137,6 @@ test-suite minimal :
 
 [ run test_fiber.cpp :
     : :
-    <context-impl>fcontext
     <optimization>space
     $(only-when-fcontext-is-supported)
     $(fcontext-cxx11-requires)
@@ -164,39 +144,9 @@ test-suite minimal :
 
 [ run test_fiber.cpp :
     : :
-    <conditional>@native-impl
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ]
-    : test_fiber_native ]
-
-[ run test_fiber.cpp :
-    : :
-    <context-impl>ucontext
+    $(only-when-fcontext-is-supported)
     $(only-when-segmented-stack-is-available)
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ]
+    $(fcontext-cxx11-requires)
     : test_fiber_segmented ] ;
 
 
@@ -206,40 +156,34 @@ test-suite full :
 test-suite fc :
 [ run test_fcontext.cpp :
     : :
-    <context-impl>fcontext
     $(only-when-fcontext-is-supported)
     ]
 
 [ run test_fcontext.cpp :
     : :
-    <context-impl>fcontext
     <variant>debug
     $(only-when-fcontext-is-supported)
     : test_fcontext_debug ]
 
 [ run test_fcontext.cpp :
     : :
-    <context-impl>fcontext
     <optimization>space
     $(only-when-fcontext-is-supported)
     : test_fcontext_space ]
 
 [ run test_fcontext_regs.cpp :
     : :
-    <context-impl>fcontext
     $(only-when-fcontext-is-supported)
     ]
 
 [ run test_fcontext_regs.cpp :
     : :
-    <context-impl>fcontext
     <variant>debug
     $(only-when-fcontext-is-supported)
     : test_fcontext_regs_debug ]
 
 [ run test_fcontext_regs.cpp :
     : :
-    <context-impl>fcontext
     <optimization>space
     $(only-when-fcontext-is-supported)
     : test_fcontext_regs_space ]
@@ -248,52 +192,44 @@ test-suite fc :
 # preserve what the ABI requires and must not abort an RTM transaction they run in
 [ run test_fcontext_regs.cpp :
     : :
-    <context-impl>fcontext
     <htm>tsx
     $(only-when-fcontext-is-supported)
     : test_fcontext_regs_tsx ]
 
 [ run test_inline_asm.cpp :
     : :
-    <context-impl>fcontext
     $(only-when-fcontext-is-supported)
     : test_inline_asm ]
 
 [ run test_inline_asm.cpp :
     : :
-    <context-impl>fcontext
     <variant>debug
     $(only-when-fcontext-is-supported)
     : test_inline_asm_debug ]
 
 [ run test_inline_asm.cpp :
     : :
-    <context-impl>fcontext
     <optimization>space
     $(only-when-fcontext-is-supported)
     : test_inline_asm_space ]
 
 [ compile-fail test_inline_asm_compile_fail.cpp :
-    <context-impl>fcontext
     $(only-when-fcontext-is-supported)
     : test_inline_asm_compile_fail ]
 
 [ run test_fp_terminator.cpp :
     : :
-    <context-impl>fcontext
     $(only-when-fcontext-is-supported)
     : test_fp_terminator ]
 
 [ run test_fp_terminator.cpp :
     : :
-    <context-impl>fcontext
     <variant>debug
     $(only-when-fcontext-is-supported)
     : test_fp_terminator_debug ]
 
 [ run test_fp_terminator.cpp :
     : :
-    <context-impl>fcontext
     <optimization>space
     $(only-when-fcontext-is-supported)
     : test_fp_terminator_space ] ;

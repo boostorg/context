@@ -216,14 +216,21 @@ Class __segmented__ models the __stack_allocator_concept__.
 In contrast to __protected_fixedsize__ and __fixedsize__ it creates a
 stack which grows on demand.
 
-[note Segmented stacks are currently only supported by [*gcc] from version
-[*4.7] [*clang] from version [*3.4] onwards. In order to use a
-__segmented_stack__ __boost_context__ must be built with
-property `segmented-stacks`, e.g. [*toolset=gcc segmented-stacks=on] and
-applying `BOOST_USE_SEGMENTED_STACKS` at b2/bjam command line.]
+[note Segmented stacks need GCC or Clang with `-fsplit-stack` and the split-stack
+functions of libgcc. In order to use a __segmented_stack__ __boost_context__ must
+be built with property `segmented-stacks`, e.g. [*toolset=gcc segmented-stacks=on],
+which compiles with `-fsplit-stack` and defines `BOOST_USE_SEGMENTED_STACKS`.]
 
-[note Segmented stacks are supported by __fib__ only with
-[link implementation __ucontext__].]
+With `BOOST_USE_SEGMENTED_STACKS` a fiber switch also switches the split-stack
+context of libgcc: the stack segments and the guard that the prologue of a function
+compiled with `-fsplit-stack` compares the stack pointer with (two calls into
+libgcc per switch). So a fiber on a __segmented_stack__ grows its stack wherever it
+was suspended, resumed or unwound, also in another thread.
+`BOOST_USE_SEGMENTED_STACKS` has to be defined for every translation unit that
+switches contexts. The stack of a fiber with another stack allocator does not
+grow. Functions compiled without `-fsplit-stack`, for instance in the C and C++
+runtime libraries, do not check the stack: they run in the space left in the
+current segment (the gold linker can give such calls a larger stack).
 
         #include <boost/context/segmented_stack.hpp>
 
@@ -384,11 +391,10 @@ compiled with `valgrind=on`.
 
 [section:sanitizers Support for sanitizers]
 
-Sanitizers (GCC/Clang) are confused by the stack switches.
-The library is required to be compiled with property (b2 command-line)
-`context-impl=ucontext` and compilers sanitizer options.
-Users must define `BOOST_USE_ASAN` before including any Boost.Context headers
-when linking against Boost binaries.
+Sanitizers (GCC/Clang) are confused by the stack switches: fcontext_t does not
+annotate them (for example with `__sanitizer_start_switch_fiber()`), so
+AddressSanitizer may report false positives for code that runs on the stack of
+a fiber.
 
 [endsect]
 

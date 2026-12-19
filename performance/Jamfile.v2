@@ -33,8 +33,7 @@ explicit is_fcontext_supported ;
 exe fibonacci_fcontext
     : fibonacci.cpp
       /boost/context//boost_context
-    : <context-impl>fcontext
-      [ check-target-builds is_fcontext_supported "fcontext_t (GNU inline assembly)" : : <build>no ]
+    : [ check-target-builds is_fcontext_supported "fcontext_t (GNU inline assembly)" : : <build>no ]
     ;
 
 # stackless: C++20 coroutines

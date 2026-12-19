@@ -198,11 +198,7 @@ static void solve_generator( int n, digest & d) {
 
 namespace ctx = boost::context;
 
-#if defined(BOOST_USE_UCONTEXT)
-static char const * const generator_name = "boost::context::fiber, ucontext_t (stackful)";
-#else
 static char const * const generator_name = "boost::context::fiber, fcontext_t (stackful)";
-#endif
 
 // every generator runs on the same stack, as if a pool handed it out: allocating a stack
 // for each run would dominate the time of small n

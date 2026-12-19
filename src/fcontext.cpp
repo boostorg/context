@@ -1429,7 +1429,7 @@ fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) 
 }}}
 
 #else
-# error "fcontext_t: unsupported architecture; use context-impl=ucontext where available"
+# error "fcontext_t: unsupported architecture"
 #endif
 
 #endif

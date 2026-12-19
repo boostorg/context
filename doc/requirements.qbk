@@ -7,9 +7,8 @@
 
 [section:requirements Requirements]
 
-If __boost_context__ uses fcontext_t (the default) as its implementation,
-it must be built for the particular compiler(s) and CPU architecture(s)
-being targeted.
+__boost_context__ must be built for the particular compiler(s) and CPU
+architecture(s) being targeted.
 Using [link implementation ['fcontext_t]], __boost_context__ emits the context
 switch as GNU inline assembly at the call site (in the headers) and requires
 GCC 10 or newer or Clang 12 or newer; `make_fcontext()` is compiled into the
@@ -43,9 +42,8 @@ newer, including Open XL) and Darwin Mach-O (GCC only, untested); x86_64,
 arm64 (Clang only) and the arm+x86 universal build on Apple Mach-O; x86_64 and
 i386 MS ABI and arm64 AAPCS (Clang only) on Windows PE; and x86_64 MS ABI on
 Cygwin PE. The ppc32+ppc64 universal Mach-O build, i386 and arm32 Mach-O, arm32
-PE and MSVC `cl` are not supported by fcontext_t; `ucontext_t` is available as
-an alternative where the platform provides it. The b2 properties and compiler
-options of each target are listed in
+PE and MSVC `cl` are not supported. The b2 properties and compiler options of
+each target are listed in
 [link context.architectures.fcontext_b2 Building fcontext_t with b2].
 
 CET shadow stacks are not supported: the switch does not maintain the shadow
@@ -55,8 +53,8 @@ enable CET by default still compile), and `make_fcontext()` aborts the process
 if the shadow stack is enabled at run time (x86_64, and i386 on ELF). Nor are
 Zicfiss shadow stacks: riscv64 code compiled with `-fcf-protection=return` or
 `-fcf-protection=full` for Zicfiss is rejected at compile time.
-[link segmented ['Segmented stacks]] are not supported with fcontext_t; they
-need `context-impl=ucontext`.
+[link segmented ['Segmented stacks]] (`BOOST_USE_SEGMENTED_STACKS`) need GCC or
+Clang with `-fsplit-stack` and the split-stack functions of libgcc.
 
 On x86 the inlined switch declares the registers of ISA extensions as clobbered
 (APX `r16`-`r31`, AVX-512 `xmm16`-`xmm31` and `k0`-`k7`, MMX, and SSE on i386).
@@ -99,12 +97,7 @@ inserts instructions into it (`-Wa,-mfix-loongson2f-jump`) stops the build with
 an error.
 
 Because this library uses C++11 extensively, it requires a compatible compiler.
-The fcontext_t implementation requires the GCC or Clang versions listed above;
-`ucontext_t` needs a compiler that supports the following language features:
-auto declarations, constexpr, defaulted functions, final, hdr thread, hdr tuple,
-lambdas, noexcept, nullptr, rvalue references, template aliases, thread local
-and variadic templates. Known minimum working versions for that implementation
-are GCC 4.8 (with -std=c++11) and Clang 3.4 (with -std=c++11).
+The fcontext_t implementation requires the GCC or Clang versions listed above.
 
 [section:cmake CMake build options]
 
@@ -113,17 +106,9 @@ The CMake build uses cache variables that correspond to the b2 properties:
 [table CMake cache variables
     [[Variable] [Values] [Meaning]]
     [
-        [`BOOST_CONTEXT_IMPLEMENTATION`]
-        [`fcontext`, `ucontext`]
-        [context-switch implementation; defaults to `fcontext` (`ucontext` on
-        e2k). `ucontext` defines `BOOST_USE_UCONTEXT` for the library and its
-        consumers.]
-    ]
-    [
         [`BOOST_CONTEXT_ARCHITECTURE`]
-        [`alpha`, `arm`, `arm64`, `e2k`, `loongarch64`, `mips32`, `mips64`,
-        `ppc32`, `ppc64`, `riscv64`, `s390x`, `sparc64`, `i386`, `x86_64`,
-        `combined`]
+        [`alpha`, `arm`, `arm64`, `loongarch64`, `mips32`, `mips64`, `ppc32`,
+        `ppc64`, `riscv64`, `s390x`, `sparc64`, `i386`, `x86_64`, `combined`]
         [target architecture; deduced from `CMAKE_SYSTEM_PROCESSOR` and the
         pointer size when not set]
     ]
@@ -141,14 +126,13 @@ The CMake build uses cache variables that correspond to the b2 properties:
 
 The defaults are deduced from the platform and compiler. A cross build sets
 `BOOST_CONTEXT_ARCHITECTURE`, `BOOST_CONTEXT_BINARY_FORMAT` and
-`BOOST_CONTEXT_ABI` explicitly.
-`BOOST_CONTEXT_IMPLEMENTATION=fcontext` validates the selected target and
+`BOOST_CONTEXT_ABI` explicitly. CMake validates the selected target and
 compiler combination and requires GCC or Clang.
 
 The remaining build options have no CMake cache variable and have to be defined
 for the library and its consumers manually, for example through `CMAKE_CXX_FLAGS`
-or `target_compile_definitions`: `BOOST_USE_SEGMENTED_STACKS`,
-`BOOST_USE_VALGRIND`, `BOOST_USE_ASAN`, `BOOST_USE_TSX` and
+or `target_compile_definitions`: `BOOST_USE_SEGMENTED_STACKS` (together with
+`-fsplit-stack`), `BOOST_USE_VALGRIND`, `BOOST_USE_TSX` and
 `BOOST_CONTEXT_TLS_STACK_PROTECTOR`.
 
 [endsect]

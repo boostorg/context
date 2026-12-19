@@ -32,6 +32,10 @@ void __splitstack_resetcontext( void * [BOOST_CONTEXT_SEGMENTS]);
 
 void __splitstack_block_signals_context( void * [BOOST_CONTEXT_SEGMENTS],
                                          int * new_value, int * old_value);
+
+void __splitstack_getcontext( void * [BOOST_CONTEXT_SEGMENTS]);
+
+void __splitstack_setcontext( void * [BOOST_CONTEXT_SEGMENTS]);
 }
 
 namespace boost {

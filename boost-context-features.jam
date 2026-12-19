@@ -112,12 +112,3 @@ feature.feature abi
    : propagated
    ;
 feature.set-default abi : sysv ;
-
-feature.feature context-impl
-    : fcontext
-      ucontext
-    : propagated
-      composite
-    ;
-feature.set-default context-impl : fcontext ;
-feature.compose <context-impl>ucontext : <define>BOOST_USE_UCONTEXT ;

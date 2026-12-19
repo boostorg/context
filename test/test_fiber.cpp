@@ -10,6 +10,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <sstream>
@@ -284,7 +286,6 @@ void test_ontop() {
     }
 }
 
-#if ! defined(BOOST_USE_UCONTEXT)
 struct move_only_ontop {
     std::unique_ptr< int >  p;
     int                 &   value;
@@ -312,7 +313,6 @@ void test_ontop_move_only() {
     BOOST_CHECK( ! f);
     BOOST_CHECK_EQUAL( value, 7);
 }
-#endif
 
 void test_compare() {
     auto fn = [](ctx::fiber && f) { return std::move( f); };
@@ -643,7 +643,7 @@ void test_throwing_copy() {
     BOOST_CHECK_EQUAL( stacks_deallocated, 2);
 }
 
-#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE) && ! defined(BOOST_USE_UCONTEXT)
+#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
 struct resume_in_destructor {
     ctx::fiber  &   f;
 
@@ -698,7 +698,7 @@ void test_switch_in_cleanups() {
     BOOST_CHECK( b_caught);
 }
 
-// with libstdc++ and libc++abi, each fiber_fcontext fiber has an exception state of its own
+// with libstdc++ and libc++abi, each fiber has an exception state of its own
 void test_uncaught_exceptions_unwinding() {
     struct scope_test {
         int &i_;
@@ -777,6 +777,196 @@ void test_uncaught_exceptions_other_thread() {
 }
 #endif
 
+#if defined(BOOST_USE_SEGMENTED_STACKS)
+// the split-stack context of libgcc: the stack segments, the current segment and the
+// guard that the prologue of a function compiled with -fsplit-stack compares the stack
+// pointer with
+struct split_stack {
+    void    *   segments;
+    void    *   current;
+    void    *   guard;
+
+    static split_stack get() {
+        void * ss[ BOOST_CONTEXT_SEGMENTS];
+        __splitstack_getcontext( ss);
+        return { ss[ 0], ss[ 1], ss[ 3] };
+    }
+
+    // the first segment of a context that started without one is allocated when its
+    // stack grows for the first time
+    bool operator==( split_stack const& other) const {
+        return current == other.current && guard == other.guard;
+    }
+};
+
+char * volatile segmented_sink = nullptr;
+int segmented_frames = 0;
+
+struct segmented_frame {
+    ~segmented_frame() {
+        ++segmented_frames;
+    }
+};
+
+// Every frame keeps 4 kB on the stack, so on a segmented stack that starts with 16 kB
+// the recursion continues on further segments. The sum is wrong if a frame was
+// overwritten.
+BOOST_NOINLINE int segmented_recursion( int n, std::function< void() > const& bottom) {
+    segmented_frame frame;
+    char buf[ 4 * 1024];
+    std::memset( buf, n, sizeof( buf));
+    segmented_sink = buf;
+    const int sum = 0 < n ? segmented_recursion( n - 1, bottom) : ( bottom(), 0);
+    for ( char c : buf) {
+        if ( static_cast< char >( n) != c) {
+            return -100000;
+        }
+    }
+    return sum + n;
+}
+
+// a fiber runs in the split-stack context of its stack; suspended on a later segment
+// it gets its split-stack context back when it is resumed, and so does the context
+// that resumed it
+void test_segmented_stack() {
+    split_stack const main_state = split_stack::get();
+    auto fn = []( int & sum, int n, ctx::stack_context const& sctx) {
+        return [&sum,n,&sctx]( ctx::fiber && m) {
+            // starts on the first segment of its stack, with its guard
+            split_stack const start = split_stack::get();
+            BOOST_CHECK( start.segments == sctx.segments_ctx[ 0]);
+            BOOST_CHECK( start.guard == sctx.segments_ctx[ 3]);
+            sum = segmented_recursion( n, [&m,&sctx]{
+                split_stack const state = split_stack::get();
+                BOOST_CHECK( state.segments == sctx.segments_ctx[ 0]);
+                BOOST_CHECK( state.current != sctx.segments_ctx[ 0]);
+                m = std::move( m).resume();
+                BOOST_CHECK( split_stack::get() == state);
+                // grows on from the segment it was suspended on
+                BOOST_CHECK_EQUAL( segmented_recursion( 32, []{}), 32 * 33 / 2);
+            });
+            return std::move( m);
+        };
+    };
+    ctx::segmented_stack salloc( 16 * 1024);
+    ctx::stack_context sctx1 = salloc.allocate();
+    ctx::stack_context sctx2 = salloc.allocate();
+    int sum1 = 0;
+    int sum2 = 0;
+    ctx::fiber f1{ std::allocator_arg, ctx::preallocated( sctx1.sp, sctx1.size, sctx1), salloc,
+                   fn( sum1, 64, sctx1) };
+    ctx::fiber f2{ std::allocator_arg, ctx::preallocated( sctx2.sp, sctx2.size, sctx2), salloc,
+                   fn( sum2, 96, sctx2) };
+    f1 = std::move( f1).resume();
+    BOOST_CHECK( split_stack::get() == main_state);
+    f2 = std::move( f2).resume();
+    BOOST_CHECK( split_stack::get() == main_state);
+    f1 = std::move( f1).resume();
+    f2 = std::move( f2).resume();
+    BOOST_CHECK( ! f1);
+    BOOST_CHECK( ! f2);
+    BOOST_CHECK_EQUAL( sum1, 64 * 65 / 2);
+    BOOST_CHECK_EQUAL( sum2, 96 * 97 / 2);
+    BOOST_CHECK( split_stack::get() == main_state);
+}
+
+// a function passed to resume_with() runs on top of the fiber in the split-stack
+// context of the fiber and grows its stack
+void test_segmented_stack_resume_with() {
+    split_stack const main_state = split_stack::get();
+    void * segments = nullptr;
+    int sum = 0;
+    ctx::fiber f{ std::allocator_arg, ctx::segmented_stack( 16 * 1024),
+        [&segments]( ctx::fiber && m) {
+            segments = split_stack::get().segments;
+            m = std::move( m).resume();
+            return std::move( m);
+        }};
+    f = std::move( f).resume();
+    f = std::move( f).resume_with( [&segments,&sum]( ctx::fiber && m) {
+        BOOST_CHECK( split_stack::get().segments == segments);
+        sum = segmented_recursion( 64, []{});
+        return std::move( m);
+    });
+    BOOST_CHECK( ! f);
+    BOOST_CHECK( nullptr != segments);
+    BOOST_CHECK_EQUAL( sum, 64 * 65 / 2);
+    BOOST_CHECK( split_stack::get() == main_state);
+}
+
+// a fiber suspended on a later segment of its stack is unwound, and an exception
+// crosses segments
+void test_segmented_stack_unwind() {
+    split_stack const main_state = split_stack::get();
+    segmented_frames = 0;
+    {
+        ctx::fiber f{ std::allocator_arg, ctx::segmented_stack( 16 * 1024),
+            []( ctx::fiber && m) {
+                segmented_recursion( 64, [&m]{ m = std::move( m).resume(); });
+                return std::move( m);
+            }};
+        f = std::move( f).resume();
+        BOOST_CHECK( f);
+    }
+    BOOST_CHECK_EQUAL( segmented_frames, 65);
+    BOOST_CHECK( split_stack::get() == main_state);
+    segmented_frames = 0;
+    bool caught = false;
+    ctx::fiber{ std::allocator_arg, ctx::segmented_stack( 16 * 1024),
+        [&caught]( ctx::fiber && m) {
+            try {
+                segmented_recursion( 64, []{ throw std::runtime_error( "bottom"); });
+            } catch ( std::runtime_error const&) {
+                caught = true;
+            }
+            return std::move( m);
+        }}.resume();
+    BOOST_CHECK( caught);
+    BOOST_CHECK_EQUAL( segmented_frames, 65);
+    BOOST_CHECK( split_stack::get() == main_state);
+}
+
+// a fiber suspended on a later segment of its stack is finished by another thread
+void test_segmented_stack_other_thread() {
+    int sum = 0;
+    ctx::fiber f{ std::allocator_arg, ctx::segmented_stack( 16 * 1024),
+        [&sum]( ctx::fiber && m) {
+            sum = segmented_recursion( 64, [&m]{
+                split_stack const state = split_stack::get();
+                m = std::move( m).resume();
+                BOOST_CHECK( split_stack::get() == state);
+                // resumed by the other thread, grows on in that thread
+                BOOST_CHECK_EQUAL( segmented_recursion( 32, []{}), 32 * 33 / 2);
+            });
+            return std::move( m);
+        }};
+    f = std::move( f).resume();
+    std::thread t{ [&f]() {
+        split_stack const thread_state = split_stack::get();
+        f = std::move( f).resume();
+        BOOST_CHECK( split_stack::get() == thread_state);
+    }};
+    t.join();
+    BOOST_CHECK( ! f);
+    BOOST_CHECK_EQUAL( sum, 64 * 65 / 2);
+}
+
+// a fiber with another stack allocator runs without the stack checks of -fsplit-stack:
+// its stack does not grow
+void test_segmented_stack_fixedsize() {
+    split_stack const main_state = split_stack::get();
+    int sentinel = 0;
+    void * guard = & sentinel;
+    ctx::fiber{ std::allocator_arg, ctx::fixedsize_stack(),
+        [&guard]( ctx::fiber && m) {
+            guard = split_stack::get().guard;
+            return std::move( m);
+        }}.resume();
+    BOOST_CHECK( nullptr == guard);
+    BOOST_CHECK( split_stack::get() == main_state);
+}
+#endif
+
 int main()
 {
     test_move();
@@ -786,9 +976,7 @@ int main()
     test_stacked();
     test_prealloc();
     test_ontop();
-#if ! defined(BOOST_USE_UCONTEXT)
     test_ontop_move_only();
-#endif
     test_compare();
     test_ontop_exception();
     test_termination1();
@@ -802,10 +990,17 @@ int main()
     test_badcatch();
     test_uncaught_exceptions();
     test_throwing_copy();
-#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE) && ! defined(BOOST_USE_UCONTEXT)
+#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
     test_switch_in_cleanups();
     test_uncaught_exceptions_unwinding();
     test_uncaught_exceptions_other_thread();
+#endif
+#if defined(BOOST_USE_SEGMENTED_STACKS)
+    test_segmented_stack();
+    test_segmented_stack_resume_with();
+    test_segmented_stack_unwind();
+    test_segmented_stack_other_thread();
+    test_segmented_stack_fixedsize();
 #endif
 
     return boost::report_errors();

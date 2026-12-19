@@ -56,7 +56,7 @@
 #elif defined(__arm__)
 # include <boost/context/detail/fcontext_arm_aapcs_elf_inline.hpp>
 #else
-# error "fcontext_t: unsupported architecture; use context-impl=ucontext where available"
+# error "fcontext_t: unsupported architecture"
 #endif
 #elif defined(__APPLE__) && defined(__MACH__) && defined(__aarch64__) && ! defined(__ILP32__)
 # include <boost/context/detail/fcontext_arm64_aapcs_macho_inline.hpp>
@@ -77,7 +77,7 @@
 #elif defined(_WIN32) && defined(__i386__)
 # include <boost/context/detail/fcontext_i386_ms_pe_inline.hpp>
 #else
-# error "fcontext_t: unsupported platform; use context-impl=ucontext where available"
+# error "fcontext_t: unsupported platform"
 #endif
 
 namespace boost {
