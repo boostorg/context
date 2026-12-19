@@ -17,11 +17,14 @@ import config : requires ;
 
 project boost/context/performance
     : requirements
+      # compiled as C++23 (-std=c++23); clang-win passes the option to clang-cl as
+      # /clang:-std=c++23
+      <cxxstd>23
+      <toolset>clang-win:<cxxflags>/clang:-std=c++23
       <link>static
       <optimization>speed
       <threading>multi
       <variant>release
-      <define>BOOST_DISABLE_ASSERTS
     ;
 
 # architecture and address-model are not known yet when a <conditional> rule runs for a
@@ -36,10 +39,17 @@ exe fibonacci_fcontext
     : [ check-target-builds is_fcontext_supported "fcontext_t (GNU inline assembly)" : : <build>no ]
     ;
 
-# stackless: C++20 coroutines
-exe fibonacci_coroutine
+# stackless: C++20 coroutines; both programs compile fibonacci.cpp with the same
+# properties except a define, so this one needs an obj target of its own name (one shared
+# fibonacci.o was linked into both)
+obj fibonacci_coroutine_obj
     : fibonacci.cpp
-    : <cxxstd>20
-      <define>FIBONACCI_CXX20_COROUTINE
+    : <define>FIBONACCI_CXX20_COROUTINE
       [ requires cxx20_hdr_coroutine ]
+    ;
+explicit fibonacci_coroutine_obj ;
+
+exe fibonacci_coroutine
+    : fibonacci_coroutine_obj
+    : [ requires cxx20_hdr_coroutine ]
     ;

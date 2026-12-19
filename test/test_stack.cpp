@@ -18,8 +18,7 @@
 #include <thread>
 #include <vector>
 
-#include <boost/config.hpp>
-#include <boost/core/lightweight_test.hpp>
+#include "check.hpp"
 
 #include <boost/context/pooled_fixedsize_stack.hpp>
 #include <boost/context/protected_fixedsize_stack.hpp>
@@ -69,7 +68,7 @@ void test_pooled_threads() {
     }
     go = true;
     for ( std::thread & t : ts) t.join();
-    BOOST_TEST_EQ( errors.load(), 0);
+    CHECK_EQUAL( errors.load(), 0);
 }
 
 #if defined(TEST_GUARD_PAGE_FAILURE)
@@ -95,9 +94,9 @@ void test_guard_page_failure() {
     ctx::protected_fixedsize_stack salloc;
     munmaps = 0;
     ctx::stack_context sctx = salloc.allocate();
-    BOOST_TEST( nullptr != sctx.sp);
+    CHECK( nullptr != sctx.sp);
     salloc.deallocate( sctx);
-    BOOST_TEST_EQ( munmaps, 1);
+    CHECK_EQUAL( munmaps, 1);
 
     munmaps = 0;
     fail_mprotect = true;
@@ -108,8 +107,8 @@ void test_guard_page_failure() {
         thrown = true;
     }
     fail_mprotect = false;
-    BOOST_TEST( thrown);
-    BOOST_TEST_EQ( munmaps, 1);
+    CHECK( thrown);
+    CHECK_EQUAL( munmaps, 1);
 }
 #endif
 
@@ -118,5 +117,5 @@ int main() {
 #if defined(TEST_GUARD_PAGE_FAILURE)
     test_guard_page_failure();
 #endif
-    return boost::report_errors();
+    return test::report_errors();
 }

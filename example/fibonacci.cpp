@@ -6,7 +6,6 @@
 
 #include <cstdlib>
 #include <iostream>
-#include <memory>
 
 #include <boost/context/fiber.hpp>
 

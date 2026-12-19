@@ -6,17 +6,12 @@
 
 #include <cstdlib>
 #include <iostream>
-#include <memory>
 
 #include <boost/context/fiber.hpp>
 
 namespace ctx = boost::context;
 
-#ifdef BOOST_MSVC //MS VisualStudio
-__declspec(noinline) void access( char *buf);
-#else // GCC
-void access( char *buf) __attribute__ ((noinline));
-#endif
+[[gnu::noinline]] void access( char *buf);
 void access( char *buf) {
   buf[0] = '\0';
 }

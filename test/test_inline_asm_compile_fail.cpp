@@ -23,8 +23,8 @@
 
 // Pre-include the configuration headers so the mutated architecture macros are only
 // observed by the inline assembly guards, not by the platform standard library.
-#include <boost/config.hpp>
-#include <boost/cstdint.hpp>
+#include <cstddef>
+#include <cstdint>
 #include <boost/context/detail/config.hpp>
 
 #if defined(__ELF__)

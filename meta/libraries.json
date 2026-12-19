@@ -4,7 +4,7 @@
     "authors": [
         "Oliver Kowalke"
     ],
-    "description": "(C++11) Context switching library.",
+    "description": "(C++23) Context switching library.",
     "category": [
         "Concurrent",
         "System"
@@ -12,5 +12,5 @@
     "maintainers": [
         "Oliver Kowalke <oliver.kowalke -at- gmail.com>"
     ],
-    "cxxstd": "11"
+    "cxxstd": "23"
 }

@@ -9,46 +9,21 @@
 
 #include <boost/context/detail/config.hpp>
 
-#include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <exception>
 #include <functional>
 #include <memory>
 #include <ostream>
-#include <tuple>
 #include <utility>
 
-#include <boost/assert.hpp>
-#include <boost/config.hpp>
-#include <boost/intrusive_ptr.hpp>
-#include <boost/core/ignore_unused.hpp>
-
-#if defined(BOOST_NO_CXX14_STD_EXCHANGE)
-#include <boost/context/detail/exchange.hpp>
-#endif
-#if defined(BOOST_NO_CXX17_STD_INVOKE)
-#include <boost/context/detail/invoke.hpp>
-#endif
 #include <boost/context/detail/disable_overload.hpp>
 #include <boost/context/detail/exception.hpp>
 #include <boost/context/detail/fcontext.hpp>
-#include <boost/context/detail/tuple.hpp>
 #include <boost/context/fixedsize_stack.hpp>
-#include <boost/context/flags.hpp>
 #include <boost/context/preallocated.hpp>
 #include <boost/context/segmented_stack.hpp>
 #include <boost/context/stack_context.hpp>
-
-#ifdef BOOST_HAS_ABI_HEADERS
-# include BOOST_ABI_PREFIX
-#endif
-
-#if defined(BOOST_MSVC)
-# pragma warning(push)
-# pragma warning(disable: 4702)
-#endif
 
 // libstdc++ and libc++abi (also libcxxrt) keep the exception state of a thread in
 // __cxa_eh_globals; not with the Microsoft C++ ABI
@@ -108,7 +83,7 @@ public:
     manage_exception_state() noexcept {
         __cxa_eh_globals * globals = eh_globals();
         exception_state_ = * globals;
-        if ( BOOST_UNLIKELY( ! empty() ) ) {
+        if ( ! empty() ) [[unlikely]] {
             globals->caughtExceptions = nullptr;
             globals->uncaughtExceptions = 0;
 #if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
@@ -118,7 +93,7 @@ public:
     }
 
     ~manage_exception_state() {
-        if ( BOOST_UNLIKELY( ! empty() ) ) {
+        if ( ! empty() ) [[unlikely]] {
             __cxa_eh_globals * globals = eh_globals();
             globals->caughtExceptions = exception_state_.caughtExceptions;
             globals->uncaughtExceptions += exception_state_.uncaughtExceptions;
@@ -177,14 +152,14 @@ namespace detail {
 // it is suspended and installs it again when it is resumed, before the function
 // passed with the switch runs on top of it. A context that is not resumed again (the
 // end of fiber_entry()) can switch without it.
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 transfer_t fiber_switch( fcontext_t const to, void * vp, transfer_t (* fn)( transfer_t) ) {
     void * ss[ BOOST_CONTEXT_SEGMENTS];
     __splitstack_getcontext( ss);
     void * const fctx = inline_switch( to, vp, fn);
     __splitstack_setcontext( ss);
     transfer_t t = { fctx, vp };
-    if ( BOOST_UNLIKELY( nullptr != fn) ) {
+    if ( nullptr != fn) [[unlikely]] {
         t = fn( t);
     }
     return t;
@@ -192,7 +167,7 @@ transfer_t fiber_switch( fcontext_t const to, void * vp, transfer_t (* fn)( tran
 
 // Starts a new context, which takes its record in fiber_entry() and switches back.
 // fiber_entry() has to run in the split-stack context of the new stack.
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 fcontext_t fiber_start( fcontext_t const fctx, void * record, stack_context & sctx) {
     void * ss[ BOOST_CONTEXT_SEGMENTS];
     __splitstack_getcontext( ss);
@@ -202,12 +177,12 @@ fcontext_t fiber_start( fcontext_t const fctx, void * record, stack_context & sc
     return started;
 }
 #else
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 transfer_t fiber_switch( fcontext_t const to, void * vp, transfer_t (* fn)( transfer_t) ) {
     return switch_fcontext( to, vp, fn);
 }
 
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 fcontext_t fiber_start( fcontext_t const fctx, void * record, stack_context &) {
     return jump_fcontext( fctx, record).fctx;
 }
@@ -231,8 +206,8 @@ template< typename Rec >
 void fiber_entry( transfer_t t) noexcept {
     // transfer control structure to the context-stack
     Rec * rec = static_cast< Rec * >( t.data);
-    BOOST_ASSERT( nullptr != t.fctx);
-    BOOST_ASSERT( nullptr != rec);
+    assert( nullptr != t.fctx);
+    assert( nullptr != rec);
     try {
         // jump back to `create_context()`
         t = fiber_switch( t.fctx, nullptr, nullptr);
@@ -241,25 +216,21 @@ void fiber_entry( transfer_t t) noexcept {
     } catch ( forced_unwind const& ex) {
         t = { ex.fctx, nullptr };
     }
-    BOOST_ASSERT( nullptr != t.fctx);
+    assert( nullptr != t.fctx);
     // destroy context-stack of `this`context on next context
     ontop_fcontext( t.fctx, rec, fiber_exit< Rec >);
-    BOOST_ASSERT_MSG( false, "context already terminated");
+    assert( false && "context already terminated");
 }
 
 template< typename Ctx, typename Fn >
 transfer_t fiber_ontop( transfer_t t) {
-    BOOST_ASSERT( nullptr != t.data);
+    assert( nullptr != t.data);
     // the callable lives in the frame of resume_with() and is used only once
     auto p = std::move( *static_cast< Fn * >( t.data) );
     t.data = nullptr;
     // execute function, pass fiber via reference
     Ctx c = p( Ctx{ t.fctx } );
-#if defined(BOOST_NO_CXX14_STD_EXCHANGE)
-    return { exchange( c.fctx_, nullptr), nullptr };
-#else
     return { std::exchange( c.fctx_, nullptr), nullptr };
-#endif
 }
 
 template< typename Ctx, typename StackAlloc, typename Fn >
@@ -295,16 +266,8 @@ public:
 
     fcontext_t run( fcontext_t fctx) {
         // invoke context-function
-#if defined(BOOST_NO_CXX17_STD_INVOKE)
-        Ctx c = boost::context::detail::invoke( fn_, Ctx{ fctx } );
-#else
         Ctx c = std::invoke( fn_, Ctx{ fctx } );
-#endif
-#if defined(BOOST_NO_CXX14_STD_EXCHANGE)
-        return exchange( c.fctx_, nullptr);
-#else
         return std::exchange( c.fctx_, nullptr);
-#endif
     }
 };
 
@@ -335,7 +298,7 @@ fcontext_t create_fiber1( StackAlloc && salloc, Fn && fn) {
     const std::size_t size = reinterpret_cast< uintptr_t >( stack_top) - reinterpret_cast< uintptr_t >( stack_bottom);
 
     const fcontext_t fctx = make_fcontext( stack_top, size, & fiber_entry< Record >);
-    BOOST_ASSERT( nullptr != fctx);
+    assert( nullptr != fctx);
     // transfer control structure to context-stack
     return fiber_start( fctx, record, sctx);
 }
@@ -365,7 +328,7 @@ fcontext_t create_fiber2( preallocated palloc, StackAlloc && salloc, Fn && fn) {
     const std::size_t size = reinterpret_cast< uintptr_t >( stack_top) - reinterpret_cast< uintptr_t >( stack_bottom);
 
     const fcontext_t fctx = make_fcontext( stack_top, size, & fiber_entry< Record >);
-    BOOST_ASSERT( nullptr != fctx);
+    assert( nullptr != fctx);
     // transfer control structure to context-stack
     return fiber_start( fctx, record, palloc.sctx);
 }
@@ -408,15 +371,10 @@ public:
     }
 
     ~fiber() {
-        if ( BOOST_UNLIKELY( nullptr != fctx_) ) {
-            detail::manage_exception_state exstate;
-            boost::ignore_unused(exstate);
+        if ( nullptr != fctx_) [[unlikely]] {
+            [[maybe_unused]] detail::manage_exception_state exstate;
             detail::fiber_switch(
-#if defined(BOOST_NO_CXX14_STD_EXCHANGE)
-                    detail::exchange( fctx_, nullptr),
-#else
                     std::exchange( fctx_, nullptr),
-#endif
                    nullptr,
                    detail::fiber_unwind);
         }
@@ -427,7 +385,7 @@ public:
     }
 
     fiber & operator=( fiber && other) noexcept {
-        if ( BOOST_LIKELY( this != & other) ) {
+        if ( this != & other) [[likely]] {
             fiber tmp = std::move( other);
             swap( tmp);
         }
@@ -437,31 +395,21 @@ public:
     fiber( fiber const& other) noexcept = delete;
     fiber & operator=( fiber const& other) noexcept = delete;
 
-    BOOST_FORCEINLINE fiber resume() && {
-        BOOST_ASSERT( nullptr != fctx_);
-        detail::manage_exception_state exstate;
-        boost::ignore_unused(exstate);
+    [[gnu::always_inline]] inline fiber resume() && {
+        assert( nullptr != fctx_);
+        [[maybe_unused]] detail::manage_exception_state exstate;
         return { detail::fiber_switch(
-#if defined(BOOST_NO_CXX14_STD_EXCHANGE)
-                    detail::exchange( fctx_, nullptr),
-#else
                     std::exchange( fctx_, nullptr),
-#endif
                     nullptr, nullptr).fctx };
     }
 
     template< typename Fn >
-    BOOST_FORCEINLINE fiber resume_with( Fn && fn) && {
-        BOOST_ASSERT( nullptr != fctx_);
+    [[gnu::always_inline]] inline fiber resume_with( Fn && fn) && {
+        assert( nullptr != fctx_);
         auto p = std::forward< Fn >( fn);
-        detail::manage_exception_state exstate;
-        boost::ignore_unused(exstate);
+        [[maybe_unused]] detail::manage_exception_state exstate;
         return { detail::fiber_switch(
-#if defined(BOOST_NO_CXX14_STD_EXCHANGE)
-                    detail::exchange( fctx_, nullptr),
-#else
                     std::exchange( fctx_, nullptr),
-#endif
                     & p,
                     detail::fiber_ontop< fiber, decltype(p) >).fctx };
     }
@@ -498,8 +446,6 @@ public:
         return ! ( * this < other);
     }
 
-    #if !defined(BOOST_EMBTC)
-
     template< typename charT, class traitsT >
     friend std::basic_ostream< charT, traitsT > &
     operator<<( std::basic_ostream< charT, traitsT > & os, fiber const& other) {
@@ -509,33 +455,11 @@ public:
             return os << "{not-a-context}";
         }
     }
-
-    #else
-
-    template< typename charT, class traitsT >
-    friend std::basic_ostream< charT, traitsT > &
-    operator<<( std::basic_ostream< charT, traitsT > & os, fiber const& other);
-
-    #endif
 
     void swap( fiber & other) noexcept {
         std::swap( fctx_, other.fctx_);
     }
 };
-
-#if defined(BOOST_EMBTC)
-
-    template< typename charT, class traitsT >
-    inline std::basic_ostream< charT, traitsT > &
-    operator<<( std::basic_ostream< charT, traitsT > & os, fiber const& other) {
-        if ( nullptr != other.fctx_) {
-            return os << other.fctx_;
-        } else {
-            return os << "{not-a-context}";
-        }
-    }
-
-#endif
 
 inline
 void swap( fiber & l, fiber & r) noexcept {
@@ -545,13 +469,5 @@ void swap( fiber & l, fiber & r) noexcept {
 typedef fiber fiber_context;
 
 }}
-
-#if defined(BOOST_MSVC)
-# pragma warning(pop)
-#endif
-
-#ifdef BOOST_HAS_ABI_HEADERS
-# include BOOST_ABI_SUFFIX
-#endif
 
 #endif // BOOST_CONTEXT_FIBER_H

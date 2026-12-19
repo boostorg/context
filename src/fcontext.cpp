@@ -169,11 +169,11 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 // context-function in a frame slot. The trampoline loads it and calls this helper with the
 // C calling convention, so the context-function and the pending ontop call are ordinary
 // C++ calls.
-extern "C" BOOST_NORETURN void BOOST_CONTEXT_CALLDECL boost_context_inline_entry(
+extern "C" [[noreturn]] void BOOST_CONTEXT_CALLDECL boost_context_inline_entry(
         void * fctx, void * vp, boost::context::detail::transfer_t (* fn)( boost::context::detail::transfer_t),
         void (* ctxfn)( boost::context::detail::transfer_t) )
         noexcept BOOST_CONTEXT_INLINE_HIDDEN __attribute__(( used));
-extern "C" BOOST_NORETURN void BOOST_CONTEXT_CALLDECL boost_context_inline_entry(
+extern "C" [[noreturn]] void BOOST_CONTEXT_CALLDECL boost_context_inline_entry(
         void * fctx, void * vp, boost::context::detail::transfer_t (* fn)( boost::context::detail::transfer_t),
         void (* ctxfn)( boost::context::detail::transfer_t) ) noexcept {
     boost::context::detail::transfer_t t = { fctx, vp };

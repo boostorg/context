@@ -17,7 +17,7 @@
 // Supported architectures only, a no-op elsewhere.
 
 #include <boost/context/detail/fcontext.hpp>
-#include <boost/core/lightweight_test.hpp>
+#include "check.hpp"
 
 #if ( defined(__x86_64__) || defined(__i386__) || \
       defined(__powerpc__) || defined(__ppc__) || defined(__ppc64__) || \
@@ -1115,9 +1115,9 @@ static void other( ctx::transfer_t t) {
     // context-function entry matches the ABI: x86_64 (rsp + 8) % 16 == 0, frame address 16
     // byte aligned; i386 (esp + 4) % 16 == 0, frame address after push ebp is 8 mod 16
 #if defined(__x86_64__) && ! defined(_WIN32) && ! defined(__CYGWIN__)
-    BOOST_TEST_EQ( reinterpret_cast< std::uintptr_t >( __builtin_frame_address( 0) ) % 16, 0u);
+    CHECK_EQUAL( reinterpret_cast< std::uintptr_t >( __builtin_frame_address( 0) ) % 16, 0u);
 #elif defined(__i386__) && ! defined(_WIN32)
-    BOOST_TEST_EQ( reinterpret_cast< std::uintptr_t >( __builtin_frame_address( 0) ) % 16, 8u);
+    CHECK_EQUAL( reinterpret_cast< std::uintptr_t >( __builtin_frame_address( 0) ) % 16, 8u);
 #endif
 #if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
     set_mxcsr( other_mxcsr);
@@ -1131,14 +1131,14 @@ static void other( ctx::transfer_t t) {
 #endif
     for (;;) {
 #if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
-        BOOST_TEST_EQ( get_mxcsr(), other_mxcsr & mxcsr_control);
-        BOOST_TEST_EQ( get_cw(), other_cw);
+        CHECK_EQUAL( get_mxcsr(), other_mxcsr & mxcsr_control);
+        CHECK_EQUAL( get_cw(), other_cw);
 #endif
 #if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
-        BOOST_TEST_EQ( get_fpscr() & 3u, 2u);
+        CHECK_EQUAL( get_fpscr() & 3u, 2u);
 #endif
 #if defined(__s390x__)
-        BOOST_TEST_EQ( get_fpc() & 7u, 2u);
+        CHECK_EQUAL( get_fpc() & 7u, 2u);
 #endif
         trash_registers();
         t = ctx::jump_fcontext( t.fctx, nullptr);
@@ -1189,21 +1189,21 @@ static void test_registers() {
     BOOST_CONTEXT_TEST_REGS(BOOST_CONTEXT_TEST_CHECK)
 #undef BOOST_CONTEXT_TEST_CHECK
 #undef BOOST_CONTEXT_TEST_CHECK_DOUBLE
-    BOOST_TEST_EQ( bad, 0u);
+    CHECK_EQUAL( bad, 0u);
 
 #if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
-    BOOST_TEST_EQ( get_mxcsr(), main_mxcsr & mxcsr_control);
-    BOOST_TEST_EQ( get_cw(), main_cw);
+    CHECK_EQUAL( get_mxcsr(), main_mxcsr & mxcsr_control);
+    CHECK_EQUAL( get_cw(), main_cw);
     // default environment for the rest of the process
     set_mxcsr( 0x1f80);
     set_cw( 0x037f);
 #endif
 #if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
-    BOOST_TEST_EQ( get_fpscr() & 3u, 1u);
+    CHECK_EQUAL( get_fpscr() & 3u, 1u);
     set_fpscr_rn( 0u);
 #endif
 #if defined(__s390x__)
-    BOOST_TEST_EQ( get_fpc() & 7u, 1u);
+    CHECK_EQUAL( get_fpc() & 7u, 1u);
     set_fpc( saved_fpc);
 #endif
 }
@@ -1221,8 +1221,8 @@ static void fp_other( ctx::transfer_t t) {
     set_mxcsr( fp_other_mxcsr);
     set_cw( fp_other_cw);
     for (;;) {
-        BOOST_TEST_EQ( get_mxcsr(), fp_other_mxcsr & mxcsr_control);
-        BOOST_TEST_EQ( get_cw(), fp_other_cw);
+        CHECK_EQUAL( get_mxcsr(), fp_other_mxcsr & mxcsr_control);
+        CHECK_EQUAL( get_cw(), fp_other_cw);
         t = ctx::jump_fcontext( t.fctx, nullptr);
     }
 }
@@ -1234,8 +1234,8 @@ static void switch_with_fp_control( std::uint32_t mxcsr, std::uint16_t cw) {
     set_cw( cw);
     for ( int i = 0; i < 3; ++i) {
         c = ctx::jump_fcontext( c, nullptr).fctx;
-        BOOST_TEST_EQ( get_mxcsr(), mxcsr & mxcsr_control);
-        BOOST_TEST_EQ( get_cw(), cw);
+        CHECK_EQUAL( get_mxcsr(), mxcsr & mxcsr_control);
+        CHECK_EQUAL( get_cw(), cw);
     }
 }
 
@@ -1272,8 +1272,8 @@ static void flags_other( ctx::transfer_t t) {
     for (;;) {
         set_mxcsr( flags_other_control | mxcsr_ze);
         t = ctx::jump_fcontext( t.fctx, nullptr);
-        BOOST_TEST_EQ( get_mxcsr(), flags_other_control);
-        BOOST_TEST_EQ( get_mxcsr_flags(), mxcsr_pe);
+        CHECK_EQUAL( get_mxcsr(), flags_other_control);
+        CHECK_EQUAL( get_mxcsr_flags(), mxcsr_pe);
     }
 }
 
@@ -1283,8 +1283,8 @@ static void switch_with_mxcsr_flags( std::uint32_t control) {
     set_mxcsr( control | mxcsr_pe);
     c = ctx::jump_fcontext( c, nullptr).fctx;
     for ( int i = 0; i < 3; ++i) {
-        BOOST_TEST_EQ( get_mxcsr(), control);
-        BOOST_TEST_EQ( get_mxcsr_flags(), mxcsr_ze);
+        CHECK_EQUAL( get_mxcsr(), control);
+        CHECK_EQUAL( get_mxcsr_flags(), mxcsr_ze);
         set_mxcsr( control | mxcsr_pe);
         c = ctx::jump_fcontext( c, nullptr).fctx;
     }
@@ -1325,7 +1325,7 @@ static void fpscr_other( ctx::transfer_t t) {
     for (;;) {
         set_fpscr( fpscr_other_value);
         t = ctx::jump_fcontext( t.fctx, nullptr);
-        BOOST_TEST_EQ( get_fpscr(), fpscr_other_expected);
+        CHECK_EQUAL( get_fpscr(), fpscr_other_expected);
     }
 }
 
@@ -1335,7 +1335,7 @@ static void switch_with_fpscr( std::uint32_t value, std::uint32_t expected) {
     set_fpscr( value);
     c = ctx::jump_fcontext( c, nullptr).fctx;
     for ( int i = 0; i < 3; ++i) {
-        BOOST_TEST_EQ( get_fpscr(), expected);
+        CHECK_EQUAL( get_fpscr(), expected);
         set_fpscr( value);
         c = ctx::jump_fcontext( c, nullptr).fctx;
     }
@@ -1412,11 +1412,11 @@ static ctx::transfer_t rtm_commit( ctx::transfer_t t) {
 // The transactions switch in these functions, which switch outside of a transaction first:
 // a transaction that touches a page of code or stack for the first time aborts on the page
 // fault, which is not handled then, so that every further attempt would abort as well.
-static BOOST_NOINLINE ctx::fcontext_t jump_and_back( ctx::fcontext_t c) {
+[[gnu::noinline]] static ctx::fcontext_t jump_and_back( ctx::fcontext_t c) {
     return ctx::jump_fcontext( c, nullptr).fctx;
 }
 
-static BOOST_NOINLINE ctx::fcontext_t ontop_and_back( ctx::fcontext_t c, int * commits) {
+[[gnu::noinline]] static ctx::fcontext_t ontop_and_back( ctx::fcontext_t c, int * commits) {
     return ctx::ontop_fcontext( c, commits, rtm_commit).fctx;
 }
 
@@ -1451,8 +1451,8 @@ static void test_switch_in_transaction() {
     if ( 0 == empty) {
         return;
     }
-    BOOST_TEST_GE( 2 * jump, empty);
-    BOOST_TEST_GE( 2 * ontop, empty);
+    CHECK_GE( 2 * jump, empty);
+    CHECK_GE( 2 * ontop, empty);
 }
 
 // With BOOST_USE_TSX the contexts of a thread share MXCSR and the x87 control-word: a switch
@@ -1474,8 +1474,8 @@ static ctx::fcontext_t switch_to( ctx::fcontext_t c, bool ontop) {
 static void shared_other( ctx::transfer_t t) {
     for ( unsigned i = 0;; ++i) {
         // the values that the resuming context set
-        BOOST_TEST_EQ( get_mxcsr(), main_mxcsr & mxcsr_control);
-        BOOST_TEST_EQ( get_cw(), main_cw);
+        CHECK_EQUAL( get_mxcsr(), main_mxcsr & mxcsr_control);
+        CHECK_EQUAL( get_cw(), main_cw);
         set_mxcsr( other_mxcsr);
         set_cw( other_cw);
         t.fctx = switch_to( t.fctx, 1u == ( i & 1u) );
@@ -1494,8 +1494,8 @@ static void test_fp_control_shared() {
         set_cw( main_cw);
         c = switch_to( c, 1 == ( i & 3) || 2 == ( i & 3) );
         // the values that the other context set
-        BOOST_TEST_EQ( get_mxcsr(), other_mxcsr & mxcsr_control);
-        BOOST_TEST_EQ( get_cw(), other_cw);
+        CHECK_EQUAL( get_mxcsr(), other_mxcsr & mxcsr_control);
+        CHECK_EQUAL( get_cw(), other_cw);
     }
     set_mxcsr( saved_mxcsr);
     set_cw( saved_cw);
@@ -1516,7 +1516,7 @@ static void test_fp_control_shared() {
 static volatile std::size_t alloca_size = 37;
 
 // keeps the pointers and the contents of the arrays in memory
-static BOOST_NOINLINE void escape( void * p, void * q) {
+[[gnu::noinline]] static void escape( void * p, void * q) {
     __asm__ __volatile__( "" : : "r"( p), "r"( q) : "memory");
 }
 
@@ -1529,7 +1529,7 @@ static bool filled( char const * p, std::size_t n, char c) {
     return true;
 }
 
-static BOOST_NOINLINE bool switch_with_large_frame( ctx::fcontext_t & c) {
+[[gnu::noinline]] static bool switch_with_large_frame( ctx::fcontext_t & c) {
     std::size_t const n = alloca_size;
     char * p = static_cast< char * >( __builtin_alloca( n) );
     char buf[ 512];
@@ -1545,7 +1545,7 @@ static BOOST_NOINLINE bool switch_with_large_frame( ctx::fcontext_t & c) {
     return filled( p, n, 'p') && filled( buf, sizeof( buf), 'b');
 }
 
-static BOOST_NOINLINE bool switch_with_realigned_frame( ctx::fcontext_t & c) {
+[[gnu::noinline]] static bool switch_with_realigned_frame( ctx::fcontext_t & c) {
     std::size_t const n = alloca_size;
     char * p = static_cast< char * >( __builtin_alloca( n) );
     alignas( 64) char buf[ 64];
@@ -1565,8 +1565,8 @@ static BOOST_NOINLINE bool switch_with_realigned_frame( ctx::fcontext_t & c) {
 static void test_base_pointer() {
     alignas(16) static char stack[ 64 * 1024];
     ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), other);
-    BOOST_TEST( switch_with_large_frame( c) );
-    BOOST_TEST( switch_with_realigned_frame( c) );
+    CHECK( switch_with_large_frame( c) );
+    CHECK( switch_with_realigned_frame( c) );
 }
 
 #endif
@@ -1580,14 +1580,14 @@ static void test_base_pointer() {
 // l7 of the switching function.
 
 // the switch alone, without the call of the ontop function behind it
-static BOOST_NOINLINE ctx::fcontext_t switch_without_calls( ctx::fcontext_t c) {
+[[gnu::noinline]] static ctx::fcontext_t switch_without_calls( ctx::fcontext_t c) {
     void * vp = nullptr;
     ctx::transfer_t (* fn)( ctx::transfer_t) = nullptr;
     return ctx::inline_switch( c, vp, fn);
 }
 
 // keeps the 16 values in the registers of its window across the call
-static BOOST_NOINLINE std::uint64_t sum_across_switch( ctx::fcontext_t & c) {
+[[gnu::noinline]] static std::uint64_t sum_across_switch( ctx::fcontext_t & c) {
 #define BOOST_CONTEXT_TEST_LOAD(n) std::uint64_t const a ## n = isrc[ n];
     BOOST_CONTEXT_TEST_REGS(BOOST_CONTEXT_TEST_LOAD)
 #undef BOOST_CONTEXT_TEST_LOAD
@@ -1607,7 +1607,7 @@ static void test_frame_without_calls() {
         expected += ( i + 1) * isrc[ i];
     }
     for ( int i = 0; i < 3; ++i) {
-        BOOST_TEST_EQ( sum_across_switch( c), expected);
+        CHECK_EQUAL( sum_across_switch( c), expected);
     }
 }
 
@@ -1694,7 +1694,7 @@ BOOST_CONTEXT_TEST_VX static void vector_other( ctx::transfer_t t) {
 
 // six vectors updated in a loop that switches in every iteration: the compiler keeps them
 // in vector registers across the switch
-BOOST_CONTEXT_TEST_VX static BOOST_NOINLINE std::uint64_t vector_loop( ctx::fcontext_t & c, int n) {
+[[gnu::noinline]] BOOST_CONTEXT_TEST_VX static std::uint64_t vector_loop( ctx::fcontext_t & c, int n) {
     BOOST_CONTEXT_TEST_VECTOR_LOAD
     for ( int i = 0; i < n; ++i) {
         BOOST_CONTEXT_TEST_VECTOR_STEP
@@ -1704,7 +1704,7 @@ BOOST_CONTEXT_TEST_VX static BOOST_NOINLINE std::uint64_t vector_loop( ctx::fcon
 }
 
 // the same loop without the switch
-BOOST_CONTEXT_TEST_VX static BOOST_NOINLINE std::uint64_t vector_loop_reference( int n) {
+[[gnu::noinline]] BOOST_CONTEXT_TEST_VX static std::uint64_t vector_loop_reference( int n) {
     BOOST_CONTEXT_TEST_VECTOR_LOAD
     for ( int i = 0; i < n; ++i) {
         BOOST_CONTEXT_TEST_VECTOR_STEP
@@ -1734,7 +1734,7 @@ static void test_vector_registers() {
     ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), vector_other);
     c = ctx::jump_fcontext( c, nullptr).fctx;
     int const n = vector_rounds;
-    BOOST_TEST_EQ( vector_loop( c, n), vector_loop_reference( n) );
+    CHECK_EQUAL( vector_loop( c, n), vector_loop_reference( n) );
 }
 
 # undef BOOST_CONTEXT_TEST_VX
@@ -1821,7 +1821,7 @@ static void callee_saved_other( ctx::transfer_t t) {
 
 static volatile double fsrc[ 18];
 
-static BOOST_NOINLINE void double_loop( ctx::fcontext_t & c, int n, double * out) {
+[[gnu::noinline]] static void double_loop( ctx::fcontext_t & c, int n, double * out) {
     BOOST_CONTEXT_TEST_DOUBLES(BOOST_CONTEXT_TEST_DOUBLE_LOAD)
     for ( int i = 0; i < n; ++i) {
         BOOST_CONTEXT_TEST_DOUBLES(BOOST_CONTEXT_TEST_DOUBLE_STEP)
@@ -1831,7 +1831,7 @@ static BOOST_NOINLINE void double_loop( ctx::fcontext_t & c, int n, double * out
 }
 
 // the same loop without the switches
-static BOOST_NOINLINE void double_loop_reference( int n, double * out) {
+[[gnu::noinline]] static void double_loop_reference( int n, double * out) {
     BOOST_CONTEXT_TEST_DOUBLES(BOOST_CONTEXT_TEST_DOUBLE_LOAD)
     for ( int i = 0; i < n; ++i) {
         BOOST_CONTEXT_TEST_DOUBLES(BOOST_CONTEXT_TEST_DOUBLE_STEP)
@@ -1863,7 +1863,7 @@ static void test_double_registers() {
     for ( std::size_t i = 0; i < 18; ++i) {
         bad |= static_cast< unsigned >( out[ i] != ref[ i]) << i;
     }
-    BOOST_TEST_EQ( bad, 0u);
+    CHECK_EQUAL( bad, 0u);
 }
 
 #if defined(__ALTIVEC__)
@@ -1890,7 +1890,7 @@ static volatile std::uint32_t vsrc[ 48];
     BOOST_CONTEXT_TEST_VECTORS(BOOST_CONTEXT_TEST_VECTOR_SUM1) \
     return s[ 0] ^ s[ 1] ^ s[ 2] ^ s[ 3];
 
-static BOOST_NOINLINE std::uint32_t vector_loop( ctx::fcontext_t & c, int n) {
+[[gnu::noinline]] static std::uint32_t vector_loop( ctx::fcontext_t & c, int n) {
     BOOST_CONTEXT_TEST_VECTOR_LOAD
     for ( int i = 0; i < n; ++i) {
         BOOST_CONTEXT_TEST_VECTOR_STEP
@@ -1900,7 +1900,7 @@ static BOOST_NOINLINE std::uint32_t vector_loop( ctx::fcontext_t & c, int n) {
 }
 
 // the same loop without the switches
-static BOOST_NOINLINE std::uint32_t vector_loop_reference( int n) {
+[[gnu::noinline]] static std::uint32_t vector_loop_reference( int n) {
     BOOST_CONTEXT_TEST_VECTOR_LOAD
     for ( int i = 0; i < n; ++i) {
         BOOST_CONTEXT_TEST_VECTOR_STEP
@@ -1927,7 +1927,7 @@ static void test_vector_registers() {
         stack + sizeof( stack), sizeof( stack), callee_saved_other);
     c = ctx::jump_fcontext( c, nullptr).fctx;
     int const n = callee_saved_rounds;
-    BOOST_TEST_EQ( vector_loop( c, n), vector_loop_reference( n) );
+    CHECK_EQUAL( vector_loop( c, n), vector_loop_reference( n) );
 }
 
 #endif
@@ -1966,7 +1966,7 @@ int main() {
     test_vector_registers();
 # endif
 #endif
-    return boost::report_errors();
+    return test::report_errors();
 }
 
 #else

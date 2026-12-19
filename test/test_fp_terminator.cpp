@@ -19,7 +19,7 @@
 // (ELF, Mach-O); a no-op elsewhere.
 
 #include <boost/context/detail/fcontext.hpp>
-#include <boost/core/lightweight_test.hpp>
+#include "check.hpp"
 
 #if defined(__aarch64__) || defined(__arm64__) || \
     ( defined(__x86_64__) && ! defined(__ILP32__) && \
@@ -76,9 +76,9 @@ int main() {
 
     // guard page directly above the usable stack: any read past the stack top faults here
     char * base = map_stack( size, page);
-    BOOST_TEST( base != nullptr);
+    CHECK( base != nullptr);
     if ( nullptr == base) {
-        return boost::report_errors();
+        return test::report_errors();
     }
 
     // Poison the whole usable stack with an (aligned) pointer into the guard page, so that an
@@ -91,8 +91,8 @@ int main() {
     ctx::jump_fcontext( fctx, nullptr);   // crashes here if the terminator was not zeroed
 
     // Reached only if the frame-pointer walk terminated cleanly at the fiber entry.
-    BOOST_TEST( true);
-    return boost::report_errors();
+    CHECK( true);
+    return test::report_errors();
 }
 
 #else

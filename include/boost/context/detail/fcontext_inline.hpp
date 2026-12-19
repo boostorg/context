@@ -86,24 +86,24 @@ namespace detail {
 
 // Suspends the current context, resumes `to` and returns the transfer_t the context that
 // resumes the current context passes. `fn` is run on top of `to`.
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 transfer_t switch_fcontext( fcontext_t const to, void * vp, transfer_t (* fn)( transfer_t) ) {
     void * const fctx = inline_switch( to, vp, fn);
     transfer_t t = { fctx, vp };
     // resumed by ontop_fcontext()
-    if ( BOOST_UNLIKELY( nullptr != fn) ) {
+    if ( nullptr != fn) [[unlikely]] {
         t = fn( t);
     }
     return t;
 }
 
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 transfer_t jump_fcontext( fcontext_t const to, void * vp) {
     return switch_fcontext( to, vp, nullptr);
 }
 
 // based on an idea of Giovanni Derreta
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 transfer_t ontop_fcontext( fcontext_t const to, void * vp, transfer_t (* fn)( transfer_t) ) {
     return switch_fcontext( to, vp, fn);
 }

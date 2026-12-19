@@ -41,7 +41,7 @@
 // statements need no unwind information. A debugger or profiler that interrupts the
 // context inside the few instructions of the asm statement can not unwind it.
 
-#include <boost/config.hpp>
+#include <boost/context/detail/config.hpp>
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
@@ -73,7 +73,7 @@
 // bytes between the stack-pointer of a suspended context and its context-data
 #define BOOST_CONTEXT_INLINE_FRAME_SIZE 32
 
-#define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
+#define BOOST_CONTEXT_INLINE_FRAME BOOST_CONTEXT_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
 // Everything the SysV ABI treats as caller-saved plus the callee-saved registers that are
 // not preserved by the switch. a0, a1 and a2 are operands, sp is restored by the asm;
@@ -137,7 +137,7 @@ namespace detail {
 
 // Suspends the current context, resumes `to` and returns the fctx of the suspended
 // context. `vp` and `fn` are updated to the values the resuming context passes.
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
     // A register variable keeps its register only if no call comes between its
     // initialization and the asm statement or between the asm statement and the read of

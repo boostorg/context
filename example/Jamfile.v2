@@ -22,6 +22,10 @@ project boost/context/example
       <target-os>linux,<toolset>gcc,<segmented-stacks>on:<cxxflags>-DBOOST_USE_SEGMENTED_STACKS
       <toolset>clang,<segmented-stacks>on:<cxxflags>-fsplit-stack
       <toolset>clang,<segmented-stacks>on:<cxxflags>-DBOOST_USE_SEGMENTED_STACKS
+      # compiled as C++23 (-std=c++23); clang-win passes the option to clang-cl as
+      # /clang:-std=c++23
+      <cxxstd>23
+      <toolset>clang-win:<cxxflags>/clang:-std=c++23
       <link>static
       <threading>multi
     ;

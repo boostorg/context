@@ -14,7 +14,6 @@ import toolset ;
 import boost-context-features ;
 
 project
-    : common-requirements <library>$(boost_dependencies)
     : requirements
       <conditional>@boost-context-features.default_abi
       <conditional>@boost-context-features.default_binary_format

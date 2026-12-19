@@ -12,9 +12,9 @@ architecture(s) being targeted.
 Using [link implementation ['fcontext_t]], __boost_context__ emits the context
 switch as GNU inline assembly at the call site (in the headers) and requires
 GCC 10 or newer or Clang 12 or newer; `make_fcontext()` is compiled into the
-library. The library itself is compiled as C++23 (`-std=c++23`), which needs
-GCC 11 or newer or Clang 17 or newer; code that includes the headers may use an
-older standard.
+library. The library, its tests, examples and benchmarks are compiled as C++23
+(`-std=c++23`), which needs GCC 11 or newer or Clang 17 or newer; code that
+includes the headers needs C++20 or newer.
 
 [important Please note that `address-model=64` must be given to bjam command
 line on 64bit Windows for 64bit build; otherwise 32bit code will be generated.]
@@ -100,8 +100,11 @@ the assembler verifies the size of the switch, so an assembler option that
 inserts instructions into it (`-Wa,-mfix-loongson2f-jump`) stops the build with
 an error.
 
-Because this library uses C++11 extensively, code that includes its headers
-needs at least C++11; the library itself is compiled as C++23. The fcontext_t
+Code that includes the headers needs C++20 or newer (the headers use the
+attributes `[[likely]]` and `[[unlikely]]`, `std::invoke`, `std::exchange` and,
+in `pooled_fixedsize_stack`, `std::pmr::unsynchronized_pool_resource`); a
+compiler that defaults to an older standard needs `-std=c++20`. The library
+itself is compiled as C++23 and uses no other Boost library. The fcontext_t
 implementation requires the GCC or Clang versions listed above.
 
 [section:cmake CMake build options]
@@ -134,7 +137,8 @@ The defaults are deduced from the platform and compiler. A cross build sets
 `BOOST_CONTEXT_ABI` explicitly. CMake validates the selected target and
 compiler combination and requires GCC or Clang. The CMake build needs CMake 3.20
 or newer: it compiles the library target with the compile feature `cxx_std_23`
-and without compiler extensions.
+and without compiler extensions, and targets that link to `Boost::context` get
+the compile feature `cxx_std_20`.
 
 The remaining build options have no CMake cache variable and have to be defined
 for the library and its consumers manually, for example through `CMAKE_CXX_FLAGS`

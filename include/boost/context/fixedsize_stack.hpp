@@ -7,12 +7,10 @@
 #ifndef BOOST_CONTEXT_FIXEDSIZE_H
 #define BOOST_CONTEXT_FIXEDSIZE_H
 
+#include <cassert>
 #include <cstddef>
 #include <cstdlib>
 #include <new>
-
-#include <boost/assert.hpp>
-#include <boost/config.hpp>
 
 #include <boost/context/detail/config.hpp>
 #include <boost/context/stack_context.hpp>
@@ -28,10 +26,6 @@ extern "C" {
 #include <valgrind/valgrind.h>
 #endif
 
-#ifdef BOOST_HAS_ABI_HEADERS
-#  include BOOST_ABI_PREFIX
-#endif
-
 namespace boost {
 namespace context {
 
@@ -43,7 +37,7 @@ private:
 public:
     typedef traitsT traits_type;
 
-    basic_fixedsize_stack( std::size_t size = traits_type::default_size() ) BOOST_NOEXCEPT_OR_NOTHROW :
+    basic_fixedsize_stack( std::size_t size = traits_type::default_size() ) noexcept :
         size_( size) {
     }
 
@@ -68,8 +62,8 @@ public:
         return sctx;
     }
 
-    void deallocate( stack_context & sctx) BOOST_NOEXCEPT_OR_NOTHROW {
-        BOOST_ASSERT( sctx.sp);
+    void deallocate( stack_context & sctx) noexcept {
+        assert( sctx.sp);
 
 #if defined(BOOST_USE_VALGRIND)
         VALGRIND_STACK_DEREGISTER( sctx.valgrind_stack_id);
@@ -89,9 +83,5 @@ typedef fixedsize_stack default_stack;
 # endif
 
 }}
-
-#ifdef BOOST_HAS_ABI_HEADERS
-#  include BOOST_ABI_SUFFIX
-#endif
 
 #endif // BOOST_CONTEXT_FIXEDSIZE_H

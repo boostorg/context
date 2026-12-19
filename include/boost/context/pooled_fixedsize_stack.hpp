@@ -7,16 +7,13 @@
 #ifndef BOOST_CONTEXT_POOLED_pooled_fixedsize_H
 #define BOOST_CONTEXT_POOLED_pooled_fixedsize_H
 
-#include <atomic>
+#include <cassert>
 #include <cstddef>
 #include <cstdlib>
+#include <memory>
+#include <memory_resource>
 #include <mutex>
 #include <new>
-
-#include <boost/assert.hpp>
-#include <boost/config.hpp>
-#include <boost/intrusive_ptr.hpp>
-#include <boost/pool/pool.hpp>
 
 #include <boost/context/detail/config.hpp>
 #include <boost/context/stack_context.hpp>
@@ -33,33 +30,34 @@ extern "C" {
 #include <valgrind/valgrind.h>
 #endif
 
-#ifdef BOOST_HAS_ABI_HEADERS
-#  include BOOST_ABI_PREFIX
-#endif
-
 namespace boost {
 namespace context {
 
 #if defined(BOOST_CONTEXT_USE_MAP_STACK)
 namespace detail {
+// the chunks of the pool are mapped with MAP_STACK
 template< typename traitsT >
-struct map_stack_allocator {
-    typedef std::size_t size_type;
-    typedef std::ptrdiff_t difference_type;
-
-    static char * malloc( const size_type bytes) {
+class map_stack_resource final : public std::pmr::memory_resource {
+private:
+    void * do_allocate( std::size_t bytes, std::size_t alignment) override {
+        assert( alignment <= traitsT::page_size() );
         void * block;
-        if ( ::posix_memalign( &block, traitsT::page_size(), bytes) != 0) {
-            return 0;
+        if ( ::posix_memalign( & block, traitsT::page_size(), bytes) != 0) {
+            throw std::bad_alloc();
         }
-        if ( mmap( block, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED | MAP_STACK, -1, 0) == MAP_FAILED) {
+        if ( ::mmap( block, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED | MAP_STACK, -1, 0) == MAP_FAILED) {
             std::free( block);
-            return 0;
+            throw std::bad_alloc();
         }
-        return reinterpret_cast< char * >( block);
+        return block;
     }
-    static void free( char * const block) {
+
+    void do_deallocate( void * block, std::size_t, std::size_t) override {
         std::free( block);
+    }
+
+    bool do_is_equal( std::pmr::memory_resource const& other) const noexcept override {
+        return this == & other;
     }
 };
 }
@@ -70,33 +68,31 @@ class basic_pooled_fixedsize_stack {
 private:
     class storage {
     private:
-        std::atomic< std::size_t >                                  use_count_;
-        std::size_t                                                 stack_size_;
+        std::size_t                                 stack_size_;
+#if defined(BOOST_CONTEXT_USE_MAP_STACK)
+        detail::map_stack_resource< traitsT >       upstream_;
+#endif
         // the copies of an allocator share the pool, and a context keeps a copy
         // and may end in another thread than the one that created it
-        std::mutex                                                  mtx_;
-#if defined(BOOST_CONTEXT_USE_MAP_STACK)
-        boost::pool< detail::map_stack_allocator< traitsT > >       storage_;
-#else
-        boost::pool< boost::default_user_allocator_malloc_free >    storage_;
-#endif
+        std::mutex                                  mtx_;
+        std::pmr::unsynchronized_pool_resource      pool_;
 
     public:
-        storage( std::size_t stack_size, std::size_t next_size, std::size_t max_size) :
-                use_count_( 0),
+        storage( std::size_t stack_size, std::size_t max_size) :
                 stack_size_( stack_size),
-                storage_( stack_size, next_size, max_size) {
-            BOOST_ASSERT( traits_type::is_unbounded() || ( traits_type::maximum_size() >= stack_size_) );
+#if defined(BOOST_CONTEXT_USE_MAP_STACK)
+                pool_( std::pmr::pool_options{ max_size, stack_size }, & upstream_) {
+#else
+                pool_( std::pmr::pool_options{ max_size, stack_size }) {
+#endif
+            assert( traits_type::is_unbounded() || ( traits_type::maximum_size() >= stack_size_) );
         }
 
         stack_context allocate() {
             void * vp;
             {
                 std::lock_guard< std::mutex > lk{ mtx_ };
-                vp = storage_.malloc();
-            }
-            if ( ! vp) {
-                throw std::bad_alloc();
+                vp = pool_.allocate( stack_size_, alignof( std::max_align_t) );
             }
             stack_context sctx;
             sctx.size = stack_size_;
@@ -107,45 +103,36 @@ private:
             return sctx;
         }
 
-        void deallocate( stack_context & sctx) BOOST_NOEXCEPT_OR_NOTHROW {
-            BOOST_ASSERT( sctx.sp);
-            BOOST_ASSERT( traits_type::is_unbounded() || ( traits_type::maximum_size() >= sctx.size) );
+        void deallocate( stack_context & sctx) noexcept {
+            assert( sctx.sp);
+            assert( traits_type::is_unbounded() || ( traits_type::maximum_size() >= sctx.size) );
 
 #if defined(BOOST_USE_VALGRIND)
             VALGRIND_STACK_DEREGISTER( sctx.valgrind_stack_id);
 #endif
             void * vp = static_cast< char * >( sctx.sp) - sctx.size;
             std::lock_guard< std::mutex > lk{ mtx_ };
-            storage_.free( vp);
-        }
-
-        friend void intrusive_ptr_add_ref( storage * s) noexcept {
-            ++s->use_count_;
-        }
-
-        friend void intrusive_ptr_release( storage * s) noexcept {
-            if ( 0 == --s->use_count_) {
-                delete s;
-            }
+            pool_.deallocate( vp, stack_size_, alignof( std::max_align_t) );
         }
     };
 
-    intrusive_ptr< storage >    storage_;
+    std::shared_ptr< storage >  storage_;
 
 public:
     typedef traitsT traits_type;
 
+    // max_size: the maximal number of stacks the pool requests from the system at once
+    // (std::pmr::pool_options::max_blocks_per_chunk); zero leaves it to the library
     basic_pooled_fixedsize_stack( std::size_t stack_size = traits_type::default_size(),
-                           std::size_t next_size = 32,
-                           std::size_t max_size = 0) :
-        storage_( new storage( stack_size, next_size, max_size) ) {
+                                  std::size_t max_size = 0) :
+        storage_( std::make_shared< storage >( stack_size, max_size) ) {
     }
 
     stack_context allocate() {
         return storage_->allocate();
     }
 
-    void deallocate( stack_context & sctx) BOOST_NOEXCEPT_OR_NOTHROW {
+    void deallocate( stack_context & sctx) noexcept {
         storage_->deallocate( sctx);
     }
 };
@@ -153,9 +140,5 @@ public:
 typedef basic_pooled_fixedsize_stack< stack_traits >  pooled_fixedsize_stack;
 
 }}
-
-#ifdef BOOST_HAS_ABI_HEADERS
-#  include BOOST_ABI_SUFFIX
-#endif
 
 #endif // BOOST_CONTEXT_POOLED_pooled_fixedsize_H

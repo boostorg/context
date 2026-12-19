@@ -52,7 +52,7 @@
 // inline assembler; no GCC ARM64 PE toolchain is supported.
 // When __ARM_FEATURE_SVE is defined the SVE predicate registers p0-p15 are clobbered.
 
-#include <boost/config.hpp>
+#include <boost/context/detail/config.hpp>
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
@@ -75,7 +75,7 @@
 // bytes between the stack-pointer of a suspended context and its context-data
 #define BOOST_CONTEXT_INLINE_FRAME_SIZE 64
 
-#define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
+#define BOOST_CONTEXT_INLINE_FRAME BOOST_CONTEXT_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
 #if defined(__ARM_FEATURE_SVE)
 # define BOOST_CONTEXT_INLINE_CLOBBERS_SVE \
@@ -106,7 +106,7 @@ namespace detail {
 
 // Suspends the current context, resumes `to` and returns the fctx of the suspended
 // context. `vp` and `fn` are updated to the values the resuming context passes.
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
     register void * fctx __asm__("x0") = to;
     register void * vp_reg __asm__("x1") = vp;

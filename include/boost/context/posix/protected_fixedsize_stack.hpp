@@ -8,19 +8,12 @@
 #define BOOST_CONTEXT_PROTECTED_FIXEDSIZE_H
 
 extern "C" {
-#include <fcntl.h>
 #include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 }
 
-#include <cmath>
+#include <cassert>
 #include <cstddef>
 #include <new>
-
-#include <boost/assert.hpp>
-#include <boost/config.hpp>
-#include <boost/core/ignore_unused.hpp>
 
 #include <boost/context/detail/config.hpp>
 #include <boost/context/stack_context.hpp>
@@ -28,10 +21,6 @@ extern "C" {
 
 #if defined(BOOST_USE_VALGRIND)
 #include <valgrind/valgrind.h>
-#endif
-
-#ifdef BOOST_HAS_ABI_HEADERS
-#  include BOOST_ABI_PREFIX
 #endif
 
 namespace boost {
@@ -45,7 +34,7 @@ private:
 public:
     typedef traitsT traits_type;
 
-    basic_protected_fixedsize_stack( std::size_t size = traits_type::default_size() ) BOOST_NOEXCEPT_OR_NOTHROW :
+    basic_protected_fixedsize_stack( std::size_t size = traits_type::default_size() ) noexcept :
         size_( size) {
     }
 
@@ -80,8 +69,8 @@ public:
         return sctx;
     }
 
-    void deallocate( stack_context & sctx) BOOST_NOEXCEPT_OR_NOTHROW {
-        BOOST_ASSERT( sctx.sp);
+    void deallocate( stack_context & sctx) noexcept {
+        assert( sctx.sp);
 
 #if defined(BOOST_USE_VALGRIND)
         VALGRIND_STACK_DEREGISTER( sctx.valgrind_stack_id);
@@ -96,9 +85,5 @@ public:
 typedef basic_protected_fixedsize_stack< stack_traits > protected_fixedsize_stack;
 
 }}
-
-#ifdef BOOST_HAS_ABI_HEADERS
-#  include BOOST_ABI_SUFFIX
-#endif
 
 #endif // BOOST_CONTEXT_PROTECTED_FIXEDSIZE_H

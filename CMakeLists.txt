@@ -193,27 +193,15 @@ add_library(boost_context
 
 add_library(Boost::context ALIAS boost_context)
 
-# the library is compiled as C++23 (-std=c++23)
+# the library is compiled as C++23 (-std=c++23); code that includes the headers needs
+# C++20 ([[likely]], [[unlikely]])
+target_compile_features(boost_context PUBLIC cxx_std_20)
 target_compile_features(boost_context PRIVATE cxx_std_23)
 set_target_properties(boost_context PROPERTIES CXX_EXTENSIONS OFF)
 
 target_include_directories(boost_context PUBLIC include)
 
-target_link_libraries(boost_context
-  PUBLIC
-    Boost::assert
-    Boost::config
-    Boost::core
-    Boost::mp11
-    Boost::pool
-    Boost::predef
-    Boost::smart_ptr
-)
-
-target_compile_definitions(boost_context
-  PUBLIC BOOST_CONTEXT_NO_LIB=
-  PRIVATE BOOST_CONTEXT_SOURCE=
-)
+target_compile_definitions(boost_context PRIVATE BOOST_CONTEXT_SOURCE=)
 
 if(BUILD_SHARED_LIBS)
   target_compile_definitions(boost_context PUBLIC BOOST_CONTEXT_DYN_LINK= BOOST_CONTEXT_EXPORT=EXPORT)

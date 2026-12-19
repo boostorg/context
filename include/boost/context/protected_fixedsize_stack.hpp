@@ -4,9 +4,7 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
-#include <boost/config.hpp>
-
-#if defined(BOOST_WINDOWS)
+#if defined(_WIN32)
 # include <boost/context/windows/protected_fixedsize_stack.hpp>
 #else
 # include <boost/context/posix/protected_fixedsize_stack.hpp>

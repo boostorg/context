@@ -3,9 +3,9 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
-#include <boost/config.hpp>
+#include <cstddef>
 
-#ifndef BOOST_LIBSTDCXX_VERSION
+#ifndef __GLIBCXX__
 # error "Not libstdc++"
 #endif
 

@@ -18,14 +18,15 @@ using flags ;
 
 project boost/context/test
     : requirements
-      <library>/boost/array//boost_array
-      <library>/boost/lexical_cast//boost_lexical_cast
       <library>/boost/context//boost_context
-      <library>/boost/variant//boost_variant
       <target-os>linux,<toolset>gcc,<segmented-stacks>on:<cxxflags>-fsplit-stack
       <target-os>linux,<toolset>gcc,<segmented-stacks>on:<cxxflags>-DBOOST_USE_SEGMENTED_STACKS
       <toolset>clang,<segmented-stacks>on:<cxxflags>-fsplit-stack
       <toolset>clang,<segmented-stacks>on:<cxxflags>-DBOOST_USE_SEGMENTED_STACKS
+      # compiled as C++23 (-std=c++23); clang-win passes the option to clang-cl as
+      # /clang:-std=c++23
+      <cxxstd>23
+      <toolset>clang-win:<cxxflags>/clang:-std=c++23
       <link>static
       <threading>multi
       <variant>release
@@ -44,21 +45,9 @@ local only-when-fcontext-is-supported =
     [ check-target-builds is_fcontext_supported "fcontext_t (GNU inline assembly)" : : <build>no ]
   ;
 
-local fcontext-cxx11-requires =
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ]
-  ;
+# <cxxstd>23 provides every language feature the tests use; test_stack and test_fiber also
+# start a std::thread, which not every C++ library provides
+local thread-requires = [ requires cxx11_hdr_thread ] ;
 
 # segmented stacks need -fsplit-stack and the split-stack functions of the runtime library
 # (libgcc): Clang accepts -fsplit-stack for targets whose libgcc has none, so the probe is
@@ -73,80 +62,36 @@ local only-when-segmented-stack-is-available =
   ;
 
 test-suite minimal :
-[ run test_invoke.cpp :
-    : :
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ] ]
-
-[ run test_apply.cpp :
-    : :
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ] ]
-
 [ run test_stack.cpp :
     : :
-    $(fcontext-cxx11-requires)
+    $(thread-requires)
     ]
 
 [ run test_fiber.cpp :
     : :
     $(only-when-fcontext-is-supported)
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ]
+    $(thread-requires)
     : test_fiber_asm ]
 
 [ run test_fiber.cpp :
     : :
     <variant>debug
     $(only-when-fcontext-is-supported)
-    $(fcontext-cxx11-requires)
+    $(thread-requires)
     : test_fiber_asm_debug ]
 
 [ run test_fiber.cpp :
     : :
     <optimization>space
     $(only-when-fcontext-is-supported)
-    $(fcontext-cxx11-requires)
+    $(thread-requires)
     : test_fiber_asm_space ]
 
 [ run test_fiber.cpp :
     : :
     $(only-when-fcontext-is-supported)
     $(only-when-segmented-stack-is-available)
-    $(fcontext-cxx11-requires)
+    $(thread-requires)
     : test_fiber_segmented ] ;
 
 

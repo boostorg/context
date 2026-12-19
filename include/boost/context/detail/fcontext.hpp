@@ -7,14 +7,9 @@
 #ifndef BOOST_CONTEXT_DETAIL_FCONTEXT_H
 #define BOOST_CONTEXT_DETAIL_FCONTEXT_H
 
-#include <boost/config.hpp>
-#include <boost/cstdint.hpp>
+#include <cstddef>
 
 #include <boost/context/detail/config.hpp>
-
-#ifdef BOOST_HAS_ABI_HEADERS
-# include BOOST_ABI_PREFIX
-#endif
 
 namespace boost {
 namespace context {
@@ -39,10 +34,6 @@ namespace detail {
 BOOST_CONTEXT_DECL fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) );
 
 }}}
-
-#ifdef BOOST_HAS_ABI_HEADERS
-# include BOOST_ABI_SUFFIX
-#endif
 
 #endif // BOOST_CONTEXT_DETAIL_FCONTEXT_H
 

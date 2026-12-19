@@ -11,21 +11,12 @@ extern "C" {
 #include <windows.h>
 }
 
-#include <cmath>
+#include <cassert>
 #include <cstddef>
 #include <new>
 
-#include <boost/assert.hpp>
-#include <boost/config.hpp>
-#include <boost/core/ignore_unused.hpp>
-
-#include <boost/context/detail/config.hpp>
 #include <boost/context/stack_context.hpp>
 #include <boost/context/stack_traits.hpp>
-
-#ifdef BOOST_HAS_ABI_HEADERS
-#  include BOOST_ABI_PREFIX
-#endif
 
 namespace boost {
 namespace context {
@@ -38,7 +29,7 @@ private:
 public:
     typedef traitsT traits_type;
 
-    basic_protected_fixedsize_stack( std::size_t size = traits_type::default_size() ) BOOST_NOEXCEPT_OR_NOTHROW :
+    basic_protected_fixedsize_stack( std::size_t size = traits_type::default_size() ) noexcept :
         size_( size) {
     }
 
@@ -65,8 +56,8 @@ public:
         return sctx;
     }
 
-    void deallocate( stack_context & sctx) BOOST_NOEXCEPT_OR_NOTHROW {
-        BOOST_ASSERT( sctx.sp);
+    void deallocate( stack_context & sctx) noexcept {
+        assert( sctx.sp);
 
         void * vp = static_cast< char * >( sctx.sp) - sctx.size;
         ::VirtualFree( vp, 0, MEM_RELEASE);
@@ -76,9 +67,5 @@ public:
 typedef basic_protected_fixedsize_stack< stack_traits > protected_fixedsize_stack;
 
 }}
-
-#ifdef BOOST_HAS_ABI_HEADERS
-#  include BOOST_ABI_SUFFIX
-#endif
 
 #endif // BOOST_CONTEXT_PROTECTED_FIXEDSIZE_H

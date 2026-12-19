@@ -42,7 +42,7 @@
 // statements need no unwind information. A debugger or profiler that interrupts the
 // context inside the few instructions of the asm statement can not unwind it.
 
-#include <boost/config.hpp>
+#include <boost/context/detail/config.hpp>
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
@@ -66,7 +66,7 @@
 // bytes between the stack-pointer of a suspended context and its context-data
 #define BOOST_CONTEXT_INLINE_FRAME_SIZE 256
 
-#define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
+#define BOOST_CONTEXT_INLINE_FRAME BOOST_CONTEXT_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
 // floating point status and control register. Every FPSCR instruction synchronizes floating
 // point execution (mtfsf is execution serialized on the MPC7400 and MPC7450), and the
@@ -142,7 +142,7 @@ namespace detail {
 
 // Suspends the current context, resumes `to` and returns the fctx of the suspended
 // context. `vp` and `fn` are updated to the values the resuming context passes.
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
     register void * fctx __asm__("r3") = to;
     register void * vp_reg __asm__("r4") = vp;

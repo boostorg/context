@@ -52,7 +52,7 @@
 // attribute must not switch either. GCC does not inline the statement into such a
 // function; Clang does and assembles it as microMIPS code that resumes at a wrong address.
 
-#include <boost/config.hpp>
+#include <boost/context/detail/config.hpp>
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
@@ -79,7 +79,7 @@
 // bytes between the stack-pointer of a suspended context and its context-data
 #define BOOST_CONTEXT_INLINE_FRAME_SIZE 16
 
-#define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
+#define BOOST_CONTEXT_INLINE_FRAME BOOST_CONTEXT_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
 // bytes from the label 2: to the resume label 1: of the asm statement
 #define BOOST_CONTEXT_INLINE_RESUME "40"
@@ -155,7 +155,7 @@ namespace detail {
 
 // Suspends the current context, resumes `to` and returns the fctx of the suspended
 // context. `vp` and `fn` are updated to the values the resuming context passes.
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
     // A register variable keeps its register only if no call comes between its
     // initialization and the asm statement or between the asm statement and the read of

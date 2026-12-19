@@ -51,7 +51,7 @@
 // only saves r6, r7, r9 and r11. Thumb-1 and ARM architectures older than ARMv5 (no bx)
 // are rejected; Thumb-2 resume addresses carry bit 0 and are entered with bx.
 
-#include <boost/config.hpp>
+#include <boost/context/detail/config.hpp>
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
@@ -86,7 +86,7 @@
 // bytes between the stack-pointer of a suspended context and its context-data
 #define BOOST_CONTEXT_INLINE_FRAME_SIZE 24
 
-#define BOOST_CONTEXT_INLINE_FRAME BOOST_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
+#define BOOST_CONTEXT_INLINE_FRAME BOOST_CONTEXT_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
 
 #if defined(__thumb__)
 # define BOOST_CONTEXT_INLINE_ADR_RESUME \
@@ -129,7 +129,7 @@ namespace detail {
 
 // Suspends the current context, resumes `to` and returns the fctx of the suspended
 // context. `vp` and `fn` are updated to the values the resuming context passes.
-BOOST_FORCEINLINE
+[[gnu::always_inline]] inline
 void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( transfer_t) ) {
     register void * fctx __asm__("r0") = to;
     register void * vp_reg __asm__("r1") = vp;

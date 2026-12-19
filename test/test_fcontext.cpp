@@ -7,18 +7,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
-#include <boost/array.hpp>
-#include <boost/assert.hpp>
-#include <boost/core/lightweight_test.hpp>
-#include <boost/utility.hpp>
+#include "check.hpp"
 
 #include <boost/context/detail/config.hpp>
 #include <boost/context/detail/fcontext.hpp>
@@ -38,9 +35,6 @@ extern "C" {
 #include <unistd.h>
 #endif
 
-#define BOOST_CHECK(x) BOOST_TEST(x)
-#define BOOST_CHECK_EQUAL(a, b) BOOST_TEST_EQ(a, b)
-
 template< std::size_t Max, std::size_t Default, std::size_t Min >
 class simple_stack_allocator
 {
@@ -56,8 +50,8 @@ public:
 
     void * allocate( std::size_t size) const
     {
-        BOOST_ASSERT( minimum_stacksize() <= size);
-        BOOST_ASSERT( maximum_stacksize() >= size);
+        assert( minimum_stacksize() <= size);
+        assert( maximum_stacksize() >= size);
 
 #if defined(BOOST_CONTEXT_USE_MAP_STACK)
         void * limit = ::mmap( 0, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_STACK, -1, 0);
@@ -76,9 +70,9 @@ public:
 
     void deallocate( void * vp, std::size_t size) const
     {
-        BOOST_ASSERT( vp);
-        BOOST_ASSERT( minimum_stacksize() <= size);
-        BOOST_ASSERT( maximum_stacksize() >= size);
+        assert( vp);
+        assert( minimum_stacksize() <= size);
+        assert( maximum_stacksize() >= size);
 
         void * limit = static_cast< char * >( vp) - size;
 #if defined(BOOST_CONTEXT_USE_MAP_STACK)
@@ -183,22 +177,24 @@ void f13( ctx::transfer_t t) {
         double n1 = 0;
         double n2 = 0;
         sscanf("3.14 7.13", "%lf %lf", & n1, & n2);
-        BOOST_CHECK( n1 == 3.14);
-        BOOST_CHECK( n2 == 7.13);
+        // CHECK_EQUAL compares two doubles; with x87 math in ISO mode (i386 GCC,
+        // -std=c++23) n1 == 3.14 compares n1 with 3.14 in long double precision
+        CHECK_EQUAL( 3.14, n1);
+        CHECK_EQUAL( 7.13, n2);
     }
     {
         int n1=0;
         int n2=0;
         sscanf("1 23", "%d %d", & n1, & n2);
-        BOOST_CHECK( n1 == 1);
-        BOOST_CHECK( n2 == 23);
+        CHECK( n1 == 1);
+        CHECK( n2 == 23);
     }
     {
         int n1=0;
         int n2=0;
         sscanf("1 jjj 23", "%d %*[j] %d", & n1, & n2);
-        BOOST_CHECK( n1 == 1);
-        BOOST_CHECK( n2 == 23);
+        CHECK( n1 == 1);
+        CHECK( n2 == 23);
     }
     ctx::jump_fcontext( t.fctx, 0);
 }
@@ -208,15 +204,15 @@ void f14( ctx::transfer_t t) {
         const char *fmt = "sqrt(2) = %f";
         char buf[19];
         snprintf( buf, sizeof( buf), fmt, std::sqrt( 2) );
-        BOOST_CHECK( 0 < sizeof( buf) );
-        BOOST_CHECK_EQUAL( std::string("sqrt(2) = 1.41"), std::string( buf, 14) );
+        CHECK( 0 < sizeof( buf) );
+        CHECK_EQUAL( std::string("sqrt(2) = 1.41"), std::string( buf, 14) );
     }
     {
         std::uint64_t n = 0xbcdef1234567890;
         const char *fmt = "0x%016llX";
         char buf[100];
         snprintf( buf, sizeof( buf), fmt, n);
-        BOOST_CHECK_EQUAL( std::string("0x0BCDEF1234567890"), std::string( buf, 18) );
+        CHECK_EQUAL( std::string("0x0BCDEF1234567890"), std::string( buf, 18) );
     }
     ctx::jump_fcontext( t.fctx, 0);
 }
@@ -283,7 +279,7 @@ void test_setup() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
     ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f1);
-    BOOST_CHECK( ctx);
+    CHECK( ctx);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
@@ -292,11 +288,11 @@ void test_start() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
     ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f1);
-    BOOST_CHECK( ctx);
+    CHECK( ctx);
 
-    BOOST_CHECK_EQUAL( 0, value1);
+    CHECK_EQUAL( 0, value1);
     ctx::jump_fcontext( ctx, 0);
-    BOOST_CHECK_EQUAL( 1, value1);
+    CHECK_EQUAL( 1, value1);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
@@ -305,12 +301,12 @@ void test_jump() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
     ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f3);
-    BOOST_CHECK( ctx);
-    BOOST_CHECK_EQUAL( 0, value1);
+    CHECK( ctx);
+    CHECK_EQUAL( 0, value1);
     ctx::transfer_t t = ctx::jump_fcontext( ctx, 0);
-    BOOST_CHECK_EQUAL( 1, value1);
+    CHECK_EQUAL( 1, value1);
     ctx::jump_fcontext( t.fctx, 0);
-    BOOST_CHECK_EQUAL( 2, value1);
+    CHECK_EQUAL( 2, value1);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
@@ -318,10 +314,10 @@ void test_result() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
     ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f4);
-    BOOST_CHECK( ctx);
+    CHECK( ctx);
     ctx::transfer_t t = ctx::jump_fcontext( ctx, 0);
     int result = * ( int *) t.data;
-    BOOST_CHECK_EQUAL( 7, result);
+    CHECK_EQUAL( 7, result);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
@@ -330,10 +326,10 @@ void test_arg() {
     int i = 7;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
     ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f5);
-    BOOST_CHECK( ctx);
+    CHECK( ctx);
     ctx::transfer_t t = ctx::jump_fcontext( ctx, & i);
     int result = * ( int *) t.data;
-    BOOST_CHECK_EQUAL( i, result);
+    CHECK_EQUAL( i, result);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
@@ -342,14 +338,14 @@ void test_transfer() {
     std::pair< int, int > data = std::make_pair( 3, 7);
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
     ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f6);
-    BOOST_CHECK( ctx);
+    CHECK( ctx);
     ctx::transfer_t t = ctx::jump_fcontext( ctx, & data);
     int result = * ( int *) t.data;
-    BOOST_CHECK_EQUAL( 10, result);
+    CHECK_EQUAL( 10, result);
     data = std::make_pair( 7, 7);
     t = ctx::jump_fcontext( t.fctx, & data);
     result = * ( int *) t.data;
-    BOOST_CHECK_EQUAL( 14, result);
+    CHECK_EQUAL( 14, result);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
@@ -358,9 +354,9 @@ void test_exception() {
     std::string what("hello world");
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
     ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f7);
-    BOOST_CHECK( ctx);
+    CHECK( ctx);
     ctx::jump_fcontext( ctx, & what);
-    BOOST_CHECK_EQUAL( std::string( what), value2);
+    CHECK_EQUAL( std::string( what), value2);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
@@ -369,9 +365,9 @@ void test_fp() {
     double d = 7.13;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
     ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f8);
-    BOOST_CHECK( ctx);
+    CHECK( ctx);
     ctx::jump_fcontext( ctx, & d);
-    BOOST_CHECK_EQUAL( 10.58, value3);
+    CHECK_EQUAL( 10.58, value3);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
@@ -381,7 +377,7 @@ void test_stacked() {
     void * sp = alloc.allocate( stack_allocator::default_stacksize());
     ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f9);
     ctx::jump_fcontext( ctx, 0);
-    BOOST_CHECK_EQUAL( 3, value1);
+    CHECK_EQUAL( 3, value1);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
@@ -391,16 +387,16 @@ void test_ontop() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
     ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f12);
-    BOOST_CHECK( ctx);
+    CHECK( ctx);
     ctx::transfer_t t = ctx::jump_fcontext( ctx, 0);
-    BOOST_CHECK_EQUAL( 0, value1);
-    BOOST_CHECK( 0 == value4);
+    CHECK_EQUAL( 0, value1);
+    CHECK( 0 == value4);
     int i = -3;
     t = ctx::ontop_fcontext( t.fctx, & i, f11);
-    BOOST_CHECK_EQUAL( -3, value1);
-    BOOST_CHECK_EQUAL( & i, value4);
-    BOOST_CHECK_EQUAL( -3, * ( int *) t.data);
-    BOOST_CHECK_EQUAL( & i, ( int *) t.data);
+    CHECK_EQUAL( -3, value1);
+    CHECK_EQUAL( & i, value4);
+    CHECK_EQUAL( -3, * ( int *) t.data);
+    CHECK_EQUAL( & i, ( int *) t.data);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
@@ -416,9 +412,9 @@ void test_ontop_result() {
     int i = -3;
     t = ctx::ontop_fcontext( t.fctx, & i, f15);
     // f15 got the data passed to ontop_fcontext()
-    BOOST_CHECK_EQUAL( & i, value4);
+    CHECK_EQUAL( & i, value4);
     // f12 got the transfer_t returned by f15 and passed its data on
-    BOOST_CHECK_EQUAL( & value1, ( int *) t.data);
+    CHECK_EQUAL( & value1, ( int *) t.data);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
 
@@ -457,13 +453,13 @@ int ontop_fresh() {
 
 void test_ontop_fresh() {
 #if defined(_WIN32)
-    BOOST_CHECK_EQUAL( 0, ontop_fresh() );
+    CHECK_EQUAL( 0, ontop_fresh() );
 #else
     // A context that returns from the ontop-function to the code that ends the process
     // after the context-function returns would exit with status 0, so the checks run in
     // a child that exits with 0x40 | mask of the failed checks.
     pid_t pid = fork();
-    BOOST_CHECK( -1 != pid);
+    CHECK( -1 != pid);
     if ( 0 == pid) {
         // a child that does not end is killed by SIGALRM, so the test fails instead of
         // hanging
@@ -471,9 +467,9 @@ void test_ontop_fresh() {
         _exit( 0x40 | ontop_fresh() );
     }
     int status = 0;
-    BOOST_CHECK_EQUAL( pid, waitpid( pid, & status, 0) );
-    BOOST_CHECK( WIFEXITED( status) );
-    BOOST_CHECK_EQUAL( 0x40, WEXITSTATUS( status) );
+    CHECK_EQUAL( pid, waitpid( pid, & status, 0) );
+    CHECK( WIFEXITED( status) );
+    CHECK_EQUAL( 0x40, WEXITSTATUS( status) );
 #endif
 }
 
@@ -512,21 +508,21 @@ int return_child() {
 void test_return() {
 #if defined(_WIN32)
     char * self = 0;
-    BOOST_CHECK_EQUAL( 0, _get_pgmptr( & self) );
+    CHECK_EQUAL( 0, _get_pgmptr( & self) );
     // cmd.exe /c removes the outer quotes
     std::string const cmd = std::string( "\"\"") + self + "\" return\"";
     FILE * p = _popen( cmd.c_str(), "r");
-    BOOST_CHECK( 0 != p);
+    CHECK( 0 != p);
     if ( 0 != p) {
         int const r = fgetc( p);
-        BOOST_CHECK_EQUAL( 'R', r);
-        BOOST_CHECK_EQUAL( 0, _pclose( p) );
+        CHECK_EQUAL( 'R', r);
+        CHECK_EQUAL( 0, _pclose( p) );
     }
 #else
     int fds[2] = { -1, -1 };
-    BOOST_CHECK_EQUAL( 0, ::pipe( fds) );
+    CHECK_EQUAL( 0, ::pipe( fds) );
     pid_t pid = fork();
-    BOOST_CHECK( -1 != pid);
+    CHECK( -1 != pid);
     if ( 0 == pid) {
         ::close( fds[0]);
         return_fd = fds[1];
@@ -540,12 +536,12 @@ void test_return() {
     int const n = static_cast< int >( ::read( fds[0], & r, 1) );
     ::close( fds[0]);
     int status = 0;
-    BOOST_CHECK_EQUAL( pid, waitpid( pid, & status, 0) );
+    CHECK_EQUAL( pid, waitpid( pid, & status, 0) );
     // f18 switched back once, then its return ended the child with status 0
-    BOOST_CHECK_EQUAL( 1, n);
-    BOOST_CHECK_EQUAL( 'R', r);
-    BOOST_CHECK( WIFEXITED( status) );
-    BOOST_CHECK_EQUAL( 0, WEXITSTATUS( status) );
+    CHECK_EQUAL( 1, n);
+    CHECK_EQUAL( 'R', r);
+    CHECK( WIFEXITED( status) );
+    CHECK_EQUAL( 0, WEXITSTATUS( status) );
 #endif
 }
 
@@ -570,14 +566,14 @@ void test_parameter_area() {
         ::mmap( 0, size + page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0) );
     bool const guarded = MAP_FAILED != base && 0 == ::mprotect( base + size, page, PROT_NONE);
 #endif
-    BOOST_CHECK( guarded);
+    CHECK( guarded);
     if ( ! guarded) {
         return;
     }
     ctx::fcontext_t ctx = ctx::make_fcontext( base + size, size, f19);
     int i = 5;
     ctx::transfer_t t = ctx::jump_fcontext( ctx, & i);
-    BOOST_CHECK_EQUAL( & i, ( int *) t.data);
+    CHECK_EQUAL( & i, ( int *) t.data);
 #if defined(_WIN32)
     ::VirtualFree( base, 0, MEM_RELEASE);
 #else
@@ -589,7 +585,7 @@ void test_sscanf() {
     stack_allocator alloc;
     void * sp = alloc.allocate( stack_allocator::default_stacksize() );
     ctx::fcontext_t ctx = ctx::make_fcontext( sp, stack_allocator::default_stacksize(), f13);
-    BOOST_CHECK( ctx);
+    CHECK( ctx);
     ctx::jump_fcontext( ctx, 0);
 	alloc.deallocate( sp, stack_allocator::default_stacksize() );
 }
@@ -625,5 +621,5 @@ int main( int argc, char * argv[])
     test_sscanf();
     test_snprintf();
 
-    return boost::report_errors();
+    return test::report_errors();
 }

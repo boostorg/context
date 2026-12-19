@@ -106,8 +106,8 @@ the highest/lowest address of the stack.]]
 __boost_context__ provides the class __pooled_fixedsize__ which models
 the __stack_allocator_concept__.
 In contrast to __protected_fixedsize__ it does not append a guard page at the
-end of each stack. The memory is managed internally by
-[@http://www.boost.org/doc/libs/release/libs/pool/doc/html/boost/pool.html `boost::pool<>`].
+end of each stack. The memory is managed by a
+`std::pmr::unsynchronized_pool_resource`.
 The copies of a __pooled_fixedsize__ share one pool, and each context keeps a
 copy of its allocator; `allocate()` and `deallocate()` lock the pool, so that a
 context may be created in one thread and end in another.
@@ -119,7 +119,7 @@ context may be created in one thread and end in another.
         public:
             typedef traitsT  traits_type;
 
-            basic_pooled_fixedsize_stack(std::size_t stack_size = traits_type::default_size(), std::size_t next_size = 32, std::size_t max_size = 0);
+            basic_pooled_fixedsize_stack(std::size_t stack_size = traits_type::default_size(), std::size_t max_size = 0);
 
             stack_context allocate();
 
@@ -128,17 +128,15 @@ context may be created in one thread and end in another.
 
         typedef basic_pooled_fixedsize_stack< stack_traits > pooled_fixedsize_stack;
 
-[heading `basic_pooled_fixedsize_stack(std::size_t stack_size, std::size_t next_size, std::size_t max_size)`]
+[heading `basic_pooled_fixedsize_stack(std::size_t stack_size, std::size_t max_size)`]
 [variablelist
-[[Preconditions:] [`traits_type::is_unbounded() || ( traits_type::maximum_size() >= stack_size)`
-and `0 < next_size`.]]
-[[Effects:] [Allocates memory of at least `stack_size` Bytes and stores a pointer to
-the stack and its actual size in `sctx`. Depending on the architecture (the
-stack grows downwards/upwards) the stored address is the highest/lowest
-address of the stack. Argument `next_size` determines the number of stacks to
-request from the system the first time that `*this` needs to allocate system
-memory. The third argument `max_size` controls how many memory might be
-allocated for stacks - a value of zero means no upper limit.]]
+[[Preconditions:] [`traits_type::is_unbounded() || ( traits_type::maximum_size() >= stack_size)`.]]
+[[Effects:] [Creates the pool for stacks of `stack_size` Bytes. Argument `max_size`
+is the maximal number of stacks the pool requests from the system at a time
+(`std::pmr::pool_options::max_blocks_per_chunk`); with zero the standard library
+chooses it. The pool returns its memory to the system when the last copy of the
+allocator is destroyed. Stacks larger than the largest block the pool resource
+keeps (4 MiB with libstdc++) are allocated and freed one by one.]]
 ]
 
 [heading `stack_context allocate()`]

@@ -68,10 +68,10 @@ b2 toolset=gcc --with-context
 
 b2 deduces `architecture` and `address-model` from the compiler and derives
 `abi` and `binary-format` from `target-os`. The toolset has to be `gcc` or
-`clang` (including `clang-win`). The library is compiled with `cxxstd=23`
-(`-std=c++23`, GCC 11 or newer, Clang 17 or newer); the switch in the headers
-needs GCC 10 or newer or Clang 12 or newer, unless the table below says
-otherwise. MSVC `cl` is not supported.
+`clang` (including `clang-win`). The library, its tests, examples and
+benchmarks are compiled with `cxxstd=23` (`-std=c++23`, GCC 11 or newer, Clang
+17 or newer); the switch in the headers needs GCC 10 or newer or Clang 12 or
+newer, unless the table below says otherwise. MSVC `cl` is not supported.
 `segmented-stacks=on` compiles with `-fsplit-stack` (GCC on Linux, Clang) and
 defines `BOOST_USE_SEGMENTED_STACKS` for [link segmented ['segmented stacks]].
 

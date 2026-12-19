@@ -107,7 +107,7 @@
 #include <cstdint>
 
 #include <boost/context/detail/fcontext.hpp>
-#include <boost/core/lightweight_test.hpp>
+#include "check.hpp"
 
 namespace ctx = boost::context::detail;
 
@@ -223,26 +223,26 @@ void test_suspend_resume_matrix() {
 
     ctx::fcontext_t context = ctx::make_fcontext(
         matrix_stack + sizeof( matrix_stack), sizeof( matrix_stack), matrix_worker);
-    BOOST_TEST( nullptr != context);
+    CHECK( nullptr != context);
 
     ctx::transfer_t t = ctx::jump_fcontext( context, &markers[0]);
-    BOOST_TEST( t.data == &markers[1]);
+    CHECK( t.data == &markers[1]);
 
     t = ctx::ontop_fcontext( t.fctx, &markers[2], matrix_worker_callback_1);
-    BOOST_TEST( t.data == &markers[4]);
+    CHECK( t.data == &markers[4]);
 
     t = ctx::jump_fcontext( t.fctx, &markers[5]);
-    BOOST_TEST( t.data == &markers[7]);
+    CHECK( t.data == &markers[7]);
 
     t = ctx::ontop_fcontext( t.fctx, &markers[8], matrix_worker_callback_2);
-    BOOST_TEST( t.data == &markers[10]);
+    CHECK( t.data == &markers[10]);
 
     t = ctx::jump_fcontext( t.fctx, &markers[11]);
-    BOOST_TEST( t.data == &markers[12]);
+    CHECK( t.data == &markers[12]);
 
-    BOOST_TEST_EQ( matrix_errors, 0);
-    BOOST_TEST_EQ( matrix_worker_callback_calls, 2);
-    BOOST_TEST_EQ( matrix_main_callback_calls, 2);
+    CHECK_EQUAL( matrix_errors, 0);
+    CHECK_EQUAL( matrix_worker_callback_calls, 2);
+    CHECK_EQUAL( matrix_main_callback_calls, 2);
 }
 
 struct inline_asm_test_exception {
@@ -308,34 +308,34 @@ void test_throwing_ontop_callback() {
         ctx::fcontext_t context = ctx::make_fcontext(
             throw_jump_stack + sizeof( throw_jump_stack), sizeof( throw_jump_stack),
             throw_jump_worker);
-        BOOST_TEST( nullptr != context);
+        CHECK( nullptr != context);
 
         throw_expected_data = &markers[2];
         ctx::transfer_t t = ctx::jump_fcontext( context, &markers[3]);
-        BOOST_TEST( t.data == &markers[0]);
+        CHECK( t.data == &markers[0]);
 
         t = ctx::ontop_fcontext( t.fctx, &markers[2], throwing_callback);
-        BOOST_TEST( t.data == &markers[1]);
-        BOOST_TEST_EQ( throw_jump_caught, 1);
+        CHECK( t.data == &markers[1]);
+        CHECK_EQUAL( throw_jump_caught, 1);
     }
     {
         ctx::fcontext_t context = ctx::make_fcontext(
             throw_ontop_stack + sizeof( throw_ontop_stack), sizeof( throw_ontop_stack),
             throw_ontop_worker);
-        BOOST_TEST( nullptr != context);
+        CHECK( nullptr != context);
 
         throw_expected_data = &markers[8];
         ctx::transfer_t t = ctx::jump_fcontext( context, &markers[7]);
-        BOOST_TEST( t.data == &markers[5]);
+        CHECK( t.data == &markers[5]);
 
         t = ctx::ontop_fcontext( t.fctx, &markers[8], throwing_callback);
-        BOOST_TEST( t.data == &markers[6]);
-        BOOST_TEST_EQ( throw_ontop_caught, 1);
+        CHECK( t.data == &markers[6]);
+        CHECK_EQUAL( throw_ontop_caught, 1);
     }
-    BOOST_TEST_EQ( throw_fn_calls, 2);
-    BOOST_TEST_EQ( throw_fn_bad_data, 0);
-    BOOST_TEST_EQ( throw_normal_callback_calls, 1);
-    BOOST_TEST_EQ( throw_normal_callback_bad_data, 0);
+    CHECK_EQUAL( throw_fn_calls, 2);
+    CHECK_EQUAL( throw_fn_bad_data, 0);
+    CHECK_EQUAL( throw_normal_callback_calls, 1);
+    CHECK_EQUAL( throw_normal_callback_bad_data, 0);
 }
 
 volatile std::uintptr_t alignment_sink = 0;
@@ -388,21 +388,21 @@ void test_stack_alignment() {
     ctx::fcontext_t context = ctx::make_fcontext(
         alignment_stack + sizeof( alignment_stack), sizeof( alignment_stack),
         alignment_worker);
-    BOOST_TEST( nullptr != context);
+    CHECK( nullptr != context);
 
     ctx::transfer_t t = ctx::jump_fcontext( context, &markers[0]);
-    BOOST_TEST( t.data == &markers[0]);
+    CHECK( t.data == &markers[0]);
 
     t = ctx::jump_fcontext( t.fctx, &markers[1]);
-    BOOST_TEST( t.data == &markers[2]);
+    CHECK( t.data == &markers[2]);
 
     t = ctx::ontop_fcontext( t.fctx, &markers[3], alignment_callback);
-    BOOST_TEST( t.data == &markers[5]);
+    CHECK( t.data == &markers[5]);
 
-    BOOST_TEST_EQ( alignment_errors, 0);
-    BOOST_TEST_EQ( alignment_value_count, 4);
+    CHECK_EQUAL( alignment_errors, 0);
+    CHECK_EQUAL( alignment_value_count, 4);
     for ( int i = 0; i < alignment_value_count; ++i) {
-        BOOST_TEST( ( alignment_values[i] % BOOST_CONTEXT_TEST_STACK_ALIGNMENT) == 0);
+        CHECK( ( alignment_values[i] % BOOST_CONTEXT_TEST_STACK_ALIGNMENT) == 0);
     }
 }
 
@@ -445,14 +445,14 @@ __attribute__(( optnone ))
 void test_global_pointer() {
     ctx::fcontext_t context = ctx::make_fcontext(
         gp_stack + sizeof( gp_stack), sizeof( gp_stack), gp_worker);
-    BOOST_TEST( nullptr != context);
+    CHECK( nullptr != context);
     std::uintptr_t const before = read_gp();
     ctx::transfer_t t = ctx::jump_fcontext( context, nullptr);
     for ( int i = 0; i < 3; ++i) {
         t = ctx::jump_fcontext( t.fctx, nullptr);
     }
     std::uintptr_t const after = read_gp();
-    BOOST_TEST_EQ( before, after);
+    CHECK_EQUAL( before, after);
 }
 
 #endif
@@ -468,5 +468,5 @@ int main() {
 #if defined(__mips__) || defined(__alpha__)
     test_global_pointer();
 #endif
-    return boost::report_errors();
+    return test::report_errors();
 }

@@ -7,43 +7,26 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <functional>
-#include <iostream>
 #include <memory>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
-#include <vector>
 
-#include <boost/array.hpp>
-#include <boost/assert.hpp>
-#include <boost/core/lightweight_test.hpp>
-#include <boost/lexical_cast.hpp>
-#include <boost/utility.hpp>
-#include <boost/variant.hpp>
+#include "check.hpp"
 
 #include <boost/context/fiber.hpp>
 #include <boost/context/detail/config.hpp>
 
-#ifdef BOOST_WINDOWS
+#ifdef _WIN32
 #include <windows.h>
 #endif
-
-#define BOOST_CHECK(x) BOOST_TEST(x)
-#define BOOST_CHECK_EQUAL(a, b) BOOST_TEST_EQ(a, b)
-
-#if defined(BOOST_MSVC)
-# pragma warning(push)
-# pragma warning(disable: 4702 4723 4996)
-#endif
-
-typedef boost::variant<int,std::string> variant_t;
 
 namespace ctx = boost::context;
 
@@ -118,24 +101,10 @@ struct my_exception : public std::runtime_error {
     }
 };
 
-#ifdef BOOST_MSVC
-// Optimizations can remove the integer-divide-by-zero here.
-#pragma optimize("", off)
-void seh( bool & catched) {
-    __try {
-        int i = 1;
-        i /= 0;
-    } __except( EXCEPTION_EXECUTE_HANDLER) {
-        catched = true;
-    }
-}
-#pragma optimize("", on)
-#endif
-
 void test_move() {
     value1 = 0;
     int i = 1;
-    BOOST_CHECK_EQUAL( 0, value1);
+    CHECK_EQUAL( 0, value1);
     ctx::fiber f1{
         [&i](ctx::fiber && f) {
             value1 = i;
@@ -144,18 +113,18 @@ void test_move() {
             return std::move( f);
         }};
     f1 = std::move( f1).resume();
-    BOOST_CHECK_EQUAL( 1, value1);
-    BOOST_CHECK( f1);
+    CHECK_EQUAL( 1, value1);
+    CHECK( f1);
     ctx::fiber f2;
-    BOOST_CHECK( ! f2);
+    CHECK( ! f2);
     f2 = std::move( f1);
-    BOOST_CHECK( ! f1);
-    BOOST_CHECK( f2);
+    CHECK( ! f1);
+    CHECK( f2);
     i = 3;
     f2 = std::move( f2).resume();
-    BOOST_CHECK_EQUAL( 3, value1);
-    BOOST_CHECK( ! f1);
-    BOOST_CHECK( ! f2);
+    CHECK_EQUAL( 3, value1);
+    CHECK( ! f1);
+    CHECK( ! f2);
 }
 
 void test_bind() {
@@ -163,7 +132,7 @@ void test_bind() {
     X x;
     ctx::fiber f{ std::bind( & X::foo, x, std::placeholders::_1, 7) };
     f = std::move( f).resume();
-    BOOST_CHECK_EQUAL( 7, value1);
+    CHECK_EQUAL( 7, value1);
 }
 
 void test_exception() {
@@ -179,23 +148,9 @@ void test_exception() {
                 return std::move( f);
             }};
         f = std::move( f).resume();
-        BOOST_CHECK_EQUAL( std::string( what), value2);
-        BOOST_CHECK( ! f);
+        CHECK_EQUAL( std::string( what), value2);
+        CHECK( ! f);
     }
-#ifdef BOOST_MSVC
-    {
-        bool catched = false;
-        std::thread([&catched](){
-                ctx::fiber f{ [&catched](ctx::fiber && f){
-                            seh( catched);
-                            return std::move( f);
-                        }};
-            BOOST_CHECK( f);
-            f = std::move( f).resume();
-        }).join();
-        BOOST_CHECK( catched);
-    }
-#endif
 }
 
 void test_fp() {
@@ -208,8 +163,8 @@ void test_fp() {
             return std::move( f);
         }};
     f = std::move( f).resume();
-    BOOST_CHECK_EQUAL( 10.58, value3);
-    BOOST_CHECK( ! f);
+    CHECK_EQUAL( 10.58, value3);
+    CHECK( ! f);
 }
 
 void test_stacked() {
@@ -227,9 +182,9 @@ void test_stacked() {
             return std::move( f);
         }};
     f = std::move( f).resume();
-    BOOST_CHECK_EQUAL( 3, value1);
-    BOOST_CHECK_EQUAL( 3.14, value3);
-    BOOST_CHECK( ! f);
+    CHECK_EQUAL( 3, value1);
+    CHECK_EQUAL( 3.14, value3);
+    CHECK( ! f);
 }
 
 void test_prealloc() {
@@ -246,8 +201,8 @@ void test_prealloc() {
             return std::move( f);
         }};
     f = std::move( f).resume();
-    BOOST_CHECK_EQUAL( 7, value1);
-    BOOST_CHECK( ! f);
+    CHECK_EQUAL( 7, value1);
+    CHECK( ! f);
 }
 
 void test_ontop() {
@@ -267,14 +222,14 @@ void test_ontop() {
                    return std::move( f);
         };
         f = std::move( f).resume_with(fn);
-        BOOST_CHECK( f);
-        BOOST_CHECK_EQUAL( i, 200);
+        CHECK( f);
+        CHECK_EQUAL( i, 200);
     }
     {
         ctx::fiber f1;
         ctx::fiber f{ [&f1](ctx::fiber && f) {
                     f = std::move( f).resume();
-                    BOOST_CHECK( ! f);
+                    CHECK( ! f);
                     return std::move( f1);
                 }};
         f = std::move( f).resume();
@@ -308,32 +263,32 @@ void test_ontop_move_only() {
                 return std::move( f);
             }};
     f = std::move( f).resume();
-    BOOST_CHECK( f);
+    CHECK( f);
     f = std::move( f).resume_with( move_only_ontop{ 7, value });
-    BOOST_CHECK( ! f);
-    BOOST_CHECK_EQUAL( value, 7);
+    CHECK( ! f);
+    CHECK_EQUAL( value, 7);
 }
 
 void test_compare() {
     auto fn = [](ctx::fiber && f) { return std::move( f); };
     ctx::fiber e1, e2;
-    BOOST_CHECK( e1 == e2);
-    BOOST_CHECK( ! ( e1 != e2) );
-    BOOST_CHECK( ! ( e1 < e2) );
-    BOOST_CHECK( ! ( e1 > e2) );
-    BOOST_CHECK( e1 <= e2);
-    BOOST_CHECK( e1 >= e2);
+    CHECK( e1 == e2);
+    CHECK( ! ( e1 != e2) );
+    CHECK( ! ( e1 < e2) );
+    CHECK( ! ( e1 > e2) );
+    CHECK( e1 <= e2);
+    CHECK( e1 >= e2);
     ctx::fiber f1{ fn }, f2{ fn };
-    BOOST_CHECK( f1 == f1);
-    BOOST_CHECK( f1 != f2);
-    BOOST_CHECK( ! ( f1 == f2) );
-    BOOST_CHECK( f1 != e1);
-    BOOST_CHECK( ( f1 < f2) != ( f2 < f1) );
-    BOOST_CHECK( ( f1 < f2) == ( f2 > f1) );
-    BOOST_CHECK( ( f1 <= f2) == ! ( f2 < f1) );
-    BOOST_CHECK( ( f1 >= f2) == ! ( f1 < f2) );
-    BOOST_CHECK( f1 <= f1);
-    BOOST_CHECK( f1 >= f1);
+    CHECK( f1 == f1);
+    CHECK( f1 != f2);
+    CHECK( ! ( f1 == f2) );
+    CHECK( f1 != e1);
+    CHECK( ( f1 < f2) != ( f2 < f1) );
+    CHECK( ( f1 < f2) == ( f2 > f1) );
+    CHECK( ( f1 <= f2) == ! ( f2 < f1) );
+    CHECK( ( f1 >= f2) == ! ( f1 < f2) );
+    CHECK( f1 <= f1);
+    CHECK( f1 >= f1);
 }
 
 void test_ontop_exception() {
@@ -354,16 +309,16 @@ void test_ontop_exception() {
             return std::move( f);
     }};
     f = std::move( f).resume();
-    BOOST_CHECK_EQUAL( 3, value1);
+    CHECK_EQUAL( 3, value1);
     const char * what = "hello world";
     f = std::move( f).resume_with(
        [what](ctx::fiber && f){
             throw my_exception( std::move( f), what);
             return std::move( f);
        });
-    BOOST_CHECK_EQUAL( 3, value1);
-    BOOST_CHECK_EQUAL( std::string( what), value2);
-    BOOST_CHECK_EQUAL( 0, uncaught);
+    CHECK_EQUAL( 3, value1);
+    CHECK_EQUAL( std::string( what), value2);
+    CHECK_EQUAL( 0, uncaught);
 }
 
 void test_termination1() {
@@ -376,24 +331,24 @@ void test_termination1() {
                 return std::move(f);
             }};
         f = std::move( f).resume();
-        BOOST_CHECK_EQUAL( 3, value1);
+        CHECK_EQUAL( 3, value1);
     }
-    BOOST_CHECK_EQUAL( 7, value1);
+    CHECK_EQUAL( 7, value1);
     {
         value1 = 0;
-        BOOST_CHECK_EQUAL( 0, value1);
+        CHECK_EQUAL( 0, value1);
         ctx::fiber f{
             [](ctx::fiber && f) {
                 value1 = 3;
                 return std::move( f);
             }};
         f = std::move( f).resume();
-        BOOST_CHECK_EQUAL( 3, value1);
-        BOOST_CHECK( ! f);
+        CHECK_EQUAL( 3, value1);
+        CHECK( ! f);
     }
     {
         value1 = 0;
-        BOOST_CHECK_EQUAL( 0, value1);
+        CHECK_EQUAL( 0, value1);
         int i = 3;
         ctx::fiber f{
             [&i](ctx::fiber && f){
@@ -403,13 +358,13 @@ void test_termination1() {
                 return std::move( f);
             }};
         f = std::move( f).resume();
-        BOOST_CHECK( f);
-        BOOST_CHECK_EQUAL( i, value1);
-        BOOST_CHECK( f);
+        CHECK( f);
+        CHECK_EQUAL( i, value1);
+        CHECK( f);
         i = 7;
         f = std::move( f).resume();
-        BOOST_CHECK( ! f);
-        BOOST_CHECK_EQUAL( i, value1);
+        CHECK( ! f);
+        CHECK_EQUAL( i, value1);
     }
 }
 
@@ -428,15 +383,15 @@ void test_termination2() {
                 f = std::move( f).resume();
                 return std::move( f);
             }};
-        BOOST_CHECK_EQUAL( 0, value1);
-        BOOST_CHECK_EQUAL( 0., value3);
+        CHECK_EQUAL( 0, value1);
+        CHECK_EQUAL( 0., value3);
         f = std::move( f).resume();
-        BOOST_CHECK_EQUAL( 3, value1);
-        BOOST_CHECK_EQUAL( 4., value3);
+        CHECK_EQUAL( 3, value1);
+        CHECK_EQUAL( 4., value3);
         f = std::move( f).resume();
     }
-    BOOST_CHECK_EQUAL( 7, value1);
-    BOOST_CHECK_EQUAL( 8., value3);
+    CHECK_EQUAL( 7, value1);
+    CHECK_EQUAL( 8., value3);
 }
 
 void test_sscanf() {
@@ -446,22 +401,24 @@ void test_sscanf() {
 				double n1 = 0;
 				double n2 = 0;
 				sscanf("3.14 7.13", "%lf %lf", & n1, & n2);
-				BOOST_CHECK( n1 == 3.14);
-				BOOST_CHECK( n2 == 7.13);
+				// CHECK_EQUAL compares two doubles; with x87 math in ISO mode (i386 GCC,
+				// -std=c++23) n1 == 3.14 compares n1 with 3.14 in long double precision
+				CHECK_EQUAL( 3.14, n1);
+				CHECK_EQUAL( 7.13, n2);
 			}
 			{
 				int n1=0;
 				int n2=0;
 				sscanf("1 23", "%d %d", & n1, & n2);
-				BOOST_CHECK( n1 == 1);
-				BOOST_CHECK( n2 == 23);
+				CHECK( n1 == 1);
+				CHECK( n2 == 23);
 			}
 			{
 				int n1=0;
 				int n2=0;
 				sscanf("1 jjj 23", "%d %*[j] %d", & n1, & n2);
-				BOOST_CHECK( n1 == 1);
-				BOOST_CHECK( n2 == 23);
+				CHECK( n1 == 1);
+				CHECK( n2 == 23);
 			}
 			return std::move( f);
 	}}.resume();
@@ -474,21 +431,21 @@ void test_snprintf() {
                 const char *fmt = "sqrt(2) = %f";
                 char buf[19];
                 snprintf( buf, sizeof( buf), fmt, std::sqrt( 2) );
-                BOOST_CHECK( 0 < sizeof( buf) );
-                BOOST_ASSERT( std::string("sqrt(2) = 1.41") == std::string( buf, 14) );
+                CHECK( 0 < sizeof( buf) );
+                assert( std::string("sqrt(2) = 1.41") == std::string( buf, 14) );
             }
             {
                 std::uint64_t n = 0xbcdef1234567890;
                 const char *fmt = "0x%016llX";
                 char buf[100];
                 snprintf( buf, sizeof( buf), fmt, n);
-                BOOST_ASSERT( std::string("0x0BCDEF1234567890") == std::string( buf, 18) );
+                assert( std::string("0x0BCDEF1234567890") == std::string( buf, 18) );
             }
 			return std::move( f);
 	}}.resume();
 }
 
-#ifdef BOOST_WINDOWS
+#ifdef _WIN32
 void test_bug12215() {
         ctx::fiber{
             [](ctx::fiber && f) {
@@ -520,17 +477,17 @@ void test_goodcatch() {
                 value3 = 6.;
                 return std::move( f);
             }};
-        BOOST_CHECK_EQUAL( 0, value1);
-        BOOST_CHECK_EQUAL( 0., value3);
+        CHECK_EQUAL( 0, value1);
+        CHECK_EQUAL( 0., value3);
         f = std::move( f).resume();
-        BOOST_CHECK_EQUAL( 3, value1);
-        BOOST_CHECK_EQUAL( 2., value3);
+        CHECK_EQUAL( 3, value1);
+        CHECK_EQUAL( 2., value3);
         f = std::move( f).resume();
-        BOOST_CHECK_EQUAL( 3, value1);
-        BOOST_CHECK_EQUAL( 3., value3);
+        CHECK_EQUAL( 3, value1);
+        CHECK_EQUAL( 3., value3);
     }
-    BOOST_CHECK_EQUAL( 7, value1);
-    BOOST_CHECK_EQUAL( 4., value3);
+    CHECK_EQUAL( 7, value1);
+    CHECK_EQUAL( 4., value3);
 }
 
 void test_badcatch() {
@@ -549,19 +506,19 @@ void test_badcatch() {
                 }
                 return std::move( f);
             }};
-        BOOST_CHECK_EQUAL( 0, value1);
-        BOOST_CHECK_EQUAL( 0., value3);
+        CHECK_EQUAL( 0, value1);
+        CHECK_EQUAL( 0., value3);
         f = std::move( f).resume();
-        BOOST_CHECK_EQUAL( 3, value1);
-        BOOST_CHECK_EQUAL( 3., value3);
+        CHECK_EQUAL( 3, value1);
+        CHECK_EQUAL( 3., value3);
         // the destruction of ctx here will cause a forced_unwind to be thrown that is not caught
         // in fn19.  That will trigger the "not caught" assertion in ~forced_unwind.  Getting that
         // assertion to propagate back here cleanly is non-trivial, and there seems to not be a good
         // way to hook directly into the assertion when it happens on an alternate stack.
         std::move( f);
     }
-    BOOST_CHECK_EQUAL( 7, value1);
-    BOOST_CHECK_EQUAL( 4., value3);
+    CHECK_EQUAL( 7, value1);
+    CHECK_EQUAL( 4., value3);
 #endif
 }
 
@@ -584,7 +541,7 @@ void test_uncaught_exceptions() {
         }};
         f = std::move(f).resume();
     }
-    BOOST_CHECK_EQUAL( i, 1);
+    CHECK_EQUAL( i, 1);
 }
 
 static int stacks_allocated = 0;
@@ -627,9 +584,9 @@ void test_throwing_copy() {
     } catch ( std::runtime_error const&) {
         thrown = true;
     }
-    BOOST_CHECK( thrown);
-    BOOST_CHECK_EQUAL( stacks_allocated, 1);
-    BOOST_CHECK_EQUAL( stacks_deallocated, 1);
+    CHECK( thrown);
+    CHECK_EQUAL( stacks_allocated, 1);
+    CHECK_EQUAL( stacks_deallocated, 1);
 
     thrown = false;
     try {
@@ -638,9 +595,9 @@ void test_throwing_copy() {
     } catch ( std::runtime_error const&) {
         thrown = true;
     }
-    BOOST_CHECK( thrown);
-    BOOST_CHECK_EQUAL( stacks_allocated, 2);
-    BOOST_CHECK_EQUAL( stacks_deallocated, 2);
+    CHECK( thrown);
+    CHECK_EQUAL( stacks_allocated, 2);
+    CHECK_EQUAL( stacks_deallocated, 2);
 }
 
 #if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
@@ -652,12 +609,12 @@ struct resume_in_destructor {
     }
 };
 
-BOOST_NOINLINE void throw_int( ctx::fiber & f) {
+[[gnu::noinline]] void throw_int( ctx::fiber & f) {
     resume_in_destructor r{ f };
     throw 1;
 }
 
-BOOST_NOINLINE void throw_double( ctx::fiber & f) {
+[[gnu::noinline]] void throw_double( ctx::fiber & f) {
     resume_in_destructor r{ f };
     throw 1.5;
 }
@@ -685,17 +642,17 @@ void test_switch_in_cleanups() {
                 return std::move( m);
             }};
     a = std::move( a).resume();
-    BOOST_CHECK( a);
+    CHECK( a);
     b = std::move( b).resume();
-    BOOST_CHECK( b);
-    BOOST_CHECK_EQUAL( 0, std::uncaught_exceptions() );
+    CHECK( b);
+    CHECK_EQUAL( 0, std::uncaught_exceptions() );
     a = std::move( a).resume();
-    BOOST_CHECK( ! a);
-    BOOST_CHECK( a_caught);
-    BOOST_CHECK( ! b_caught);
+    CHECK( ! a);
+    CHECK( a_caught);
+    CHECK( ! b_caught);
     b = std::move( b).resume();
-    BOOST_CHECK( ! b);
-    BOOST_CHECK( b_caught);
+    CHECK( ! b);
+    CHECK( b_caught);
 }
 
 // with libstdc++ and libc++abi, each fiber has an exception state of its own
@@ -724,9 +681,9 @@ void test_uncaught_exceptions_unwinding() {
     } catch ( std::runtime_error const&) {
     }
     // the fiber counts only its forced_unwind
-    BOOST_CHECK_EQUAL( i, 1);
+    CHECK_EQUAL( i, 1);
     // the runtime_error is counted again after the fiber is destroyed
-    BOOST_CHECK_EQUAL( j, 1);
+    CHECK_EQUAL( j, 1);
 }
 
 // a fiber that switches while an exception unwinds it takes its exception state along
@@ -761,19 +718,19 @@ void test_uncaught_exceptions_other_thread() {
     }};
     f = std::move(f).resume();
     // the exception that unwinds the suspended fiber is not counted in this thread
-    BOOST_CHECK_EQUAL( std::uncaught_exceptions(), 0);
+    CHECK_EQUAL( std::uncaught_exceptions(), 0);
     std::thread t{ [&f,&in_thread]() {
         f = std::move(f).resume();
         in_thread = std::uncaught_exceptions();
     }};
     t.join();
-    BOOST_CHECK( ! f);
-    BOOST_CHECK_EQUAL( before, 1);
+    CHECK( ! f);
+    CHECK_EQUAL( before, 1);
     // counted in the exception state of the thread that resumed the fiber
-    BOOST_CHECK_EQUAL( after, 1);
-    BOOST_CHECK( caught);
-    BOOST_CHECK_EQUAL( in_thread, 0);
-    BOOST_CHECK_EQUAL( std::uncaught_exceptions(), 0);
+    CHECK_EQUAL( after, 1);
+    CHECK( caught);
+    CHECK_EQUAL( in_thread, 0);
+    CHECK_EQUAL( std::uncaught_exceptions(), 0);
 }
 #endif
 
@@ -811,7 +768,7 @@ struct segmented_frame {
 // Every frame keeps 4 kB on the stack, so on a segmented stack that starts with 16 kB
 // the recursion continues on further segments. The sum is wrong if a frame was
 // overwritten.
-BOOST_NOINLINE int segmented_recursion( int n, std::function< void() > const& bottom) {
+[[gnu::noinline]] int segmented_recursion( int n, std::function< void() > const& bottom) {
     segmented_frame frame;
     char buf[ 4 * 1024];
     std::memset( buf, n, sizeof( buf));
@@ -834,16 +791,16 @@ void test_segmented_stack() {
         return [&sum,n,&sctx]( ctx::fiber && m) {
             // starts on the first segment of its stack, with its guard
             split_stack const start = split_stack::get();
-            BOOST_CHECK( start.segments == sctx.segments_ctx[ 0]);
-            BOOST_CHECK( start.guard == sctx.segments_ctx[ 3]);
+            CHECK( start.segments == sctx.segments_ctx[ 0]);
+            CHECK( start.guard == sctx.segments_ctx[ 3]);
             sum = segmented_recursion( n, [&m,&sctx]{
                 split_stack const state = split_stack::get();
-                BOOST_CHECK( state.segments == sctx.segments_ctx[ 0]);
-                BOOST_CHECK( state.current != sctx.segments_ctx[ 0]);
+                CHECK( state.segments == sctx.segments_ctx[ 0]);
+                CHECK( state.current != sctx.segments_ctx[ 0]);
                 m = std::move( m).resume();
-                BOOST_CHECK( split_stack::get() == state);
+                CHECK( split_stack::get() == state);
                 // grows on from the segment it was suspended on
-                BOOST_CHECK_EQUAL( segmented_recursion( 32, []{}), 32 * 33 / 2);
+                CHECK_EQUAL( segmented_recursion( 32, []{}), 32 * 33 / 2);
             });
             return std::move( m);
         };
@@ -858,16 +815,16 @@ void test_segmented_stack() {
     ctx::fiber f2{ std::allocator_arg, ctx::preallocated( sctx2.sp, sctx2.size, sctx2), salloc,
                    fn( sum2, 96, sctx2) };
     f1 = std::move( f1).resume();
-    BOOST_CHECK( split_stack::get() == main_state);
+    CHECK( split_stack::get() == main_state);
     f2 = std::move( f2).resume();
-    BOOST_CHECK( split_stack::get() == main_state);
+    CHECK( split_stack::get() == main_state);
     f1 = std::move( f1).resume();
     f2 = std::move( f2).resume();
-    BOOST_CHECK( ! f1);
-    BOOST_CHECK( ! f2);
-    BOOST_CHECK_EQUAL( sum1, 64 * 65 / 2);
-    BOOST_CHECK_EQUAL( sum2, 96 * 97 / 2);
-    BOOST_CHECK( split_stack::get() == main_state);
+    CHECK( ! f1);
+    CHECK( ! f2);
+    CHECK_EQUAL( sum1, 64 * 65 / 2);
+    CHECK_EQUAL( sum2, 96 * 97 / 2);
+    CHECK( split_stack::get() == main_state);
 }
 
 // a function passed to resume_with() runs on top of the fiber in the split-stack
@@ -884,14 +841,14 @@ void test_segmented_stack_resume_with() {
         }};
     f = std::move( f).resume();
     f = std::move( f).resume_with( [&segments,&sum]( ctx::fiber && m) {
-        BOOST_CHECK( split_stack::get().segments == segments);
+        CHECK( split_stack::get().segments == segments);
         sum = segmented_recursion( 64, []{});
         return std::move( m);
     });
-    BOOST_CHECK( ! f);
-    BOOST_CHECK( nullptr != segments);
-    BOOST_CHECK_EQUAL( sum, 64 * 65 / 2);
-    BOOST_CHECK( split_stack::get() == main_state);
+    CHECK( ! f);
+    CHECK( nullptr != segments);
+    CHECK_EQUAL( sum, 64 * 65 / 2);
+    CHECK( split_stack::get() == main_state);
 }
 
 // a fiber suspended on a later segment of its stack is unwound, and an exception
@@ -906,10 +863,10 @@ void test_segmented_stack_unwind() {
                 return std::move( m);
             }};
         f = std::move( f).resume();
-        BOOST_CHECK( f);
+        CHECK( f);
     }
-    BOOST_CHECK_EQUAL( segmented_frames, 65);
-    BOOST_CHECK( split_stack::get() == main_state);
+    CHECK_EQUAL( segmented_frames, 65);
+    CHECK( split_stack::get() == main_state);
     segmented_frames = 0;
     bool caught = false;
     ctx::fiber{ std::allocator_arg, ctx::segmented_stack( 16 * 1024),
@@ -921,9 +878,9 @@ void test_segmented_stack_unwind() {
             }
             return std::move( m);
         }}.resume();
-    BOOST_CHECK( caught);
-    BOOST_CHECK_EQUAL( segmented_frames, 65);
-    BOOST_CHECK( split_stack::get() == main_state);
+    CHECK( caught);
+    CHECK_EQUAL( segmented_frames, 65);
+    CHECK( split_stack::get() == main_state);
 }
 
 // a fiber suspended on a later segment of its stack is finished by another thread
@@ -934,9 +891,9 @@ void test_segmented_stack_other_thread() {
             sum = segmented_recursion( 64, [&m]{
                 split_stack const state = split_stack::get();
                 m = std::move( m).resume();
-                BOOST_CHECK( split_stack::get() == state);
+                CHECK( split_stack::get() == state);
                 // resumed by the other thread, grows on in that thread
-                BOOST_CHECK_EQUAL( segmented_recursion( 32, []{}), 32 * 33 / 2);
+                CHECK_EQUAL( segmented_recursion( 32, []{}), 32 * 33 / 2);
             });
             return std::move( m);
         }};
@@ -944,11 +901,11 @@ void test_segmented_stack_other_thread() {
     std::thread t{ [&f]() {
         split_stack const thread_state = split_stack::get();
         f = std::move( f).resume();
-        BOOST_CHECK( split_stack::get() == thread_state);
+        CHECK( split_stack::get() == thread_state);
     }};
     t.join();
-    BOOST_CHECK( ! f);
-    BOOST_CHECK_EQUAL( sum, 64 * 65 / 2);
+    CHECK( ! f);
+    CHECK_EQUAL( sum, 64 * 65 / 2);
 }
 
 // a fiber with another stack allocator runs without the stack checks of -fsplit-stack:
@@ -962,8 +919,8 @@ void test_segmented_stack_fixedsize() {
             guard = split_stack::get().guard;
             return std::move( m);
         }}.resume();
-    BOOST_CHECK( nullptr == guard);
-    BOOST_CHECK( split_stack::get() == main_state);
+    CHECK( nullptr == guard);
+    CHECK( split_stack::get() == main_state);
 }
 #endif
 
@@ -983,7 +940,7 @@ int main()
     test_termination2();
     test_sscanf();
     test_snprintf();
-#ifdef BOOST_WINDOWS
+#ifdef _WIN32
     test_bug12215();
 #endif
     test_goodcatch();
@@ -1003,9 +960,5 @@ int main()
     test_segmented_stack_fixedsize();
 #endif
 
-    return boost::report_errors();
+    return test::report_errors();
 }
-
-#if defined(BOOST_MSVC)
-# pragma warning(pop)
-#endif

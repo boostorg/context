@@ -10,15 +10,9 @@
 #include <cstddef>
 #include <new>
 
-#include <boost/config.hpp>
-
 #include <boost/context/detail/config.hpp>
 #include <boost/context/stack_context.hpp>
 #include <boost/context/stack_traits.hpp>
-
-#ifdef BOOST_HAS_ABI_HEADERS
-#  include BOOST_ABI_PREFIX
-#endif
 
 // forward declaration for splitstack-functions defined in libgcc
 extern "C" {
@@ -49,7 +43,7 @@ private:
 public:
     typedef traitsT traits_type;
 
-    basic_segmented_stack( std::size_t size = traits_type::default_size() ) BOOST_NOEXCEPT_OR_NOTHROW :
+    basic_segmented_stack( std::size_t size = traits_type::default_size() ) noexcept :
         size_( size) {
     }
 
@@ -67,7 +61,7 @@ public:
         return sctx;
     }
 
-    void deallocate( stack_context & sctx) BOOST_NOEXCEPT_OR_NOTHROW {
+    void deallocate( stack_context & sctx) noexcept {
         __splitstack_releasecontext( sctx.segments_ctx);
     }
 };
@@ -78,9 +72,5 @@ typedef segmented_stack default_stack;
 # endif
 
 }}
-
-#ifdef BOOST_HAS_ABI_HEADERS
-#  include BOOST_ABI_SUFFIX
-#endif
 
 #endif // BOOST_CONTEXT_SEGMENTED_H
