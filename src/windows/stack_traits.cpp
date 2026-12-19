@@ -39,8 +39,8 @@ std::size_t pagesize() noexcept {
 
 }
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 
 // Windows seams not to provide a limit for the stacksize
 // libcoco uses 32k+4k bytes as minimum

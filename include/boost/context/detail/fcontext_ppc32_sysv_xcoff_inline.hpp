@@ -165,8 +165,8 @@
     , "cr0", "cr1", "cr2", "cr3", "cr4", "cr5", "cr6", "cr7", \
       "lr", "ctr", "xer", "memory", "cc"
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 // Suspends the current context, resumes `to` and returns the fctx of the suspended

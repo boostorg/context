@@ -7,8 +7,8 @@
 #ifndef BOOST_CONTEXT_FLAGS_H
 #define BOOST_CONTEXT_FLAGS_H
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 
 struct exec_ontop_arg_t {};
 const exec_ontop_arg_t exec_ontop_arg{};

@@ -11,8 +11,8 @@
 
 #include <boost/context/detail/config.hpp>
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 [[gnu::always_inline]] inline

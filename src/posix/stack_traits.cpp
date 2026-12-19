@@ -47,8 +47,8 @@ rlim_t stacksize_limit() noexcept {
 
 }
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 
 bool
 stack_traits::is_unbounded() noexcept {

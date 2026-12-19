@@ -87,7 +87,7 @@ typedef simple_stack_allocator<
             8 * 1024 * 1024, 64 * 1024, 8 * 1024
         >                                       stack_allocator;
 
-namespace ctx = boost::context::detail;
+namespace ctx = std::experimental::detail;
 
 typedef simple_stack_allocator<
     8 * 1024 * 1024, // 8MB

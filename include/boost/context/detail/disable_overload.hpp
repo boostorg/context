@@ -9,8 +9,8 @@
 
 #include <type_traits>
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 // http://ericniebler.com/2013/08/07/universal-references-and-the-copy-constructo/

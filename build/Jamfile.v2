@@ -15,6 +15,7 @@ import boost-context-features ;
 
 project
     : requirements
+      <conditional>@boost-context-features.gcc_or_clang
       <conditional>@boost-context-features.default_abi
       <conditional>@boost-context-features.default_binary_format
       # the library is compiled as C++23 (-std=c++23: GCC 11, Clang 17); clang-win
@@ -33,24 +34,13 @@ project
       <toolset>clang,<segmented-stacks>on:<cxxflags>-fsplit-stack
       <toolset>clang,<segmented-stacks>on:<cxxflags>-DBOOST_USE_SEGMENTED_STACKS
       <toolset>clang,<segmented-stacks>on:<linkflags>"-static-libgcc"
-      <toolset>intel,<link>shared:<define>BOOST_CONTEXT_EXPORT=EXPORT
-      <toolset>intel,<link>static:<define>BOOST_CONTEXT_EXPORT=
-      <toolset>msvc,<link>shared:<define>BOOST_CONTEXT_EXPORT=EXPORT
-      <toolset>msvc,<link>static:<define>BOOST_CONTEXT_EXPORT=
       <toolset>clang-win,<link>shared:<define>BOOST_CONTEXT_EXPORT=EXPORT
       <toolset>clang-win,<link>static:<define>BOOST_CONTEXT_EXPORT=
-      <toolset>embarcadero,<address-model>32,<link>shared:<define>BOOST_CONTEXT_EXPORT=EXPORT
-      <toolset>embarcadero,<address-model>32,<link>static:<define>BOOST_CONTEXT_EXPORT=
-      <toolset>borland,<link>shared:<define>BOOST_CONTEXT_EXPORT=EXPORT
-      <toolset>borland,<link>static:<define>BOOST_CONTEXT_EXPORT=
       <link>shared:<define>BOOST_CONTEXT_DYN_LINK=1
       <define>BOOST_CONTEXT_SOURCE
       <threading>multi
     : usage-requirements
       <link>shared:<define>BOOST_CONTEXT_DYN_LINK=1
-      <define>BOOST_CONTEXT_NO_LIB=1
-      <optimization>speed:<define>BOOST_DISABLE_ASSERTS
-      <variant>release:<define>BOOST_DISABLE_ASSERTS
     : source-location ../src
     ;
 

@@ -81,8 +81,8 @@
     "$f24", "$f25", "$f26", "$f27", "$f28", "$f29", "$f30", \
     "memory"
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 // Suspends the current context, resumes `to` and returns the fctx of the suspended

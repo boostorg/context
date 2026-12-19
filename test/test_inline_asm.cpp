@@ -109,7 +109,7 @@
 #include <boost/context/detail/fcontext.hpp>
 #include "check.hpp"
 
-namespace ctx = boost::context::detail;
+namespace ctx = std::experimental::detail;
 
 namespace {
 

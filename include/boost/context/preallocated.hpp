@@ -11,8 +11,8 @@
 
 #include <boost/context/stack_context.hpp>
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 
 struct preallocated {
     void        *   sp;

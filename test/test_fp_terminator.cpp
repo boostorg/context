@@ -33,7 +33,7 @@
 # include <sys/mman.h>
 #endif
 
-namespace ctx = boost::context::detail;
+namespace ctx = std::experimental::detail;
 
 // Maps `size + guard` bytes and makes the top `guard` bytes inaccessible; nullptr on failure.
 static char * map_stack( std::size_t size, std::size_t guard) {

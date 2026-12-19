@@ -14,9 +14,11 @@
 
 import-search /boost/config/checks ;
 import config : requires ;
+import boost-context-features ;
 
 project boost/context/performance
     : requirements
+      <conditional>@boost-context-features.gcc_or_clang
       # compiled as C++23 (-std=c++23); clang-win passes the option to clang-cl as
       # /clang:-std=c++23
       <cxxstd>23
@@ -32,7 +34,7 @@ project boost/context/performance
 obj is_fcontext_supported : ../test/is_fcontext_supported.cpp ;
 explicit is_fcontext_supported ;
 
-# stackful: boost::context::fiber with fcontext_t (GNU inline assembly at the call site)
+# stackful: std::experimental::fiber with fcontext_t (GNU inline assembly at the call site)
 exe fibonacci_fcontext
     : fibonacci.cpp
       /boost/context//boost_context

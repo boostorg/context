@@ -9,7 +9,7 @@
 
 #include <boost/context/fiber.hpp>
 
-namespace ctx = boost::context;
+namespace ctx = std::experimental;
 
 int main() {
     int data = 0;

@@ -23,8 +23,8 @@ extern "C" {
 #include <valgrind/valgrind.h>
 #endif
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 
 template< typename traitsT >
 class basic_protected_fixedsize_stack {

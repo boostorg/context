@@ -16,8 +16,8 @@
 
 #include <cstdlib>
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 // The inline switch does not maintain the CET shadow stack. -fcf-protection=return and
@@ -101,8 +101,8 @@ __asm__(
 
 #undef BOOST_CONTEXT_ENDBR
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -170,13 +170,13 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 // C calling convention, so the context-function and the pending ontop call are ordinary
 // C++ calls.
 extern "C" [[noreturn]] void BOOST_CONTEXT_CALLDECL boost_context_inline_entry(
-        void * fctx, void * vp, boost::context::detail::transfer_t (* fn)( boost::context::detail::transfer_t),
-        void (* ctxfn)( boost::context::detail::transfer_t) )
+        void * fctx, void * vp, std::experimental::detail::transfer_t (* fn)( std::experimental::detail::transfer_t),
+        void (* ctxfn)( std::experimental::detail::transfer_t) )
         noexcept BOOST_CONTEXT_INLINE_HIDDEN __attribute__(( used));
 extern "C" [[noreturn]] void BOOST_CONTEXT_CALLDECL boost_context_inline_entry(
-        void * fctx, void * vp, boost::context::detail::transfer_t (* fn)( boost::context::detail::transfer_t),
-        void (* ctxfn)( boost::context::detail::transfer_t) ) noexcept {
-    boost::context::detail::transfer_t t = { fctx, vp };
+        void * fctx, void * vp, std::experimental::detail::transfer_t (* fn)( std::experimental::detail::transfer_t),
+        void (* ctxfn)( std::experimental::detail::transfer_t) ) noexcept {
+    std::experimental::detail::transfer_t t = { fctx, vp };
     if ( nullptr != fn) {
         t = fn( t);
     }
@@ -237,8 +237,8 @@ __asm__(
 
 # undef BOOST_CONTEXT_ENDBR
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -297,8 +297,8 @@ __asm__(
     "    hlt\n"
     BOOST_CONTEXT_INLINE_ASM_ATT_END);
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) )
@@ -363,8 +363,8 @@ __asm__(
     "    .cfi_endproc\n"
     ".popsection\n");
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -420,8 +420,8 @@ __asm__(
     ".seh_endproc\n"
     BOOST_CONTEXT_INLINE_ASM_ATT_END);
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) )
@@ -489,8 +489,8 @@ __asm__(
 
 # undef BOOST_CONTEXT_ENDBR
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -554,8 +554,8 @@ __asm__(
     ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -606,8 +606,8 @@ __asm__(
     ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -653,8 +653,8 @@ __asm__(
     ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -706,8 +706,8 @@ __asm__(
     ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -752,8 +752,8 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 // helper's frame. The trampoline is part of the asm statement below: Clang's AIX
 // integrated assembler does not support the file-scope section and symbol directives of
 // the ELF target.
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -807,8 +807,8 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 // save areas of the helper's frame. The trampoline is part of the asm statement below:
 // Clang's AIX integrated assembler does not support the file-scope section and symbol
 // directives of the ELF target.
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -869,8 +869,8 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 // ppc64 SysV Mach-O. The context-function is at E + 112, where the embedded trampoline
 // loads it; E - 128 leaves room for the linkage and parameter save areas of the helper's
 // frame. The trampoline is part of the asm statement below and addressed PC-relatively.
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -919,8 +919,8 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 // loads it; E - 64 leaves room for the 24 byte linkage and 32 byte parameter save areas
 // of the helper's frame. The trampoline is part of the asm statement below and addressed
 // PC-relatively.
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -997,8 +997,8 @@ __asm__(
     ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -1051,8 +1051,8 @@ __asm__(
     "    .end boost_context_inline_trampoline\n"
     ".popsection\n");
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -1100,8 +1100,8 @@ __asm__(
     ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -1165,8 +1165,8 @@ __asm__(
 # undef BOOST_CONTEXT_INLINE_LOAD
 # undef BOOST_CONTEXT_INLINE_HELPER_SLOT
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -1226,8 +1226,8 @@ __asm__(
     ".popsection\n");
 #undef BOOST_CONTEXT_INLINE_BTI
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -1281,8 +1281,8 @@ __asm__(
     ".size boost_context_inline_trampoline,.-boost_context_inline_trampoline\n"
     ".popsection\n");
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -1335,8 +1335,8 @@ __asm__(
     "    .cfi_endproc\n"
     ".popsection\n");
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transfer_t) )
@@ -1391,8 +1391,8 @@ __asm__(
     "    brk #0xf000\n"
     ".seh_endproc\n");
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) )

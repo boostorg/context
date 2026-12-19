@@ -64,7 +64,7 @@ A fiber is continued by calling `resume()`/`resume_with()`.
 
 [heading Usage]
 
-        namespace ctx=boost::context;
+        namespace ctx=std::experimental;
         int a;
         ctx::fiber source{[&a](ctx::fiber&& sink){
             a=0;
@@ -111,7 +111,7 @@ exchanged by each context switch.
 Data can be transferred between two fibers via global pointers, calling wrappers
 (like `std::bind`) or lambda captures.
 
-    namespace ctx=boost::context;
+    namespace ctx=std::experimental;
     int i=1;
     ctx::fiber f1{[&i](ctx::fiber&& f2){
         std::printf("inside f1,i==%d\n",i);
@@ -160,7 +160,7 @@ this purpose __resume_with__ has to be used.
 The function passed as argument must accept a rvalue reference to __fib__ and
 return __fib__.
 
-    namespace ctx=boost::context;
+    namespace ctx=std::experimental;
     int data=0;
     ctx::fiber f1{[&data](ctx::fiber&& f2) {
         std::cout << "f1: entered first time: " << data << std::endl;
@@ -203,7 +203,7 @@ This lambda assigns `-1` to `data` and returns to the second invocation of
 Another option is to execute a function on top of the fiber that throws
 an exception.
 
-    namespace ctx=boost::context;
+    namespace ctx=std::experimental;
     struct my_exception : public std::runtime_error {
         ctx::fiber    f;
         my_exception(ctx::fiber&& f_,std::string const& what) :
@@ -256,7 +256,7 @@ __fib__ is created.
 [note The user is responsible for destructing the control structure at the top
 of the stack.]
 
-    namespace ctx=boost::context;
+    namespace ctx=std::experimental;
     // stack-allocator used for (de-)allocating stack
     fixedsize_stack salloc(4048);
     // allocate stack space
@@ -285,7 +285,7 @@ of the stack.]
 
 [heading Inverting the control flow]
 
-    namespace ctx=boost::context;
+    namespace ctx=std::experimental;
     /*
      * grammar:
      *   P ---> E '\0'

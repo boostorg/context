@@ -30,8 +30,8 @@ extern "C" {
 #include <valgrind/valgrind.h>
 #endif
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 
 #if defined(BOOST_CONTEXT_USE_MAP_STACK)
 namespace detail {

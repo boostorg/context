@@ -9,7 +9,7 @@
 
 #include <boost/context/fiber.hpp>
 
-namespace ctx = boost::context;
+namespace ctx = std::experimental;
 
 [[gnu::noinline]] void access( char *buf);
 void access( char *buf) {

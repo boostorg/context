@@ -134,8 +134,9 @@ The CMake build uses cache variables that correspond to the b2 properties:
 
 The defaults are deduced from the platform and compiler. A cross build sets
 `BOOST_CONTEXT_ARCHITECTURE`, `BOOST_CONTEXT_BINARY_FORMAT` and
-`BOOST_CONTEXT_ABI` explicitly. CMake validates the selected target and
-compiler combination and requires GCC or Clang. The CMake build needs CMake 3.20
+`BOOST_CONTEXT_ABI` explicitly. CMake stops with an error for a compiler other
+than GCC or Clang, and it validates the selected target and compiler
+combination. The CMake build needs CMake 3.20
 or newer: it compiles the library target with the compile feature `cxx_std_23`
 and without compiler extensions, and targets that link to `Boost::context` get
 the compile feature `cxx_std_20`.

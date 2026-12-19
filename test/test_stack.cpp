@@ -32,7 +32,7 @@
 # define TEST_GUARD_PAGE_FAILURE
 #endif
 
-namespace ctx = boost::context;
+namespace ctx = std::experimental;
 
 // The copies of a pooled_fixedsize_stack share one pool. Each thread takes stacks from its
 // copy, marks them and gives them back: a pool corrupted by concurrent use hands out a stack

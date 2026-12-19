@@ -80,8 +80,8 @@
 # error "fcontext_t: unsupported platform"
 #endif
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 // Suspends the current context, resumes `to` and returns the transfer_t the context that

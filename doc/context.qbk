@@ -149,7 +149,7 @@
 [def __stack_helper__ ['stack_helper]]
 [def __yield__ ['yield]]
 
-[def __context_ns__ ['boost::context]]
+[def __context_ns__ ['std::experimental]]
 
 [include overview.qbk]
 [include requirements.qbk]

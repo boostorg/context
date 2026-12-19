@@ -13,7 +13,7 @@
 // that hands each value to a callback.
 //
 // Jamfile.v2 builds this file twice:
-//   fibonacci_fcontext    stackful: boost::context::fiber, fcontext_t (GNU inline assembly)
+//   fibonacci_fcontext    stackful: std::experimental::fiber, fcontext_t (GNU inline assembly)
 //   fibonacci_coroutine   stackless: a C++20 coroutine per recursion level
 //                         (FIBONACCI_CXX20_COROUTINE)
 
@@ -196,9 +196,9 @@ static void solve_generator( int n, digest & d) {
 
 #else
 
-namespace ctx = boost::context;
+namespace ctx = std::experimental;
 
-static char const * const generator_name = "boost::context::fiber, fcontext_t (stackful)";
+static char const * const generator_name = "std::experimental::fiber, fcontext_t (stackful)";
 
 // every generator runs on the same stack, as if a pool handed it out: allocating a stack
 // for each run would dominate the time of small n

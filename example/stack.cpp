@@ -9,7 +9,7 @@
 
 #include <boost/context/stack_traits.hpp>
 
-namespace ctx = boost::context;
+namespace ctx = std::experimental;
 
 int main() {
     std::cout << "minimum stack size: " << ctx::stack_traits::minimum_size() << " byte\n";

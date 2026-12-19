@@ -14,10 +14,12 @@ import testing ;
 import toolset ;
 import-search /boost/config/checks ;
 import config : requires ;
+import boost-context-features ;
 using flags ;
 
 project boost/context/test
     : requirements
+      <conditional>@boost-context-features.gcc_or_clang
       <library>/boost/context//boost_context
       <target-os>linux,<toolset>gcc,<segmented-stacks>on:<cxxflags>-fsplit-stack
       <target-os>linux,<toolset>gcc,<segmented-stacks>on:<cxxflags>-DBOOST_USE_SEGMENTED_STACKS

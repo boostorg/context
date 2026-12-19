@@ -11,7 +11,7 @@
 
 #include <boost/context/fiber.hpp>
 
-namespace ctx = boost::context;
+namespace ctx = std::experimental;
 
 struct my_exception : public std::runtime_error {
     ctx::fiber    f;

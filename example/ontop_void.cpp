@@ -9,7 +9,7 @@
 
 #include <boost/context/fiber.hpp>
 
-namespace ctx = boost::context;
+namespace ctx = std::experimental;
 
 ctx::fiber f1( ctx::fiber && f) {
     std::cout << "f1: entered first time"  << std::endl;

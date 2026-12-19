@@ -16,6 +16,17 @@ feature.compose <htm>tsx : <define>BOOST_USE_TSX ;
 feature.feature valgrind : on : optional propagated composite ;
 feature.compose <valgrind>on : <define>BOOST_USE_VALGRIND ;
 
+# Boost.Context is compiled only with GCC and Clang: the toolsets gcc, clang (also
+# clang-win) and darwin (Apple Clang); with any other toolset nothing is built
+rule gcc_or_clang ( properties * )
+{
+    if ! ( <toolset>gcc in $(properties) || <toolset>clang in $(properties) ||
+           <toolset>darwin in $(properties) )
+    {
+        return <build>no ;
+    }
+}
+
 rule default_binary_format ( properties * )
 {
     local tmp = elf ;

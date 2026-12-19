@@ -18,8 +18,8 @@ extern "C" {
 #include <boost/context/stack_context.hpp>
 #include <boost/context/stack_traits.hpp>
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 
 template< typename traitsT >
 class basic_protected_fixedsize_stack {

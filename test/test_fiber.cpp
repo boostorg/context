@@ -28,7 +28,7 @@
 #include <windows.h>
 #endif
 
-namespace ctx = boost::context;
+namespace ctx = std::experimental;
 
 int value1 = 0;
 std::string value2;
@@ -468,7 +468,7 @@ void test_goodcatch() {
                 try {
                     value3 = 3.;
                     f = std::move( f).resume();
-                } catch ( boost::context::detail::forced_unwind const&) {
+                } catch ( std::experimental::detail::forced_unwind const&) {
                     value3 = 4.;
                     throw;
                 } catch (...) {

@@ -42,8 +42,8 @@
 #endif
 
 #if ! defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 // manage_exception_state is a dummy struct unless we have specific support
@@ -51,8 +51,8 @@ struct manage_exception_state {
 };
 
 } // namespace detail
-} // namespace context
-} // namespace boost
+} // namespace experimental
+} // namespace std
 
 #else // libstdc++, libc++abi
 #include <cxxabi.h>
@@ -130,19 +130,19 @@ private:
 };
 } // namespace __cxxabiv1
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 using __cxxabiv1::manage_exception_state;
 
 } // namespace detail
-} // namespace context
-} // namespace boost
+} // namespace experimental
+} // namespace std
 #endif // BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 #if defined(BOOST_USE_SEGMENTED_STACKS)

@@ -123,8 +123,8 @@
     BOOST_CONTEXT_INLINE_CLOBBERS_FP \
     , "memory", "cc"
 
-namespace boost {
-namespace context {
+namespace std {
+namespace experimental {
 namespace detail {
 
 // Suspends the current context, resumes `to` and returns the fctx of the suspended
