@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <iostream>
 
-#include <boost/context/continuation.hpp>
+#include <boost/context/stack_traits.hpp>
 
 namespace ctx = boost::context;
 

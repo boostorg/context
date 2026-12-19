@@ -122,7 +122,7 @@ local only-on-i386-sysv-elf =
     [ check-target-builds is_i386_reg_struct_return_supported "i386 struct return in registers" : : <build>no ]
   ;
 
-# x86 Linux: the CET shadow stack code of fiber and continuation (map_shadow_stack)
+# x86 Linux: the CET shadow stack code of fiber (map_shadow_stack)
 obj is_cet_shadow_stack_supported : is_cet_shadow_stack_supported.cpp
     : <cxxflags>-fcf-protection=full ;
 explicit is_cet_shadow_stack_supported ;
@@ -275,105 +275,7 @@ test-suite minimal :
                cxx11_template_aliases
                cxx11_thread_local
                cxx11_variadic_templates ]
-    : test_fiber_segmented ]
-
-[ run test_callcc.cpp :
-    : :
-     <conditional>@fcontext-impl
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ]
-    : test_callcc_asm ]
-
-[ run test_callcc.cpp :
-    : :
-    <conditional>@fcontext-impl
-    <struct-return>reg
-    $(only-on-i386-sysv-elf)
-    $(inline-asm-cxx11-requires)
-    : test_callcc_reg_struct_return ]
-
-[ run test_callcc.cpp :
-    : :
-    <context-impl>inline-asm
-    $(only-when-inline-asm-is-supported)
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ]
-    : test_callcc_inline_asm ]
-
-[ run test_callcc.cpp :
-    : :
-    <context-impl>inline-asm
-    <variant>debug
-    $(only-when-inline-asm-is-supported)
-    $(inline-asm-cxx11-requires)
-    : test_callcc_inline_asm_debug ]
-
-[ run test_callcc.cpp :
-    : :
-    <context-impl>inline-asm
-    <optimization>space
-    $(only-when-inline-asm-is-supported)
-    $(inline-asm-cxx11-requires)
-    : test_callcc_inline_asm_space ]
-
-[ run test_callcc.cpp :
-    : :
-    <conditional>@native-impl
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ]
-    : test_callcc_native ]
-
-[ run test_callcc.cpp :
-    : :
-    <context-impl>ucontext
-    $(only-when-segmented-stack-is-available)
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ]
-    : test_callcc_segmented ] ;
+    : test_fiber_segmented ] ;
 
 
 test-suite full :

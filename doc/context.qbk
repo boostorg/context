@@ -106,7 +106,6 @@
 [template `[text] '''<code>'''[text]'''</code>''']
 
 
-[def __callcc__ ['call/cc]]
 [def __context_fn__ ['context-function]]
 [def __coroutine__ ['coroutine]]
 [def __coroutines__ ['coroutines]]
@@ -124,8 +123,6 @@
 [def __stack_allocator_concept__ ['stack-allocator concept]]
 [def __stack_traits__ ['stack-traits]]
 
-[def __cc__ [link cc ['callcc()]]]
-[def __con__ [link cc ['continuation]]]
 [def __fib__ [link ff ['fiber]]]
 [def __fcontext__ ['fcontext_t]]
 [def __forced_unwind__ ['detail::forced_unwind]]
@@ -133,8 +130,8 @@
 [def __fixedsize__ ['fixedsize_stack]]
 [def __pooled_fixedsize__ ['pooled_fixedsize_stack]]
 [def __protected_fixedsize__ ['protected_fixedsize_stack]]
-[def __resume__ ['continuation::resume()]]
-[def __resume_with__ ['continuation::resume_with()]]
+[def __resume__ ['fiber::resume()]]
+[def __resume_with__ ['fiber::resume_with()]]
 [def __segmented__ [link segmented ['segmented_stack]]]
 [def __segmented_stack__ ['segmented_stack]]
 [def __stack_context__ ['stack_context]]
@@ -162,7 +159,6 @@
 [include overview.qbk]
 [include requirements.qbk]
 [include fiber.qbk]
-[include callcc.qbk]
 [include stack.qbk]
 [include preallocated.qbk]
 [include performance.qbk]

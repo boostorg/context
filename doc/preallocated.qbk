@@ -17,8 +17,8 @@
             preallocated( void * sp, std::size_t size, stack_context sctx) noexcept;
         };
 
-A `preallocated` object passes a user-managed stack to a __fib__ constructor or
-to __cc__. The user allocates the stack and can place additional control
+A `preallocated` object passes a user-managed stack to a __fib__ constructor.
+The user allocates the stack and can place additional control
 structures on it; the stack allocator `salloc` passed together with the
 `preallocated` object is still used to deallocate the stack when the context
 ends.

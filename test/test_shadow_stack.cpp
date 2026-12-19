@@ -4,7 +4,7 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
-// The CET shadow stack code of fiber and continuation (-fcf-protection=full with
+// The CET shadow stack code of fiber (-fcf-protection=full with
 // SHADOW_STACK_SYSCALL), compiled with assertions. Running a context with a shadow stack
 // needs a processor and a kernel with user shadow stacks, so only the path of a failed
 // map_shadow_stack() is run: syscall() is replaced by a function that records the requested
@@ -25,7 +25,6 @@
 
 #include <boost/core/lightweight_test.hpp>
 
-#include <boost/context/continuation.hpp>
 #include <boost/context/fiber.hpp>
 #include <boost/context/fixedsize_stack.hpp>
 
@@ -104,20 +103,9 @@ void test( std::size_t stack_size) {
         ctx::fiber f{ std::allocator_arg, ctx::preallocated( sctx.sp, sctx.size, sctx), salloc,
                       [](ctx::fiber && f) { return std::move( f); } };
     }) );
-    BOOST_TEST( throws_bad_alloc( [&salloc]{
-        ctx::continuation c = ctx::callcc( std::allocator_arg, salloc,
-                      [](ctx::continuation && c) { return std::move( c); } );
-    }) );
-    BOOST_TEST( throws_bad_alloc( [&salloc]{
-        ctx::stack_context sctx = salloc.allocate();
-        ctx::continuation c = ctx::callcc( std::allocator_arg,
-                      ctx::preallocated( sctx.sp, sctx.size, sctx), salloc,
-                      [](ctx::continuation && c) { return std::move( c); } );
-    }) );
-
-    BOOST_TEST_EQ( requests, 4);
-    BOOST_TEST_EQ( allocated, 4);
-    BOOST_TEST_EQ( deallocated, 4);
+    BOOST_TEST_EQ( requests, 2);
+    BOOST_TEST_EQ( allocated, 2);
+    BOOST_TEST_EQ( deallocated, 2);
     // 1/32 of the stack, at least 4 KiB
     BOOST_TEST( 4096 <= requested_size);
     BOOST_TEST( requested_size <= ( stack_size / 32 > 4096 ? stack_size / 32 : 4096) );

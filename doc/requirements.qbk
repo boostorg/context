@@ -30,11 +30,10 @@ bjam command line.]
 assumes that functions declared as extern "C" never throw a C++ exception) to /EHs (tells
 compiler assumes that functions declared as extern "C" may throw an exception).]
 
-With GCC and Clang `fiber::resume()`, `fiber::resume_with()`,
-`continuation::resume()` and `continuation::resume_with()` are always inlined
-into their caller (with fcontext_t and with inline-asm), so a function whose
-`target` attribute (with GCC also `#pragma GCC target`) disables an ISA feature
-that its translation unit enables, for example
+With GCC and Clang `fiber::resume()` and `fiber::resume_with()` are always
+inlined into their caller (with fcontext_t and with inline-asm), so a function
+whose `target` attribute (with GCC also `#pragma GCC target`) disables an ISA
+feature that its translation unit enables, for example
 `__attribute__((target("general-regs-only")))` or
 `__attribute__((target("no-sse2")))` on x86, cannot call them (the compiler
 rejects the call) and has to call a function without that attribute which is
@@ -76,8 +75,8 @@ extension (`-mapxf`, `-mavx512f`, `-march=...`; GCC defines no macro for
 `-mapx-features=egpr` alone, which is therefore not supported). With GCC, a
 function whose `target` attribute or `#pragma GCC target` enables further
 registers must not switch contexts itself (`jump_fcontext()`,
-`ontop_fcontext()`, `fiber::resume()`, `callcc()`, ...): the switch may be
-inlined into it, and values it keeps in those registers would not be preserved.
+`ontop_fcontext()`, `fiber::resume()`, ...): the switch may be inlined into
+it, and values it keeps in those registers would not be preserved.
 Such a function has to call a function without that attribute which is not
 inlined (`__attribute__((noinline))`) and switches there. Clang lists these
 registers unconditionally (APX `r16`-`r31` from Clang 19 on).
@@ -100,8 +99,8 @@ preserve `f8`-`f15` for callers that use hardware floating point.
 
 On MIPS the checks for MIPS16 and microMIPS see only the mode of the translation
 unit. A function with the `mips16` or `micromips` attribute must not switch
-contexts itself (`jump_fcontext()`, `ontop_fcontext()`, `fiber::resume()`,
-`callcc()`, ...): GCC refuses to inline the switch into such a function, but
+contexts itself (`jump_fcontext()`, `ontop_fcontext()`, `fiber::resume()`):
+GCC refuses to inline the switch into such a function, but
 Clang can inline it and then assembles it as microMIPS code that resumes at a
 wrong address. Such a function has to call a function without that attribute
 which is not inlined (`__attribute__((noinline))`) and switches there. With GCC

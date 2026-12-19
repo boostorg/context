@@ -166,8 +166,8 @@ __fcontext__ is an opaque pointer.
 When a context-function that `make_fcontext()` has set up returns, the process
 ends with `_exit(0)`, with fcontext_t as with the inline-asm implementation;
 fcontext_t makes the code that does this the return address of the
-context-function. `fiber` and `continuation` never get there: their
-context-functions switch to another context instead of returning. On mips64
+context-function. `fiber` never gets there: its context-function switches to
+another context instead of returning. On mips64
 (N64) earlier versions of fcontext_t kept the global pointer that this code
 needs below the stack-pointer the context-function starts with, where frames of
 the context-function could overwrite it, so that the process could crash
@@ -182,9 +182,9 @@ Windows on arm and arm64 this is untested.
 and that has not run yet, with fcontext_t as with the inline-asm implementation:
 the function passed to `ontop_fcontext()` runs on the stack of that context, and
 then the context-function is entered with the `transfer_t` that this function
-returns, as a context that waits in `jump_fcontext()` receives it. `fiber` and
-`continuation` never do this, because they run a new context up to its first
-`jump_fcontext()` when they create it. In earlier versions of fcontext_t this
+returns, as a context that waits in `jump_fcontext()` receives it. `fiber`
+never does this, because it runs a new context up to its first
+`jump_fcontext()` when creating it. In earlier versions of fcontext_t this
 did not work on most architectures: the function returned into the code that
 ends the process without running the context-function, the context-function got
 a wrong `transfer_t`, or the process crashed. The separately assembled code for
@@ -205,16 +205,15 @@ The unwind data of `ontop_fcontext()` describes this frame, so that an exception
 thrown by the function, such as `forced_unwind`, unwinds into the resumed
 context. Earlier versions passed the function the same memory for its argument
 and its result: a function that stores its result before it reads its argument,
-as code compiled by Clang may, read its own result. The functions that `fiber`
-and `continuation` pass to `ontop_fcontext()` read their argument first and were
-not affected.
+as code compiled by Clang may, read its own result. The function that `fiber`
+passes to `ontop_fcontext()` reads its argument first and was not affected.
 
 On ppc64 SysV ELF (ELFv1 and ELFv2) `jump_fcontext()` and `ontop_fcontext()`
 preserve the floating-point registers `f14`-`f31` and the vector registers
 `v20`-`v31`, which the ABI makes callee-saved. Earlier versions of fcontext_t
 saved at most `v31`, so that a `double` or a vector that the compiler kept in
 one of the other registers across a switch could come back changed, also in a
-`fiber` or a `continuation`. This has been tested on ppc64 (ELFv1) and ppc64le
+`fiber`. This has been tested on ppc64 (ELFv1) and ppc64le
 (ELFv2) Linux with GCC and Clang. The separately assembled code for ppc64 AIX
 XCOFF and Mach-O is unchanged and preserves none of these registers.
 
@@ -223,8 +222,8 @@ area where a context-function may keep its `transfer_t` argument, as code
 compiled by GCC does without optimization or when the function takes the address
 of its argument. The versions of fcontext_t in Boost 1.88 to 1.93 left these
 bytes out, so that such a context-function wrote 16 bytes above the top of the
-stack passed to `make_fcontext()`. `fiber` and `continuation` were not affected:
-they leave 64 bytes between that top and their control structure.
+stack passed to `make_fcontext()`. `fiber` was not affected:
+it leaves 64 bytes between that top and its control structure.
 
 On i386 SysV ELF the calling convention of Linux returns a `transfer_t` through
 a hidden pointer that the caller passes, while FreeBSD, OpenBSD and DragonFly

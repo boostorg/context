@@ -145,7 +145,7 @@ the ARM EHABI, the exceptions whose cleanups are running): a fiber may be
 suspended in a destructor that runs during stack unwinding and be resumed
 later, also after other fibers have thrown and caught exceptions.
 A fiber that is suspended in such a destructor must be resumed and not be
-destroyed. __con__, __ucontext__, __winfib__ and other C++ runtimes share the
+destroyed. __ucontext__, __winfib__ and other C++ runtimes share the
 exception state of the thread.
 
 If the copy or move of the __context_fn__ or of the __stack_allocator__ throws

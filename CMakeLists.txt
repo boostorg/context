@@ -300,7 +300,6 @@ elseif(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "inline-asm")
   set(IMPL_SOURCES src/fcontext.cpp)
 else()
   set(IMPL_SOURCES
-    src/continuation.cpp
     src/fiber.cpp
   )
 endif()

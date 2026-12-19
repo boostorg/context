@@ -10,8 +10,7 @@
 //   suspension point
 // - stack alignment at fresh context entry, after resuming the asm statement and
 //   inside an ontop_fcontext callback
-// General fcontext, fiber and call/cc behavior is covered by test_fcontext,
-// test_fiber and test_callcc.
+// General fcontext and fiber behavior is covered by test_fcontext and test_fiber.
 //
 // The test is built only when the inline assembly implementation is supported; the
 // preprocessor checks below mirror the supported compiler and architecture matrix.

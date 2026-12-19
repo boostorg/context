@@ -222,7 +222,7 @@ __segmented_stack__ __boost_context__ must be built with
 property `segmented-stacks`, e.g. [*toolset=gcc segmented-stacks=on] and
 applying `BOOST_USE_SEGMENTED_STACKS` at b2/bjam command line.]
 
-[note Segmented stacks are supported by __fib__ and __con__ only with
+[note Segmented stacks are supported by __fib__ only with
 [link implementation __ucontext__].]
 
         #include <boost/context/segmented_stack.hpp>
