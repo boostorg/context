@@ -214,8 +214,9 @@ resumed context from memory that a switch compiled with it has not written.
 
 The test suite `fc` builds `test_fcontext_regs_tsx` and
 `test_fcontext_regs_inline_asm_tsx` with `htm=tsx`. With GCC and Clang they check
-that values kept in registers survive a switch and, on processors with RTM, that
-transactions which switch contexts commit; with MSVC `cl` the test does nothing.
+that values kept in registers survive a switch, that the contexts share MXCSR
+and the x87 control word and, on processors with RTM, that transactions which
+switch contexts commit; with MSVC `cl` the test does nothing.
 The absence of `vzeroupper` is checked only by a build for AVX, for example with
 `cxxflags=-mavx2`.
 
