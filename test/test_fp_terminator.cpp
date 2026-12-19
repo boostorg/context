@@ -1,5 +1,5 @@
 
-//          Copyright 2026.
+//          Copyright Oliver Kowalke 2026.
 // Distributed under the Boost Software License, Version 1.0.
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
@@ -15,28 +15,57 @@
 // slot and faults in the guard page (test crashes). With the terminator zeroed, the walk stops
 // cleanly at the fiber entry and the test passes.
 //
-// Meaningful on arm64 (aapcs frame-pointer chain via x29); a no-op elsewhere.
+// Meaningful on arm64 (aapcs frame-pointer chain via x29) and on x86_64 inline-asm
+// (ELF, Mach-O); a no-op elsewhere.
 
 #include <boost/context/detail/fcontext.hpp>
 #include <boost/core/lightweight_test.hpp>
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || \
+    ( defined(BOOST_USE_INLINE_ASM) && defined(__x86_64__) && ! defined(__ILP32__) && \
+      ( defined(__ELF__) || ( defined(__APPLE__) && defined(__MACH__) ) ) )
 
 #include <cstddef>
 #include <cstdint>
-#include <sys/mman.h>
+#if defined(_WIN32)
+# include <windows.h>
+#else
+# include <sys/mman.h>
+#endif
 
 namespace ctx = boost::context::detail;
 
+// Maps `size + guard` bytes and makes the top `guard` bytes inaccessible; nullptr on failure.
+static char * map_stack( std::size_t size, std::size_t guard) {
+#if defined(_WIN32)
+    char * base = static_cast< char * >(
+        ::VirtualAlloc( nullptr, size + guard, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) );
+    DWORD old;
+    if ( nullptr == base || ! ::VirtualProtect( base + size, guard, PAGE_NOACCESS, & old) ) {
+        return nullptr;
+    }
+    return base;
+#else
+    void * p = ::mmap(
+        nullptr, size + guard, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if ( MAP_FAILED == p || 0 != ::mprotect( static_cast< char * >( p) + size, guard, PROT_NONE) ) {
+        return nullptr;
+    }
+    return static_cast< char * >( p);
+#endif
+}
+
 // Walk the frame-pointer chain from the current frame, dereferencing each frame like a naive
 // stack walker. A 0 terminator stops the walk; a poisoned (guard-page) terminator faults here.
+// The loads are volatile: their results are unused, so an optimizer drops a plain walk.
 static void walk_fiber_fp_chain( ctx::transfer_t t) {
-    void ** fp = static_cast< void ** >( __builtin_frame_address( 0) );
+    void * const volatile * fp =
+        static_cast< void * const volatile * >( __builtin_frame_address( 0) );
     for ( int i = 0; i < 100000 && fp != nullptr; ++i) {
         void * saved_fp = fp[0];   // dereference: faults if fp points into the guard page
         void * saved_lr = fp[1];
         (void)saved_lr;
-        fp = static_cast< void ** >( saved_fp);
+        fp = static_cast< void * const volatile * >( saved_fp);
     }
     ctx::jump_fcontext( t.fctx, nullptr);
 }
@@ -45,11 +74,12 @@ int main() {
     const std::size_t size = 256 * 1024;
     const std::size_t page = 16 * 1024;
 
-    char * base = static_cast< char * >(
-        ::mmap( nullptr, size + page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0) );
-    BOOST_TEST( base != MAP_FAILED);
     // guard page directly above the usable stack: any read past the stack top faults here
-    ::mprotect( base + size, page, PROT_NONE);
+    char * base = map_stack( size, page);
+    BOOST_TEST( base != nullptr);
+    if ( nullptr == base) {
+        return boost::report_errors();
+    }
 
     // Poison the whole usable stack with an (aligned) pointer into the guard page, so that an
     // *uninitialized* frame-pointer terminator would send the walk into the guard.

@@ -10,6 +10,7 @@
  */
 #define CC64FSZ 176
 #define BIAS 2047
+#define L0 0
 #define FP 112
 #define SP 128
 #define I7 136
@@ -33,7 +34,10 @@ make_fcontext:
 	# third argument of make_fcontext() is the context-function to call
 	# store it in the first stack frame, also clear %fp there to indicate
 	# the end of the stack.
-	stx	%i2, [%i0 + CC64FSZ + I7]
+	# It is the saved %l0 of the register window of that frame, not an
+	# argument slot: an ontop-function called on this context runs on
+	# that frame before the trampoline and may store its arguments there.
+	stx	%i2, [%i0 + CC64FSZ + L0]
 	stx	%g0, [%i0 + CC64FSZ + FP]
 
 	# On OpenBSD stackghost prevents overriding the return address on
@@ -54,7 +58,7 @@ make_fcontext:
 	 restore %i0, -BIAS, %o0
 
 trampoline:
-	ldx	[%sp + BIAS + I7], %l0
+	ldx	[%sp + BIAS + L0], %l0
 
 	# no need to setup transfer_t, already in %o0 and %o1
 	jmpl	%l0, %o7

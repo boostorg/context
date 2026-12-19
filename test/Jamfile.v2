@@ -75,9 +75,60 @@ rule fcontext-impl ( properties * )
 obj is_libstdcxx : is_libstdcxx.cpp ;
 explicit is_libstdcxx ;
 
+# architecture and address-model are not known yet when a <conditional> rule runs for a
+# default build, so ask the compiler whether the inline assembly implementation applies
+obj is_inline_asm_supported : is_inline_asm_supported.cpp : <define>BOOST_USE_INLINE_ASM ;
+explicit is_inline_asm_supported ;
+
+local only-when-inline-asm-is-supported =
+    [ check-target-builds is_inline_asm_supported "inline assembly context switch" : : <build>no ]
+  ;
+
+local inline-asm-cxx11-requires =
+    [ requires cxx11_auto_declarations
+               cxx11_constexpr
+               cxx11_defaulted_functions
+               cxx11_final
+               cxx11_hdr_thread
+               cxx11_hdr_tuple
+               cxx11_lambdas
+               cxx11_noexcept
+               cxx11_nullptr
+               cxx11_rvalue_references
+               cxx11_template_aliases
+               cxx11_thread_local
+               cxx11_variadic_templates ]
+  ;
+
+# segmented stacks need -fsplit-stack and the split-stack functions of the runtime library
+# (libgcc): Clang accepts -fsplit-stack for targets whose libgcc has none, so the probe is
+# linked
+exe is_segmented_stack_supported : is_segmented_stack_supported.cpp
+    : <cxxflags>-fsplit-stack <context-impl>ucontext <segmented-stacks>on ;
+explicit is_segmented_stack_supported ;
+
 local only-when-segmented-stack-is-available =
-    [ check-has-flag <cxxflags>-fsplit-stack : <segmented-stacks>on : <build>no ]
+    [ check-target-builds is_segmented_stack_supported "segmented stacks" : <segmented-stacks>on : <build>no ]
     [ check-target-builds is_libstdcxx "is libstdc++" : : <build>no ]
+  ;
+
+# i386 SysV ELF: the variant of the separately assembled switch for systems that return a
+# transfer_t in registers (FreeBSD, OpenBSD, DragonFly) is built with -freg-struct-return
+obj is_i386_reg_struct_return_supported : is_i386_reg_struct_return_supported.cpp
+    : <cxxflags>-freg-struct-return ;
+explicit is_i386_reg_struct_return_supported ;
+
+local only-on-i386-sysv-elf =
+    [ check-target-builds is_i386_reg_struct_return_supported "i386 struct return in registers" : : <build>no ]
+  ;
+
+# x86 Linux: the CET shadow stack code of fiber and continuation (map_shadow_stack)
+obj is_cet_shadow_stack_supported : is_cet_shadow_stack_supported.cpp
+    : <cxxflags>-fcf-protection=full ;
+explicit is_cet_shadow_stack_supported ;
+
+local only-with-cet-shadow-stack =
+    [ check-target-builds is_cet_shadow_stack_supported "CET shadow stack" : : <build>no ]
   ;
 
 test-suite minimal :
@@ -113,6 +164,11 @@ test-suite minimal :
                cxx11_thread_local
                cxx11_variadic_templates ] ]
 
+[ run test_stack.cpp :
+    : :
+    $(inline-asm-cxx11-requires)
+    ]
+
 [ run test_fiber.cpp :
     : :
     <conditional>@fcontext-impl
@@ -130,6 +186,59 @@ test-suite minimal :
                cxx11_thread_local
                cxx11_variadic_templates ]
     : test_fiber_asm ]
+
+[ run test_fiber.cpp :
+    : :
+    <conditional>@fcontext-impl
+    <struct-return>reg
+    $(only-on-i386-sysv-elf)
+    $(inline-asm-cxx11-requires)
+    : test_fiber_reg_struct_return ]
+
+[ run test_shadow_stack.cpp :
+    : :
+    <conditional>@fcontext-impl
+    <cxxflags>-fcf-protection=full
+    <define>SHADOW_STACK_SYSCALL=1
+    <variant>debug
+    $(only-with-cet-shadow-stack)
+    $(inline-asm-cxx11-requires)
+    : test_shadow_stack ]
+
+[ run test_fiber.cpp :
+    : :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    [ requires cxx11_auto_declarations
+               cxx11_constexpr
+               cxx11_defaulted_functions
+               cxx11_final
+               cxx11_hdr_thread
+               cxx11_hdr_tuple
+               cxx11_lambdas
+               cxx11_noexcept
+               cxx11_nullptr
+               cxx11_rvalue_references
+               cxx11_template_aliases
+               cxx11_thread_local
+               cxx11_variadic_templates ]
+    : test_fiber_inline_asm ]
+
+[ run test_fiber.cpp :
+    : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    $(inline-asm-cxx11-requires)
+    : test_fiber_inline_asm_debug ]
+
+[ run test_fiber.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    $(inline-asm-cxx11-requires)
+    : test_fiber_inline_asm_space ]
 
 [ run test_fiber.cpp :
     : :
@@ -188,6 +297,49 @@ test-suite minimal :
 
 [ run test_callcc.cpp :
     : :
+    <conditional>@fcontext-impl
+    <struct-return>reg
+    $(only-on-i386-sysv-elf)
+    $(inline-asm-cxx11-requires)
+    : test_callcc_reg_struct_return ]
+
+[ run test_callcc.cpp :
+    : :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    [ requires cxx11_auto_declarations
+               cxx11_constexpr
+               cxx11_defaulted_functions
+               cxx11_final
+               cxx11_hdr_thread
+               cxx11_hdr_tuple
+               cxx11_lambdas
+               cxx11_noexcept
+               cxx11_nullptr
+               cxx11_rvalue_references
+               cxx11_template_aliases
+               cxx11_thread_local
+               cxx11_variadic_templates ]
+    : test_callcc_inline_asm ]
+
+[ run test_callcc.cpp :
+    : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    $(inline-asm-cxx11-requires)
+    : test_callcc_inline_asm_debug ]
+
+[ run test_callcc.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    $(inline-asm-cxx11-requires)
+    : test_callcc_inline_asm_space ]
+
+[ run test_callcc.cpp :
+    : :
     <conditional>@native-impl
     [ requires cxx11_auto_declarations
                cxx11_constexpr
@@ -242,17 +394,132 @@ explicit probe_ppc64_asm ;
 test-suite fc :
 [ run test_fcontext.cpp :
     : :
+    <conditional>@fcontext-impl
     ]
+
+# i386 SysV ELF with a transfer_t returned in registers
+[ run test_fcontext.cpp :
+    : :
+    <conditional>@fcontext-impl
+    <struct-return>reg
+    $(only-on-i386-sysv-elf)
+    : test_fcontext_reg_struct_return ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    <conditional>@fcontext-impl
+    <struct-return>reg
+    $(only-on-i386-sysv-elf)
+    : test_fcontext_regs_reg_struct_return ]
+
+[ run test_fcontext.cpp :
+    : :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_inline_asm ]
+
+[ run test_fcontext.cpp :
+    : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_inline_asm_debug ]
+
+[ run test_fcontext.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_inline_asm_space ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    <conditional>@fcontext-impl
+    ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_regs_inline_asm ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_regs_inline_asm_debug ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_regs_inline_asm_space ]
+
+# BOOST_USE_TSX: the x86 switches neither save nor load the FP control words, must still
+# preserve what the ABI requires and must not abort an RTM transaction they run in
+[ run test_fcontext_regs.cpp :
+    : :
+    <conditional>@fcontext-impl
+    <htm>tsx
+    : test_fcontext_regs_tsx ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    <context-impl>inline-asm
+    <htm>tsx
+    $(only-when-inline-asm-is-supported)
+    : test_fcontext_regs_inline_asm_tsx ]
+
+[ run test_inline_asm.cpp :
+    : :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    : test_inline_asm ]
+
+[ run test_inline_asm.cpp :
+    : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    : test_inline_asm_debug ]
+
+[ run test_inline_asm.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    : test_inline_asm_space ]
+
+[ compile-fail test_inline_asm_compile_fail.cpp :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    : test_inline_asm_compile_fail ]
 
 [ run test_fp_terminator.cpp :
     : :
-    ]
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    : test_fp_terminator_inline_asm ]
 
-[ run test_fcontext_ppc64_regpreserve.cpp :
+[ run test_fp_terminator.cpp :
     : :
-    <architecture>power,<address-model>64:<source>probe_ppc64_asm
-    <architecture>power,<address-model>64:<cxxflags>-maltivec
-    <architecture>power,<address-model>64:<cxxflags>-mvsx
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    : test_fp_terminator_inline_asm_debug ]
+
+[ run test_fp_terminator.cpp :
+    : :
+    <context-impl>inline-asm
+    <optimization>space
+    $(only-when-inline-asm-is-supported)
+    : test_fp_terminator_inline_asm_space ]
+
+[ run test_fp_terminator.cpp :
+    : :
+    <conditional>@fcontext-impl
     ] ;
 
 explicit minimal ;

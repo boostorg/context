@@ -147,6 +147,18 @@ trampoline:
 #else
     push %rbp
 #endif
+
+    /* the transfer_t returned by jump_fcontext() or by an ontop-function */
+    /* is the first arg of the context-function */
+#if !defined(_ILP32)
+    /* RDI == fctx, RSI == data */
+    movq  %rax, %rdi
+    movq  %rdx, %rsi
+#else
+    /* RDI == data:fctx */
+    movq  %rax, %rdi
+#endif
+
     /* jump to context-function */
     jmp *%rbx
     .cfi_endproc

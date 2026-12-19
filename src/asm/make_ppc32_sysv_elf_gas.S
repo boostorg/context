@@ -69,13 +69,8 @@ make_fcontext:
     subi  %r3, %r3, 16 + 240
 
     # third arg of make_fcontext() == address of context-function
-#ifdef __linux__
-    # save context-function as PC
-    stw  %r5, 16(%r3)
-#else
-    # save context-function for trampoline
-    stw  %r5, 248(%r3)
-#endif
+    # stored in R14, the trampoline calls it
+    stw  %r5, 24(%r3)
 
     # set back-chain to zero
     li   %r0, 0
@@ -94,34 +89,32 @@ make_fcontext:
     # load address of label 1 into R4
     bl  1f
 1:  mflr  %r4
-#ifndef __linux__
-    # compute abs address of trampoline, use as PC
-    addi  %r7, %r4, trampoline - 1b
-    stw   %r7, 16(%r3)
-#endif
-    # compute abs address of label finish
-    addi  %r4, %r4, finish - 1b
-    # save address of finish as return-address for context-function
-    # will be entered after context-function returns
-    stw  %r4, 244(%r3)
+    # compute abs address of label trampoline
+    addi  %r4, %r4, trampoline - 1b
+    # jump_fcontext and an ontop-function that returns on this context
+    # enter the trampoline: it is the PC and the return-address
+    stw   %r4, 16(%r3)
+    stw   %r4, 244(%r3)
 
     # restore return address from R6
     mtlr  %r6
 
     blr  # return pointer to context-data
 
-#ifndef __linux__
 trampoline:
-    # On systems other than Linux, jump_fcontext is returning the
-    # transfer_t in R3:R4, but we need to pass transfer_t * R3 to
-    # our context-function.
-    lwz   %r0, 8(%r1)   # address of context-function
-    mtctr %r0
+#ifndef __linux__
+    # On systems other than Linux, jump_fcontext and an ontop-function
+    # are returning the transfer_t in R3:R4, but we need to pass
+    # transfer_t * R3 to our context-function.
     stw   %r3, 8(%r1)
     stw   %r4, 12(%r1)
-    la    %r3, 8(%r1)   # address of transfer_t
-    bctr
 #endif
+    # address of transfer_t; on Linux, jump_fcontext and an
+    # ontop-function return it there through the hidden pointer
+    la    %r3, 8(%r1)
+    # call the context-function, finish is its return-address
+    mtctr %r14
+    bctrl
 
 finish:
     # Use the secure PLT for _exit(0).  If we use the insecure BSS PLT

@@ -15,7 +15,143 @@ support inline assembler.
 'Inline Assembler']].
 Inlined assembler generates code bloating which is not welcome on embedded
 systems.
+The default fcontext_t implementation therefore uses separately assembled
+functions. On supported SysV ELF, MIPS O32/N64 ELF, AIX XCOFF, Apple Mach-O
+and Windows/Cygwin PE targets with GCC 10 or newer or Clang 12 or newer an
+opt-in inline-assembly implementation is available (`BOOST_USE_INLINE_ASM`,
+b2 property `context-impl=inline-asm`); it moves the switch code into each call
+site at the cost of some code bloat and is not the default.
 
+[heading Context-aware context switching (inline-asm)]
+
+The opt-in [link implementation ['inline-asm]] implementation applies the
+context-aware context switching (CACS) technique described in
+[@https://photonlibos.github.io/blog/stackful-coroutine-made-fast 'Stackful
+Coroutine Made Fast'] (Photon libOS): the switch is an asm statement at the call
+site that declares every register it does not restore as clobbered, so the
+compiler saves only the registers live at that site instead of the fixed set
+`jump_fcontext()` saves on every switch, and each call site has its own indirect
+jump for the branch predictor.
+
+__boost_context__ departs from that design where its API requires it: each context
+keeps its own stack; the function passed to `ontop_fcontext()` is called as an
+ordinary C++ call after the asm statement so that exceptions such as
+`forced_unwind` unwind normally; `make_fcontext()` stays in the library; and the
+asm statement still preserves what the separately assembled functions preserve
+beyond the calling convention: the frame pointer, the x87 control word and the
+control bits of MXCSR, the TLS stack guard (ELF, with
+`BOOST_CONTEXT_TLS_STACK_PROTECTOR`) and, on Windows, the stack and fiber fields
+of the thread environment block and (i386) the SEH exception list. On MIPS the
+asm statement additionally restores the global pointer `$28`: unlike the
+separately assembled functions, the inlined switch can resume a context that runs
+code of another shared object. On alpha it restores the global pointer `$29`
+for the same reason, as the separately assembled functions do; GCC does not
+accept `$29` as clobbered. On arm,
+arm64, MIPS, riscv64 and loongarch64 it also restores the register Clang uses as
+base pointer in functions with variable-sized objects (r6, x19, `$23`, s1,
+`$s8`): a register reserved that way can not be declared clobbered. On s390x it
+restores r11, r12 and r13: GCC does not accept the frame pointer r11 or, in
+position-independent code, the GOT pointer r12 as clobbered, and it may address
+its literal pool through r13.
+
+On alpha the asm statement also saves and restores the callee-saved registers
+`$9`-`$14` and `$f2`-`$f9` instead of declaring them clobbered. Declared
+clobbered, they make GCC (13 to 17) move values between registers and the stack
+at the start of exception landing pads, ahead of the instructions that compute
+the global pointer there, so that catch handlers and cleanups run with a wrong
+global pointer. Like the separately assembled functions, the alpha switch leaves
+the floating-point control register (FPCR) alone: the contexts of a thread share
+its rounding mode and trap settings.
+
+Like the separately assembled functions, the sparc64 switch leaves the
+floating-point state register `%fsr` alone, although the SPARC ABI preserves its
+rounding direction, trap enable and nonstandard mode fields across calls: the
+contexts of a thread share these settings, and a rounding direction set with
+`fesetround()` in one context applies to every context the thread switches to.
+
+Like the separately assembled functions, the riscv64 switch leaves the
+floating-point control and status register `fcsr` alone, which the RISC-V ABI
+gives thread storage duration: the contexts of a thread share the rounding mode
+and the accrued exception flags. GCC 14 and later set the rounding mode for a
+vector intrinsic with an explicit rounding mode (`__riscv_*_rm`) and restore the
+dynamic rounding mode only before calls and returns, not before the inlined
+switch: a context that switches after such an intrinsic lets the context it
+resumes run with that static rounding mode. The separately assembled functions
+are called, so GCC restores the dynamic rounding mode before them; Clang restores
+it right behind each of these intrinsics.
+
+Like the separately assembled functions, the loongarch64 switch leaves the
+floating-point control and status register `fcsr0` alone: the contexts of a
+thread share its rounding mode, exception enables and exception flags, and a
+rounding direction set with `fesetround()` in one context applies to every
+context the thread switches to.
+
+Like the separately assembled functions, the s390x switch saves and restores the
+floating-point control register `fpc`, which the register table of the s390x ELF
+ABI does not cover: each context has its own rounding mode, exception masks and
+exception flags, and a context created by `make_fcontext()` starts with the
+`fpc` of the thread that created it.
+
+Like the separately assembled functions, the x86 switches keep the x87 control
+word and the control bits of MXCSR per context, and the ppc32 switches with hard
+floating point the control bits of the FPSCR (RN, NI and the exception enables
+VE-XE). Loading these registers is expensive even where the value does not
+change, and the contexts of a thread usually share them, so the inlined switch
+saves them on every switch but loads each value of the resumed context only
+where it differs from the value just saved for the suspended context. The loads
+sit behind the jump of the switch, so that no branch is taken
+where the values match, and each context still keeps its own settings. On a
+Broadwell Xeon this makes a switch in a ping-pong benchmark 1.5 to 2 cycles
+faster on x86_64 and i386 (x86_64: about 6.5 to 7 instead of 8 to 8.5 cycles).
+On ppc32 every FPSCR instruction waits for the floating-point instructions before
+it, and the MPC7400 and MPC7450 serialize `mtfsf`; there the effect has not been
+measured. The s390x switch loads the `fpc` unconditionally: according to the
+processor models in LLVM, reading the `fpc` into a register for the comparison
+costs as much as loading it. Built with [link context.architectures.tsx
+`htm=tsx`], the x86 switches neither save nor load MXCSR and the x87 control
+word.
+
+The exception flags of MXCSR (bits 0-5) are sticky, and the calling conventions
+treat them as caller-saved. The separately assembled functions restore them
+together with the control bits; the x86 inline-asm switch does not: as after a
+call, the resumed context gets the flags of the suspended context, and where the
+control bits differ, the switch loads them together with these flags. A load
+that changes the flags is the expensive one. On the Broadwell Xeon a ping-pong
+between a context that has computed an inexact result and one that has not took
+165 to 180 cycles per switch on x86_64 (i386: 100 to 170) while the switch
+compared and loaded all of MXCSR, and takes 6.5 cycles now (i386: 8 to 8.5). A
+switch between contexts with different control bits takes about 10 cycles.
+
+The ppc32 switch compares only the control bits of the FPSCR as well, which the
+ABI preserves across calls, while it treats the status and exception bits as
+volatile: they change with most floating-point instructions, so that contexts
+that compute rarely had the same FPSCR. Where the control bits match, the
+resumed context gets the status and exception bits of the suspended context, as
+after a call. Where they differ, the switch loads the whole FPSCR of the resumed
+context, as the separately assembled functions always do: a `mtfsf` that sets an
+exception enable bit whose exception bit is set raises that exception (FEX) in a
+thread that runs with floating-point exceptions enabled, so enabling exceptions
+of the resumed context on top of exception bits of another context is not safe.
+
+The callee-saved registers among those the asm statement declares as clobbered
+are saved in the prologue and restored in the epilogue of the function that
+contains the switch, whether they are live or not, for example rbx and r12-r15
+on x86_64 SysV, in addition rsi, rdi and XMM6-XMM15 with the Microsoft x64 ABI,
+and x20-x28 and d8-d15 on arm64. The separately assembled functions save these
+registers on every switch, so the inlined switch saves fewer of them only where
+its function switches several times per call, for example in a loop; a function
+that switches once per call saves about as many as `jump_fcontext()` does.
+
+The `preserve_none` calling convention proposed by the same work makes the
+general-purpose registers that the switch declares as clobbered caller-saved,
+depending on the compiler also the floating-point and vector registers, so that
+a function that has it no longer saves them in its prologue and each of its
+callers saves only what is live across the call. The library does not use it;
+users may apply it to their own functions that contain a switch and are not
+inlined. Clang supports it on x86_64 and arm64, GCC 16 and later on x86 and
+arm64; the other architectures of the inline-asm implementation have no such
+calling convention. In-stack generators and stack-address randomization are not
+part of this implementation.
 
 [heading fcontext_t]
 
@@ -26,6 +162,83 @@ fcontext_t is the part to port to new platforms.
 [note Context switches do not preserve the signal mask on UNIX systems.]
 
 __fcontext__ is an opaque pointer.
+
+When a context-function that `make_fcontext()` has set up returns, the process
+ends with `_exit(0)`, with fcontext_t as with the inline-asm implementation;
+fcontext_t makes the code that does this the return address of the
+context-function. `fiber` and `continuation` never get there: their
+context-functions switch to another context instead of returning. On mips64
+(N64) earlier versions of fcontext_t kept the global pointer that this code
+needs below the stack-pointer the context-function starts with, where frames of
+the context-function could overwrite it, so that the process could crash
+instead of ending. With the library built by Clang as position-independent code
+for MIPS (O32 and N64), programs that use it did not link at all: Clang's
+assembler turned the address of this code into a relocation for calling an
+external function, and GNU ld crashed on it. A context-function that returns has
+been tested on the ELF targets and on x86 Windows; on Mach-O, AIX XCOFF and
+Windows on arm and arm64 this is untested.
+
+`ontop_fcontext()` may also resume a context that `make_fcontext()` has created
+and that has not run yet, with fcontext_t as with the inline-asm implementation:
+the function passed to `ontop_fcontext()` runs on the stack of that context, and
+then the context-function is entered with the `transfer_t` that this function
+returns, as a context that waits in `jump_fcontext()` receives it. `fiber` and
+`continuation` never do this, because they run a new context up to its first
+`jump_fcontext()` when they create it. In earlier versions of fcontext_t this
+did not work on most architectures: the function returned into the code that
+ends the process without running the context-function, the context-function got
+a wrong `transfer_t`, or the process crashed. The separately assembled code for
+PowerPC Mach-O (ppc32 and ppc64, also in their universal build) is unchanged,
+so there `ontop_fcontext()` must not resume a context that has not run yet.
+Resuming such a context has been tested on the ELF targets and on x86 Windows;
+on Mach-O, AIX XCOFF and Windows on arm and arm64 it is untested.
+
+With the Microsoft x64 calling convention (x86_64 Windows and Cygwin) a
+`transfer_t` is returned in memory that the caller provides, and a `transfer_t`
+argument is passed as the address of a copy that the caller makes. The
+separately assembled `ontop_fcontext()` therefore calls the function passed to it
+from a frame of 56 bytes below the return address of the context it resumes:
+the frame holds the shadow space and the copy of the `transfer_t` passed to the
+function, which returns its `transfer_t` directly into the memory where the
+resumed context receives it; then `ontop_fcontext()` returns into that context.
+The unwind data of `ontop_fcontext()` describes this frame, so that an exception
+thrown by the function, such as `forced_unwind`, unwinds into the resumed
+context. Earlier versions passed the function the same memory for its argument
+and its result: a function that stores its result before it reads its argument,
+as code compiled by Clang may, read its own result. The functions that `fiber`
+and `continuation` pass to `ontop_fcontext()` read their argument first and were
+not affected.
+
+On ppc64 SysV ELF (ELFv1 and ELFv2) `jump_fcontext()` and `ontop_fcontext()`
+preserve the floating-point registers `f14`-`f31` and the vector registers
+`v20`-`v31`, which the ABI makes callee-saved. Earlier versions of fcontext_t
+saved at most `v31`, so that a `double` or a vector that the compiler kept in
+one of the other registers across a switch could come back changed, also in a
+`fiber` or a `continuation`. This has been tested on ppc64 (ELFv1) and ppc64le
+(ELFv2) Linux with GCC and Clang. The separately assembled code for ppc64 AIX
+XCOFF and Mach-O is unchanged and preserves none of these registers.
+
+On ppc64 ELFv1 `make_fcontext()` also reserves the 16 bytes of the parameter save
+area where a context-function may keep its `transfer_t` argument, as code
+compiled by GCC does without optimization or when the function takes the address
+of its argument. The versions of fcontext_t in Boost 1.88 to 1.93 left these
+bytes out, so that such a context-function wrote 16 bytes above the top of the
+stack passed to `make_fcontext()`. `fiber` and `continuation` were not affected:
+they leave 64 bytes between that top and their control structure.
+
+On i386 SysV ELF the calling convention of Linux returns a `transfer_t` through
+a hidden pointer that the caller passes, while FreeBSD, OpenBSD and DragonFly
+return it in `EAX:EDX`, as code compiled with `-freg-struct-return` does. The
+separately assembled functions follow the convention of the system they are
+assembled for; earlier versions of fcontext_t always expected the hidden
+pointer, so that on these systems `jump_fcontext()` took its second argument for
+the context to resume. A build that changes the convention with
+`-freg-struct-return` or `-fpcc-struct-return` has to define
+`BOOST_CONTEXT_I386_REG_STRUCT_RETURN` as `1` or `0` for the library (b2 property
+`struct-return=reg` passes `-freg-struct-return` and defines it as `1`). The
+register variant has been tested on i386 Linux with GCC and Clang and
+`-freg-struct-return`; on FreeBSD, OpenBSD and DragonFly it is untested. The
+inline-asm implementation does not depend on this convention.
 
 
 

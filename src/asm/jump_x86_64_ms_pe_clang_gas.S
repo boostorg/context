@@ -97,7 +97,6 @@ jump_fcontext:
 
     leaq  -0x118(%rsp), %rsp /* prepare stack */
 
-#if !defined(BOOST_USE_TSX)
     /* save XMM storage */
     movaps  %xmm6, 0x0(%rsp)
     movaps  %xmm7, 0x10(%rsp)
@@ -109,6 +108,7 @@ jump_fcontext:
     movaps  %xmm13, 0x70(%rsp)
     movaps  %xmm14, 0x80(%rsp)
     movaps  %xmm15, 0x90(%rsp)
+#if !defined(BOOST_USE_TSX)
     stmxcsr  0xa0(%rsp)  /* save MMX control- and status-word */
     fnstcw   0xa4(%rsp)  /* save x87 control-word */
 #endif
@@ -145,7 +145,6 @@ jump_fcontext:
     /* restore RSP (pointing to context-data) from RDX */
     movq  %rdx, %rsp
 
-#if !defined(BOOST_USE_TSX)
     /* restore XMM storage */
     movaps  0x0(%rsp), %xmm6
     movaps  0x10(%rsp), %xmm7
@@ -157,6 +156,7 @@ jump_fcontext:
     movaps  0x70(%rsp), %xmm13
     movaps  0x80(%rsp), %xmm14
     movaps  0x90(%rsp), %xmm15
+#if !defined(BOOST_USE_TSX)
  	ldmxcsr 0xa0(%rsp) /* restore MMX control- and status-word */
  	fldcw   0xa4(%rsp) /* restore x87 control-word */
 #endif

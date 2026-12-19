@@ -284,16 +284,70 @@ void test_ontop() {
     }
 }
 
+#if ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+struct move_only_ontop {
+    std::unique_ptr< int >  p;
+    int                 &   value;
+
+    move_only_ontop( int v, int & value_) : p{ new int{ v } }, value( value_) {}
+    move_only_ontop( move_only_ontop &&) = default;
+    move_only_ontop( move_only_ontop const&) = delete;
+
+    ctx::fiber operator()( ctx::fiber && f) {
+        value = * p;
+        return std::move( f);
+    }
+};
+
+// a callable that can only be moved
+void test_ontop_move_only() {
+    int value = 0;
+    ctx::fiber f{ [](ctx::fiber && f) {
+                f = std::move( f).resume();
+                return std::move( f);
+            }};
+    f = std::move( f).resume();
+    BOOST_CHECK( f);
+    f = std::move( f).resume_with( move_only_ontop{ 7, value });
+    BOOST_CHECK( ! f);
+    BOOST_CHECK_EQUAL( value, 7);
+}
+#endif
+
+void test_compare() {
+    auto fn = [](ctx::fiber && f) { return std::move( f); };
+    ctx::fiber e1, e2;
+    BOOST_CHECK( e1 == e2);
+    BOOST_CHECK( ! ( e1 != e2) );
+    BOOST_CHECK( ! ( e1 < e2) );
+    BOOST_CHECK( ! ( e1 > e2) );
+    BOOST_CHECK( e1 <= e2);
+    BOOST_CHECK( e1 >= e2);
+    ctx::fiber f1{ fn }, f2{ fn };
+    BOOST_CHECK( f1 == f1);
+    BOOST_CHECK( f1 != f2);
+    BOOST_CHECK( ! ( f1 == f2) );
+    BOOST_CHECK( f1 != e1);
+    BOOST_CHECK( ( f1 < f2) != ( f2 < f1) );
+    BOOST_CHECK( ( f1 < f2) == ( f2 > f1) );
+    BOOST_CHECK( ( f1 <= f2) == ! ( f2 < f1) );
+    BOOST_CHECK( ( f1 >= f2) == ! ( f1 < f2) );
+    BOOST_CHECK( f1 <= f1);
+    BOOST_CHECK( f1 >= f1);
+}
+
 void test_ontop_exception() {
     value1 = 0;
     value2 = "";
-    ctx::fiber f{ [](ctx::fiber && f){
+    int uncaught = -1;
+    ctx::fiber f{ [&uncaught](ctx::fiber && f){
             for (;;) {
                 value1 = 3;
                 try {
                     f = std::move( f).resume();
                 } catch ( my_exception & ex) {
                     value2 = ex.what();
+                    uncaught = std::uncaught_exceptions();
                     return std::move( ex.f);
                 }
             }
@@ -309,6 +363,7 @@ void test_ontop_exception() {
        });
     BOOST_CHECK_EQUAL( 3, value1);
     BOOST_CHECK_EQUAL( std::string( what), value2);
+    BOOST_CHECK_EQUAL( 0, uncaught);
 }
 
 void test_termination1() {
@@ -526,12 +581,201 @@ void test_uncaught_exceptions() {
                 };
                 scope_test scope( i);
                 return std::move( f).resume();
-                i = 84;
         }};
         f = std::move(f).resume();
     }
     BOOST_CHECK_EQUAL( i, 1);
 }
+
+static int stacks_allocated = 0;
+static int stacks_deallocated = 0;
+
+struct counting_stack {
+    ctx::fixedsize_stack    salloc;
+
+    ctx::stack_context allocate() {
+        ++stacks_allocated;
+        return salloc.allocate();
+    }
+
+    void deallocate( ctx::stack_context & sctx) noexcept {
+        ++stacks_deallocated;
+        salloc.deallocate( sctx);
+    }
+};
+
+struct throwing_copy {
+    throwing_copy() = default;
+    throwing_copy( throwing_copy const&) {
+        throw std::runtime_error("copy");
+    }
+
+    ctx::fiber operator()( ctx::fiber && f) {
+        return std::move( f);
+    }
+};
+
+// the copy of the context-function throws: the constructor passes the exception on and
+// gives the stack back
+void test_throwing_copy() {
+    stacks_allocated = stacks_deallocated = 0;
+    counting_stack salloc;
+    throwing_copy fn;
+    bool thrown = false;
+    try {
+        ctx::fiber f{ std::allocator_arg, salloc, fn };
+    } catch ( std::runtime_error const&) {
+        thrown = true;
+    }
+    BOOST_CHECK( thrown);
+    BOOST_CHECK_EQUAL( stacks_allocated, 1);
+    BOOST_CHECK_EQUAL( stacks_deallocated, 1);
+
+    thrown = false;
+    try {
+        ctx::stack_context sctx = salloc.allocate();
+        ctx::fiber f{ std::allocator_arg, ctx::preallocated( sctx.sp, sctx.size, sctx), salloc, fn };
+    } catch ( std::runtime_error const&) {
+        thrown = true;
+    }
+    BOOST_CHECK( thrown);
+    BOOST_CHECK_EQUAL( stacks_allocated, 2);
+    BOOST_CHECK_EQUAL( stacks_deallocated, 2);
+}
+
+#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE) && ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+struct resume_in_destructor {
+    ctx::fiber  &   f;
+
+    ~resume_in_destructor() {
+        f = std::move( f).resume();
+    }
+};
+
+BOOST_NOINLINE void throw_int( ctx::fiber & f) {
+    resume_in_destructor r{ f };
+    throw 1;
+}
+
+BOOST_NOINLINE void throw_double( ctx::fiber & f) {
+    resume_in_destructor r{ f };
+    throw 1.5;
+}
+
+// two fibers are suspended in a destructor that runs while an exception unwinds them and
+// are resumed in the order they were suspended in: each goes on with its own exception
+void test_switch_in_cleanups() {
+    bool a_caught = false, b_caught = false;
+    ctx::fiber a{ [&a_caught](ctx::fiber && m) {
+                try {
+                    throw_int( m);
+                } catch ( int) {
+                    a_caught = true;
+                } catch ( ...) {
+                }
+                return std::move( m);
+            }};
+    ctx::fiber b{ [&b_caught](ctx::fiber && m) {
+                try {
+                    throw_double( m);
+                } catch ( double) {
+                    b_caught = true;
+                } catch ( ...) {
+                }
+                return std::move( m);
+            }};
+    a = std::move( a).resume();
+    BOOST_CHECK( a);
+    b = std::move( b).resume();
+    BOOST_CHECK( b);
+    BOOST_CHECK_EQUAL( 0, std::uncaught_exceptions() );
+    a = std::move( a).resume();
+    BOOST_CHECK( ! a);
+    BOOST_CHECK( a_caught);
+    BOOST_CHECK( ! b_caught);
+    b = std::move( b).resume();
+    BOOST_CHECK( ! b);
+    BOOST_CHECK( b_caught);
+}
+
+// with libstdc++ and libc++abi, each fiber_fcontext fiber has an exception state of its own
+void test_uncaught_exceptions_unwinding() {
+    struct scope_test {
+        int &i_;
+        scope_test( int &i) :
+            i_(i) {
+        }
+        ~scope_test() {
+            i_ = std::uncaught_exceptions();
+        }
+    };
+    int i = 42;
+    int j = 42;
+    try {
+        scope_test outer( j);
+        ctx::fiber f{
+            [&i](ctx::fiber && f ) {
+                scope_test scope( i);
+                return std::move( f).resume();
+        }};
+        f = std::move(f).resume();
+        // ~fiber() unwinds the fiber while this exception is in flight
+        throw std::runtime_error("unwinding");
+    } catch ( std::runtime_error const&) {
+    }
+    // the fiber counts only its forced_unwind
+    BOOST_CHECK_EQUAL( i, 1);
+    // the runtime_error is counted again after the fiber is destroyed
+    BOOST_CHECK_EQUAL( j, 1);
+}
+
+// a fiber that switches while an exception unwinds it takes its exception state along
+// when another thread resumes it
+void test_uncaught_exceptions_other_thread() {
+    struct suspend_test {
+        ctx::fiber &f_;
+        int &before_;
+        int &after_;
+        suspend_test( ctx::fiber &f, int &before, int &after) :
+            f_(f), before_(before), after_(after) {
+        }
+        ~suspend_test() {
+            before_ = std::uncaught_exceptions();
+            f_ = std::move( f_).resume();
+            after_ = std::uncaught_exceptions();
+        }
+    };
+    int before = 42;
+    int after = 42;
+    int in_thread = 42;
+    bool caught = false;
+    ctx::fiber f{
+        [&before,&after,&caught](ctx::fiber && f ) {
+            try {
+                suspend_test suspend( f, before, after);
+                throw std::runtime_error("unwinding");
+            } catch ( std::runtime_error const&) {
+                caught = true;
+            }
+            return std::move( f);
+    }};
+    f = std::move(f).resume();
+    // the exception that unwinds the suspended fiber is not counted in this thread
+    BOOST_CHECK_EQUAL( std::uncaught_exceptions(), 0);
+    std::thread t{ [&f,&in_thread]() {
+        f = std::move(f).resume();
+        in_thread = std::uncaught_exceptions();
+    }};
+    t.join();
+    BOOST_CHECK( ! f);
+    BOOST_CHECK_EQUAL( before, 1);
+    // counted in the exception state of the thread that resumed the fiber
+    BOOST_CHECK_EQUAL( after, 1);
+    BOOST_CHECK( caught);
+    BOOST_CHECK_EQUAL( in_thread, 0);
+    BOOST_CHECK_EQUAL( std::uncaught_exceptions(), 0);
+}
+#endif
 
 int main()
 {
@@ -542,6 +786,10 @@ int main()
     test_stacked();
     test_prealloc();
     test_ontop();
+#if ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+    test_ontop_move_only();
+#endif
+    test_compare();
     test_ontop_exception();
     test_termination1();
     test_termination2();
@@ -553,6 +801,12 @@ int main()
     test_goodcatch();
     test_badcatch();
     test_uncaught_exceptions();
+    test_throwing_copy();
+#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE) && ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+    test_switch_in_cleanups();
+    test_uncaught_exceptions_unwinding();
+    test_uncaught_exceptions_other_thread();
+#endif
 
     return boost::report_errors();
 }

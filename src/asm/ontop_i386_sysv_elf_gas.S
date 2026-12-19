@@ -28,6 +28,17 @@
 #include "ontop_x86_64_sysv_elf_gas.S"
 #else
 
+/* FreeBSD, OpenBSD and DragonFly return a transfer_t in EAX:EDX instead of through */
+/* a hidden pointer, as code compiled with -freg-struct-return does: there is no    */
+/* slot `hidden`, `to` is at 0x20 and `data` at 0x24                                */
+#if ! defined(BOOST_CONTEXT_I386_REG_STRUCT_RETURN)
+# if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
+#  define BOOST_CONTEXT_I386_REG_STRUCT_RETURN 1
+# else
+#  define BOOST_CONTEXT_I386_REG_STRUCT_RETURN 0
+# endif
+#endif
+
 .file "ontop_i386_sysv_elf_gas.S"
 .text
 .globl ontop_fcontext
@@ -55,6 +66,27 @@ ontop_fcontext:
     /* store ESP (pointing to context-data) in ECX */
     movl  %esp, %ecx
 
+#if BOOST_CONTEXT_I386_REG_STRUCT_RETURN
+    /* first arg of ontop_fcontext() == fcontext to jump to */
+    movl  0x20(%esp), %eax
+
+    /* pass parent fcontext_t */
+    movl  %ecx, 0x20(%eax)
+
+    /* second arg of ontop_fcontext() == data to be transferred */
+    movl  0x24(%esp), %ecx
+
+    /* pass data */
+    movl %ecx, 0x24(%eax)
+
+    /* third arg of ontop_fcontext() == ontop-function */
+    movl  0x28(%esp), %ecx
+
+    /* restore ESP (pointing to context-data) from EAX */
+    movl  %eax, %esp
+
+    /* the ontop-function returns its transfer_t in EAX:EDX to the resumed context */
+#else
     /* first arg of ontop_fcontext() == fcontext to jump to */
     movl  0x24(%esp), %eax
 
@@ -79,6 +111,7 @@ ontop_fcontext:
     movl  %ecx, (%eax)
     /* return data */
     movl %edx, 0x4(%eax)
+#endif
 
 #if !defined(BOOST_USE_TSX)
     ldmxcsr  (%esp)     /* restore MMX control- and status-word */

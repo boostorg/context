@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdlib>
+#include <mutex>
 #include <new>
 
 #include <boost/assert.hpp>
@@ -71,6 +72,9 @@ private:
     private:
         std::atomic< std::size_t >                                  use_count_;
         std::size_t                                                 stack_size_;
+        // the copies of an allocator share the pool, and a context keeps a copy
+        // and may end in another thread than the one that created it
+        std::mutex                                                  mtx_;
 #if defined(BOOST_CONTEXT_USE_MAP_STACK)
         boost::pool< detail::map_stack_allocator< traitsT > >       storage_;
 #else
@@ -86,7 +90,11 @@ private:
         }
 
         stack_context allocate() {
-            void * vp = storage_.malloc();
+            void * vp;
+            {
+                std::lock_guard< std::mutex > lk{ mtx_ };
+                vp = storage_.malloc();
+            }
             if ( ! vp) {
                 throw std::bad_alloc();
             }
@@ -107,6 +115,7 @@ private:
             VALGRIND_STACK_DEREGISTER( sctx.valgrind_stack_id);
 #endif
             void * vp = static_cast< char * >( sctx.sp) - sctx.size;
+            std::lock_guard< std::mutex > lk{ mtx_ };
             storage_.free( vp);
         }
 
@@ -128,7 +137,7 @@ public:
 
     basic_pooled_fixedsize_stack( std::size_t stack_size = traits_type::default_size(),
                            std::size_t next_size = 32,
-                           std::size_t max_size = 0) BOOST_NOEXCEPT_OR_NOTHROW :
+                           std::size_t max_size = 0) :
         storage_( new storage( stack_size, next_size, max_size) ) {
     }
 

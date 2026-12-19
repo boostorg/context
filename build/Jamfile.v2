@@ -16,12 +16,30 @@ import toolset ;
 import config : requires ;
 import boost-context-features ;
 
+rule default_context_impl ( properties * )
+{
+    # Windows ARM64 uses WinFiber unless inline assembly is explicitly requested.
+    if ( <target-os>windows in $(properties) &&
+         <architecture>arm in $(properties) &&
+         <address-model>64 in $(properties) &&
+         ! ( <context-impl>inline-asm in $(properties) ) )
+    {
+        return <context-impl>winfib ;
+    }
+    return ;
+}
+
 project
     : common-requirements <library>$(boost_dependencies)
     : requirements
       <conditional>@boost-context-features.default_abi
       <conditional>@boost-context-features.default_binary_format
-      <target-os>windows,<architecture>arm,<address-model>64:<context-impl>winfib
+      <conditional>@default_context_impl
+      # b2 passes -m32 -march=i686 for address-model=32, the x32 sources need -mx32
+      <abi>x32,<toolset>gcc:<asmflags>-mx32
+      <abi>x32,<toolset>gcc:<asmflags>-march=x86-64
+      <abi>x32,<toolset>clang:<asmflags>-mx32
+      <abi>x32,<toolset>clang:<asmflags>-march=x86-64
       <target-os>windows:<define>_WIN32_WINNT=0x0601
       <target-os>linux,<toolset>gcc,<segmented-stacks>on:<cxxflags>-fsplit-stack
       <target-os>linux,<toolset>gcc,<segmented-stacks>on:<cxxflags>-DBOOST_USE_SEGMENTED_STACKS
@@ -218,6 +236,17 @@ alias asm_sources
 
 # LOONGARCH64
 # LOONGARCH64/SYSV/ELF
+alias asm_sources
+   : asm/make_loongarch64_sysv_elf_gas.S
+     asm/jump_loongarch64_sysv_elf_gas.S
+     asm/ontop_loongarch64_sysv_elf_gas.S
+   : <abi>sysv
+     <address-model>64
+     <architecture>loongarch
+     <binary-format>elf
+     <toolset>clang
+   ;
+
 alias asm_sources
    : asm/make_loongarch64_sysv_elf_gas.S
      asm/jump_loongarch64_sysv_elf_gas.S
@@ -948,6 +977,213 @@ alias impl_sources
     : asm_sources
       fcontext.cpp
     : <context-impl>fcontext
+    ;
+
+# fcontext_t with the context switch inlined as GNU inline assembly into the
+# caller (SysV ELF); no separately assembled sources.
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>x86
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>32
+      <architecture>x86
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>32
+      <architecture>power
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>power
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>sparc
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>alpha
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>loongarch
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>riscv
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>s390x
+      <binary-format>elf
+    ;
+
+# fcontext_t with the context switch inlined as GNU inline assembly into the
+# caller (MIPS o32/n64 ELF); no separately assembled sources.
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>o32
+      <address-model>32
+      <architecture>mips
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>n64
+      <address-model>64
+      <architecture>mips
+      <binary-format>elf
+    ;
+
+# fcontext_t with the context switch inlined as GNU inline assembly into the
+# caller (Intel targets other than SysV ELF); no separately assembled sources.
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>x86
+      <binary-format>mach-o
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <architecture>arm+x86
+      <binary-format>mach-o
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>ms
+      <address-model>64
+      <architecture>x86
+      <binary-format>pe
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>ms
+      <address-model>32
+      <architecture>x86
+      <binary-format>pe
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>x32
+      <address-model>32
+      <architecture>x86
+      <binary-format>elf
+    ;
+
+# fcontext_t with the context switch inlined as GNU inline assembly into the
+# caller (PowerPC XCOFF and Mach-O); no separately assembled sources.
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>32
+      <architecture>power
+      <binary-format>xcoff
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>power
+      <binary-format>xcoff
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>32
+      <architecture>power
+      <binary-format>mach-o
+    ;
+alias impl_sources
+    : fcontext.cpp
+      untested.cpp
+    : <context-impl>inline-asm
+      <abi>sysv
+      <address-model>64
+      <architecture>power
+      <binary-format>mach-o
+    ;
+
+# fcontext_t with the context switch inlined as GNU inline assembly into the
+# caller (ARM AAPCS); no separately assembled sources.
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>aapcs
+      <address-model>64
+      <architecture>arm
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>aapcs
+      <address-model>32
+      <architecture>arm
+      <binary-format>elf
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>aapcs
+      <address-model>64
+      <architecture>arm
+      <binary-format>mach-o
+    ;
+alias impl_sources
+    : fcontext.cpp
+    : <context-impl>inline-asm
+      <abi>aapcs
+      <address-model>64
+      <architecture>arm
+      <binary-format>pe
     ;
 
 # ucontext_t

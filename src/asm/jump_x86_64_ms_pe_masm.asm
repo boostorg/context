@@ -90,7 +90,6 @@ jump_fcontext PROC BOOST_CONTEXT_EXPORT FRAME
     ; prepare stack
     lea rsp, [rsp-0118h]
 
-IFNDEF BOOST_USE_TSX
     ; save XMM storage
     movaps  [rsp], xmm6
     movaps  [rsp+010h], xmm7
@@ -102,6 +101,7 @@ IFNDEF BOOST_USE_TSX
     movaps  [rsp+070h], xmm13
     movaps  [rsp+080h], xmm14
     movaps  [rsp+090h], xmm15
+IFNDEF BOOST_USE_TSX
     ; save MMX control- and status-word
     stmxcsr  [rsp+0a0h]
     ; save x87 control-word
@@ -140,7 +140,6 @@ ENDIF
     ; restore RSP (pointing to context-data) from RDX
     mov  rsp, rdx
 
-IFNDEF BOOST_USE_TSX
     ; restore XMM storage
     movaps  xmm6, [rsp]
     movaps  xmm7, [rsp+010h]
@@ -152,9 +151,10 @@ IFNDEF BOOST_USE_TSX
     movaps  xmm13, [rsp+070h]
     movaps  xmm14, [rsp+080h]
     movaps  xmm15, [rsp+090h]
+IFNDEF BOOST_USE_TSX
     ; restore MMX control- and status-word
     ldmxcsr  [rsp+0a0h]
-    ; save x87 control-word
+    ; restore x87 control-word
     fldcw   [rsp+0a4h]
 ENDIF
 

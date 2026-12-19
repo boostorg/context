@@ -28,6 +28,17 @@
 #include "make_x86_64_sysv_elf_gas.S"
 #else
 
+/* FreeBSD, OpenBSD and DragonFly return a transfer_t in EAX:EDX instead of through */
+/* a hidden pointer, as code compiled with -freg-struct-return does: there is no    */
+/* slot `hidden`, `to` is at 0x20 and `data` at 0x24                                */
+#if ! defined(BOOST_CONTEXT_I386_REG_STRUCT_RETURN)
+# if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
+#  define BOOST_CONTEXT_I386_REG_STRUCT_RETURN 1
+# else
+#  define BOOST_CONTEXT_I386_REG_STRUCT_RETURN 0
+# endif
+#endif
+
 .file "make_i386_sysv_elf_gas.S"
 .text
 .globl make_fcontext
@@ -38,15 +49,12 @@ make_fcontext:
     /* first arg of make_fcontext() == top of context-stack */
     movl  0x4(%esp), %eax
 
-    /* reserve space for first argument of context-function
-       eax might already point to a 16byte border */
-    leal  -0x8(%eax), %eax
-
-    /* shift address in EAX to lower 16 byte boundary */
-    andl  $-16, %eax
-
-    /* reserve space for context-data on context-stack, and align the stack */
+    /* reserve space for context-data on context-stack */
     leal  -0x34(%eax), %eax
+
+    /* shift address in EAX to lower 16 byte boundary: the context-function */
+    /* and an ontop-function are entered with (ESP + 4) % 16 == 0 */
+    andl  $-16, %eax
 
     /* third arg of make_fcontext() == address of context-function */
     /* stored in EBX */
@@ -64,10 +72,12 @@ make_fcontext:
     movl  %ecx, 0x8(%eax)   /* save stack guard */
 #endif
 
-    /* return transport_t */
-    /* FCTX == EDI, DATA == ESI */
-    leal  0xc(%eax), %ecx
+#if ! BOOST_CONTEXT_I386_REG_STRUCT_RETURN
+    /* address of transport_t returned to this context by jump_fcontext() */
+    /* and by an ontop-function, above their stack-pointer */
+    leal  0x2c(%eax), %ecx
     movl  %ecx, 0x20(%eax)
+#endif
 
     /* compute abs address of label trampoline */
     call  1f
@@ -92,9 +102,18 @@ make_fcontext:
     ret /* return pointer to context-data */
 
 trampoline:
-    /* move transport_t for entering context-function */
-    movl  %edi, (%esp)
-    movl  %esi, 0x4(%esp)
+    /* the transport_t returned by jump_fcontext() or by an ontop-function */
+    /* is the argument of the context-function, finish its return-address */
+#if BOOST_CONTEXT_I386_REG_STRUCT_RETURN
+    /* jump_fcontext() and an ontop-function return it in EAX:EDX */
+    movl  %edx, 0x4(%esp)
+    movl  %eax, (%esp)
+#else
+    movl  0x8(%esp), %eax
+    movl  0xc(%esp), %ecx
+    movl  %ecx, (%esp)
+    pushl %eax
+#endif
     pushl %ebp
     /* jump to context-function */
     jmp *%ebx

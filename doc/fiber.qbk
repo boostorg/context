@@ -138,6 +138,20 @@ can be used to transfer exceptions between different fibers.
 
 [important Do not jump from inside a catch block.]
 
+With [link implementation ['fcontext_t]] and [link implementation ['inline-asm]]
+and the C++ runtimes libstdc++ and libc++abi each __fib__ has an exception state
+of its own (`std::uncaught_exceptions()`, the exceptions being handled and, with
+the ARM EHABI, the exceptions whose cleanups are running): a fiber may be
+suspended in a destructor that runs during stack unwinding and be resumed
+later, also after other fibers have thrown and caught exceptions.
+A fiber that is suspended in such a destructor must be resumed and not be
+destroyed. __con__, __ucontext__, __winfib__ and other C++ runtimes share the
+exception state of the thread.
+
+If the copy or move of the __context_fn__ or of the __stack_allocator__ throws
+while a __fib__ is constructed, the constructor gives the stack back to the
+allocator (also a stack passed with `preallocated`) and passes the exception on.
+
 
 [#ff_ontop]
 [heading Executing function on top of a fiber]
@@ -388,7 +402,7 @@ The data (character) is transferred between the two fibers.
 
 
 [#implementation]
-[section Implementations: fcontext_t, ucontext_t and WinFiber]
+[section Implementations: fcontext_t, inline-asm, ucontext_t and WinFiber]
 
 [heading fcontext_t]
 The implementation uses __fcontext__ per default. fcontext_t is based on
@@ -400,6 +414,20 @@ performance than __ucontext__
 [note Because the TIB (thread information block on Windows) is not fully
 described in the MSDN, it might be possible that not all required TIB-parts are
 swapped. Using WinFiber implementation might be an alternative.]
+
+
+[heading inline-asm]
+On supported SysV ELF, MIPS O32/N64 ELF, AIX XCOFF, Apple Mach-O and
+Windows/Cygwin PE targets with GCC 10 or newer or Clang 12 or newer, __fib__
+can use an opt-in inline-assembly implementation selected with
+`BOOST_USE_INLINE_ASM` and b2 property `context-impl=inline-asm` (CMake variable
+`BOOST_CONTEXT_IMPLEMENTATION=inline-asm`). See
+[link architectures Architectures] for the supported targets.
+`jump_fcontext()` and `ontop_fcontext()` are emitted as GNU inline assembly at
+the call site instead of calling separately assembled functions, while
+`make_fcontext()` remains in the library.
+The default remains fcontext_t. CET and Zicfiss shadow stacks are not supported;
+[link segmented ['Segmented stacks]] are supported only by __ucontext__.
 
 
 [heading ucontext_t]
@@ -547,6 +575,9 @@ suspended.]]
 [[Note:] [Because `*this` gets invalidated, `resume()` and `resume_with()` are rvalue-ref
 qualified and bind only to rvalues.]]
 [[Note:] [Function `fn` needs to return `fiber`.]]
+[[Note:] [`resume_with()` keeps a copy of `fn` (moved from an rvalue). With
+fcontext_t and inline-asm `fn` only has to be move-constructible; with
+__ucontext__ and __winfib__ it has to be copy-constructible.]]
 [[Note:] [The returned fiber indicates if the suspended fiber has
 terminated (return from context-function) via `bool operator()`.]]
 ]

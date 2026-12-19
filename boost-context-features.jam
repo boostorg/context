@@ -13,6 +13,11 @@ feature.compose <segmented-stacks>on : <define>BOOST_USE_SEGMENTED_STACKS ;
 feature.feature htm : tsx : optional propagated composite ;
 feature.compose <htm>tsx : <define>BOOST_USE_TSX ;
 
+# i386 SysV ELF: a transfer_t is returned in EAX:EDX instead of through a hidden pointer,
+# as FreeBSD, OpenBSD and DragonFly do by default
+feature.feature struct-return : reg : optional propagated composite ;
+feature.compose <struct-return>reg : <cxxflags>-freg-struct-return <define>BOOST_CONTEXT_I386_REG_STRUCT_RETURN=1 ;
+
 feature.feature valgrind : on : optional propagated composite ;
 feature.compose <valgrind>on : <define>BOOST_USE_VALGRIND ;
 
@@ -53,14 +58,27 @@ feature.set-default binary-format : elf ;
 
 rule default_abi ( properties * )
 {
+    # x32 is the default ABI of no platform; keep it where it was requested
+    if <abi>x32 in $(properties)
+    {
+        return ;
+    }
     local tmp = sysv ;
     local target-os = [ property.select <target-os> : $(properties) ] ;
     local arch = [ property.select <architecture> : $(properties) ] ;
 
     if $(target-os)
     {
-        if <target-os>windows in $(properties) { tmp = ms ; }
-        else if <target-os>cygwin in $(properties) { tmp = ms ; }
+        if <target-os>windows in $(properties)
+        {
+            if <architecture>arm in $(properties) { tmp = aapcs ; }
+            else { tmp = ms ; }
+        }
+        else if <target-os>cygwin in $(properties)
+        {
+            if <architecture>arm in $(properties) { tmp = aapcs ; }
+            else { tmp = ms ; }
+        }
         else if $(arch)
         {
             if <architecture>arm in $(properties) { tmp = aapcs ; }
@@ -104,9 +122,11 @@ feature.feature context-impl
     : fcontext
       ucontext
       winfib
+      inline-asm
     : propagated
       composite
     ;
 feature.set-default context-impl : fcontext ;
 feature.compose <context-impl>ucontext : <define>BOOST_USE_UCONTEXT ;
 feature.compose <context-impl>winfib : <define>BOOST_USE_WINFIB ;
+feature.compose <context-impl>inline-asm : <define>BOOST_USE_INLINE_ASM ;

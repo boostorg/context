@@ -88,15 +88,22 @@ make_fcontext:
     str  xzr, [x0, #0x90]
 
     # third arg of make_fcontext() == address of context-function
-    # store address as a PC to jump in
-    str  x2, [x0, #0xa0]
+    # stored in X19, the trampoline calls it
+    str  x2, [x0, #0x40]
 
-    # save address of finish as return-address for context-function
-    # will be entered after context-function returns (LR register)
-    adr  x1, finish
+    # jump_fcontext() and an ontop-function that returns on this context
+    # enter the trampoline: it is the PC and the return-address (LR register)
+    adr  x1, trampoline
     str  x1, [x0, #0x98]
+    str  x1, [x0, #0xa0]
 
     ret  x30 // return pointer to context-data (x0)
+
+trampoline:
+    # X0/X1 hold the transfer_t returned by jump_fcontext() or by the
+    # ontop-function, the argument of the context-function
+    # call the context-function, finish is its return-address
+    blr  x19
 
 finish:
     # exit code is zero

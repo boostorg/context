@@ -27,11 +27,26 @@ struct transfer_t {
     void    *   data;
 };
 
+}}}
+
+#if defined(BOOST_USE_INLINE_ASM)
+// jump_fcontext() and ontop_fcontext() are inline functions
+# include <boost/context/detail/fcontext_inline.hpp>
+#endif
+
+namespace boost {
+namespace context {
+namespace detail {
+
+#if ! defined(BOOST_USE_INLINE_ASM)
 BOOST_CONTEXT_DECL transfer_t jump_fcontext( fcontext_t const to, void * vp);
+#endif
 BOOST_CONTEXT_DECL fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) );
 
+#if ! defined(BOOST_USE_INLINE_ASM)
 // based on an idea of Giovanni Derreta
 BOOST_CONTEXT_DECL transfer_t ontop_fcontext( fcontext_t const to, void * vp, transfer_t (* fn)( transfer_t) );
+#endif
 
 }}}
 

@@ -64,44 +64,108 @@
 # pragma warning(disable: 4702)
 #endif
 
-#if ! (defined(__GLIBCPP__) || defined(__GLIBCXX__))
+// libstdc++ and libc++abi (also libcxxrt) keep the exception state of a thread in
+// __cxa_eh_globals; not with the Microsoft C++ ABI
+#if defined(__GLIBCPP__) || defined(__GLIBCXX__)
+# define BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
+#elif defined(_LIBCPP_VERSION) && ! defined(_LIBCPP_ABI_MICROSOFT) && ! defined(_MSC_VER) && defined(__has_include)
+# if __has_include(<cxxabi.h>)
+#  define BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
+# endif
+#endif
+
+// the ARM EHABI runtimes also keep the exceptions whose cleanups are running
+#if defined(__arm__) && defined(__ARM_EABI__) && ! defined(__USING_SJLJ_EXCEPTIONS__) && \
+    ! defined(__ARM_DWARF_EH__) && ! defined(__APPLE__)
+# define BOOST_CONTEXT_EH_GLOBALS_PROPAGATING
+#endif
+
+#if ! defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
 namespace boost {
 namespace context {
 namespace detail {
 
 // manage_exception_state is a dummy struct unless we have specific support
 struct manage_exception_state {
-    void from_forced_unwind() noexcept {}
 };
 
 } // namespace detail
 } // namespace context
 } // namespace boost
 
-#else // libstdc++
+#else // libstdc++, libc++abi
 #include <cxxabi.h>
 
 namespace __cxxabiv1 {
 struct __cxa_eh_globals {
     void *       caughtExceptions;
     unsigned int uncaughtExceptions;
+#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
+    void *       propagatingExceptions;
+#endif
 };
 
+#if defined(_LIBCPP_VERSION)
+// libc++abi and libcxxrt export the function, but <cxxabi.h> of libc++abi does not declare it
+extern "C" __cxa_eh_globals * __cxa_get_globals();
+#endif
+
+// Gives every fiber an exception state of its own. The constructor runs before
+// the switch: it saves the state of the fiber that is suspended and leaves an
+// empty state to the fiber that is resumed. So when the suspended fiber is
+// resumed, or unwound by an exception that a function executed on top of it
+// throws (forced_unwind, resume_with()), the state holds only what happened
+// since; the destructor adds the saved state to it. While the state is empty,
+// both only test it.
 class manage_exception_state {
 public:
-    BOOST_NOINLINE manage_exception_state() {
-        exception_state_ = *__cxa_get_globals();
+    manage_exception_state() noexcept {
+        __cxa_eh_globals * globals = eh_globals();
+        exception_state_ = * globals;
+        if ( BOOST_UNLIKELY( ! empty() ) ) {
+            globals->caughtExceptions = nullptr;
+            globals->uncaughtExceptions = 0;
+#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
+            globals->propagatingExceptions = nullptr;
+#endif
+        }
     }
-    // Hack to account for the forced_unwind exception thrown in fiber_unwind
-    // that's run ontop before the destructor.
-    void from_forced_unwind() noexcept {
-        exception_state_.uncaughtExceptions += 1;
+
+    ~manage_exception_state() {
+        if ( BOOST_UNLIKELY( ! empty() ) ) {
+            __cxa_eh_globals * globals = eh_globals();
+            globals->caughtExceptions = exception_state_.caughtExceptions;
+            globals->uncaughtExceptions += exception_state_.uncaughtExceptions;
+#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
+            // While an exception unwinds this fiber its own cleanup is on the list
+            // and can not be linked to the saved ones from here; a fiber that was
+            // suspended in a cleanup and is unwound keeps the current list.
+            if ( nullptr == globals->propagatingExceptions) {
+                globals->propagatingExceptions = exception_state_.propagatingExceptions;
+            }
+#endif
+        }
     }
-    BOOST_NOINLINE ~manage_exception_state() {
-        *__cxa_get_globals() = exception_state_;
-    }
+
 private:
     __cxa_eh_globals exception_state_;
+
+    bool empty() const noexcept {
+        return nullptr == exception_state_.caughtExceptions &&
+#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
+               nullptr == exception_state_.propagatingExceptions &&
+#endif
+               0 == exception_state_.uncaughtExceptions;
+    }
+
+    static __cxa_eh_globals * eh_globals() noexcept {
+        // __cxa_get_globals() is declared const, so the compiler may reuse its
+        // result after the switch, but the fiber may be resumed in another
+        // thread; a call through a volatile pointer is never reused
+        // (libc++abi does not declare it noexcept)
+        static __cxa_eh_globals * ( * const volatile get)() = & __cxa_get_globals;
+        return get();
+    }
 };
 } // namespace __cxxabiv1
 
@@ -114,7 +178,7 @@ using __cxxabiv1::manage_exception_state;
 } // namespace detail
 } // namespace context
 } // namespace boost
-#endif // __GLIBCPP__ or __GLIBCXX__
+#endif // BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
 
 namespace boost {
 namespace context {
@@ -163,7 +227,8 @@ void fiber_entry( transfer_t t) noexcept {
 template< typename Ctx, typename Fn >
 transfer_t fiber_ontop( transfer_t t) {
     BOOST_ASSERT( nullptr != t.data);
-    auto p = *static_cast< Fn * >( t.data);
+    // the callable lives in the frame of resume_with() and is used only once
+    auto p = std::move( *static_cast< Fn * >( t.data) );
     t.data = nullptr;
     // execute function, pass fiber via reference
     Ctx c = p( Ctx{ t.fctx } );
@@ -178,8 +243,8 @@ template< typename Ctx, typename StackAlloc, typename Fn >
 class fiber_record {
 private:
     stack_context                                       sctx_;
-    typename std::decay< StackAlloc >::type             salloc_;
     typename std::decay< Fn >::type                     fn_;
+    typename std::decay< StackAlloc >::type             salloc_;
 
     static void destroy( fiber_record * p) noexcept {
         typename std::decay< StackAlloc >::type salloc = std::move( p->salloc_);
@@ -192,10 +257,10 @@ private:
 
 public:
     fiber_record( stack_context sctx, StackAlloc && salloc,
-            Fn && fn) noexcept :
+            Fn && fn) :
         sctx_( sctx),
-        salloc_( std::forward< StackAlloc >( salloc)),
-        fn_( std::forward< Fn >( fn) ) {
+        fn_( std::forward< Fn >( fn) ),
+        salloc_( std::forward< StackAlloc >( salloc)) {
     }
 
     fiber_record( fiber_record const&) = delete;
@@ -228,8 +293,15 @@ fcontext_t create_fiber1( StackAlloc && salloc, Fn && fn) {
             ( reinterpret_cast< uintptr_t >( sctx.sp) - static_cast< uintptr_t >( sizeof( Record) ) )
             & ~static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context stack
-    Record * record = new ( storage) Record{
-            sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    Record * record;
+    try {
+        record = new ( storage) Record{
+                sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( sctx);
+        throw;
+    }
     // 64byte gab between control structure and stack top
     // should be 16byte aligned
     void * stack_top = reinterpret_cast< void * >(
@@ -244,10 +316,14 @@ fcontext_t create_fiber1( StackAlloc && salloc, Fn && fn) {
     // align shadow stack to 8 bytes.
     ss_size = (ss_size + 7) & ~7;
     // Todo: shadow stack occupies at least 4KB
-    ss_size = (ss_size > 4096) ? size : 4096;
+    ss_size = (ss_size > 4096) ? ss_size : 4096;
     // create shadow stack
     void *ss_base = (void *)syscall(__NR_map_shadow_stack, 0, ss_size, SHADOW_STACK_SET_TOKEN);
-    BOOST_ASSERT(ss_base != -1);
+    if ( BOOST_UNLIKELY( MAP_FAILED == ss_base) ) {
+        // destroys the control structure and the stack
+        record->deallocate();
+        throw std::bad_alloc();
+    }
     unsigned long ss_sp = (unsigned long)ss_base + ss_size;
     /* pass the shadow stack pointer to make_fcontext
        i.e., link the new shadow stack with the new fcontext
@@ -270,8 +346,15 @@ fcontext_t create_fiber2( preallocated palloc, StackAlloc && salloc, Fn && fn) {
             ( reinterpret_cast< uintptr_t >( palloc.sp) - static_cast< uintptr_t >( sizeof( Record) ) )
             & ~ static_cast< uintptr_t >( 0xff) );
     // placwment new for control structure on context-stack
-    Record * record = new ( storage) Record{
-            palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    Record * record;
+    try {
+        record = new ( storage) Record{
+                palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( palloc.sctx);
+        throw;
+    }
     // 64byte gab between control structure and stack top
     void * stack_top = reinterpret_cast< void * >(
             reinterpret_cast< uintptr_t >( storage) - static_cast< uintptr_t >( 64) );
@@ -285,10 +368,14 @@ fcontext_t create_fiber2( preallocated palloc, StackAlloc && salloc, Fn && fn) {
     // align shadow stack to 8 bytes.
     ss_size = (ss_size + 7) & ~7;
     // Todo: shadow stack occupies at least 4KB
-    ss_size = (ss_size > 4096) ? size : 4096;
+    ss_size = (ss_size > 4096) ? ss_size : 4096;
     // create shadow stack
     void *ss_base = (void *)syscall(__NR_map_shadow_stack, 0, ss_size, SHADOW_STACK_SET_TOKEN);
-    BOOST_ASSERT(ss_base != -1);
+    if ( BOOST_UNLIKELY( MAP_FAILED == ss_base) ) {
+        // destroys the control structure and the stack
+        record->deallocate();
+        throw std::bad_alloc();
+    }
     unsigned long ss_sp = (unsigned long)ss_base + ss_size;
     /* pass the shadow stack pointer to make_fcontext
        i.e., link the new shadow stack with the new fcontext
@@ -379,43 +466,33 @@ public:
     fiber( fiber const& other) noexcept = delete;
     fiber & operator=( fiber const& other) noexcept = delete;
 
-    fiber resume() && {
+    BOOST_FORCEINLINE fiber resume() && {
         BOOST_ASSERT( nullptr != fctx_);
         detail::manage_exception_state exstate;
         boost::ignore_unused(exstate);
-        try {
-            return { detail::jump_fcontext(
+        return { detail::jump_fcontext(
 #if defined(BOOST_NO_CXX14_STD_EXCHANGE)
-                        detail::exchange( fctx_, nullptr),
+                    detail::exchange( fctx_, nullptr),
 #else
-                        std::exchange( fctx_, nullptr),
+                    std::exchange( fctx_, nullptr),
 #endif
-                        nullptr).fctx };
-        } catch ( detail::forced_unwind const& ) {
-            exstate.from_forced_unwind();
-            throw;
-        }
+                    nullptr).fctx };
     }
 
     template< typename Fn >
-    fiber resume_with( Fn && fn) && {
+    BOOST_FORCEINLINE fiber resume_with( Fn && fn) && {
         BOOST_ASSERT( nullptr != fctx_);
+        auto p = std::forward< Fn >( fn);
         detail::manage_exception_state exstate;
         boost::ignore_unused(exstate);
-        auto p = std::forward< Fn >( fn);
-        try {
-            return { detail::ontop_fcontext(
+        return { detail::ontop_fcontext(
 #if defined(BOOST_NO_CXX14_STD_EXCHANGE)
-                        detail::exchange( fctx_, nullptr),
+                    detail::exchange( fctx_, nullptr),
 #else
-                        std::exchange( fctx_, nullptr),
+                    std::exchange( fctx_, nullptr),
 #endif
-                        & p,
-                        detail::fiber_ontop< fiber, decltype(p) >).fctx };
-        } catch ( detail::forced_unwind const& ) {
-            exstate.from_forced_unwind();
-            throw;
-        }
+                    & p,
+                    detail::fiber_ontop< fiber, decltype(p) >).fctx };
     }
 
     explicit operator bool() const noexcept {
@@ -426,8 +503,28 @@ public:
         return nullptr == fctx_;
     }
 
+    bool operator==( fiber const& other) const noexcept {
+        return fctx_ == other.fctx_;
+    }
+
+    bool operator!=( fiber const& other) const noexcept {
+        return ! ( other == * this);
+    }
+
     bool operator<( fiber const& other) const noexcept {
         return fctx_ < other.fctx_;
+    }
+
+    bool operator>( fiber const& other) const noexcept {
+        return other < * this;
+    }
+
+    bool operator<=( fiber const& other) const noexcept {
+        return ! ( other < * this);
+    }
+
+    bool operator>=( fiber const& other) const noexcept {
+        return ! ( * this < other);
     }
 
     #if !defined(BOOST_EMBTC)

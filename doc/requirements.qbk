@@ -30,6 +30,85 @@ bjam command line.]
 assumes that functions declared as extern "C" never throw a C++ exception) to /EHs (tells
 compiler assumes that functions declared as extern "C" may throw an exception).]
 
+With GCC and Clang `fiber::resume()`, `fiber::resume_with()`,
+`continuation::resume()` and `continuation::resume_with()` are always inlined
+into their caller (with fcontext_t and with inline-asm), so a function whose
+`target` attribute (with GCC also `#pragma GCC target`) disables an ISA feature
+that its translation unit enables, for example
+`__attribute__((target("general-regs-only")))` or
+`__attribute__((target("no-sse2")))` on x86, cannot call them (the compiler
+rejects the call) and has to call a function without that attribute which is
+not inlined (`__attribute__((noinline))`) and resumes there.
+
+[heading inline-asm]
+Using [link implementation ['inline-asm]], `jump_fcontext()` and
+`ontop_fcontext()` are emitted as GNU inline assembly at the call site, while
+`make_fcontext()` remains in the library. This implementation requires GCC 10
+or newer or Clang 12 or newer (loongarch64: GCC 12 or newer, Clang 17 or
+newer; sparc64: Clang 15 or newer) and supports x86_64 (LP64 and x32), i386,
+arm/arm64 AAPCS, riscv64,
+s390x, sparc64, alpha (GCC only) and loongarch64 on SysV ELF; mips32 (O32) and
+mips64 (N64) on ELF, not in MIPS16 or microMIPS mode; ppc32 and ppc64 on SysV
+ELF, AIX XCOFF (GCC 10 or newer or Clang 12 or newer, including Open
+XL) and Darwin Mach-O (GCC only, untested); x86_64, arm64 (Clang only) and the
+arm+x86 universal build on Apple Mach-O; x86_64 and i386 MS ABI and arm64 AAPCS
+(Clang only) on Windows PE; and x86_64 MS ABI on Cygwin PE. The ppc32+ppc64
+universal Mach-O build stays out-of-line. Enable it with `BOOST_USE_INLINE_ASM`
+and b2 property `context-impl=inline-asm` (CMake variable
+`BOOST_CONTEXT_IMPLEMENTATION=inline-asm`); the default remains fcontext_t.
+CET shadow stacks are not supported: x86 ELF code compiled with
+`-fcf-protection=return` or `-fcf-protection=full` is rejected at compile time
+(`-fcf-protection=branch` is supported), and on x86_64 `make_fcontext()` aborts
+the process if the shadow stack is enabled at run time nevertheless. Nor are
+Zicfiss shadow stacks: riscv64 code compiled with `-fcf-protection=return` or
+`-fcf-protection=full` for Zicfiss is rejected at compile time. i386 Mach-O,
+32-bit Cygwin and MSVC `cl` targets must use another implementation (fcontext_t,
+ucontext_t or winfib where available).
+[link segmented ['Segmented stacks]] are not supported with inline-asm.
+The b2 properties and compiler options of each target are listed in
+[link context.architectures.inline_asm_b2 Building the inline-asm implementation
+with b2].
+
+On x86 the inlined switch declares the registers of ISA extensions as clobbered
+(APX `r16`-`r31`, AVX-512 `xmm16`-`xmm31` and `k0`-`k7`, MMX, and SSE on i386).
+GCC accepts such a clobber only if the flags of the translation unit enable the
+extension (`-mapxf`, `-mavx512f`, `-march=...`; GCC defines no macro for
+`-mapx-features=egpr` alone, which is therefore not supported). With GCC, a
+function whose `target` attribute or `#pragma GCC target` enables further
+registers must not switch contexts itself (`jump_fcontext()`,
+`ontop_fcontext()`, `fiber::resume()`, `callcc()`, ...): the switch may be
+inlined into it, and values it keeps in those registers would not be preserved.
+Such a function has to call a function without that attribute which is not
+inlined (`__attribute__((noinline))`) and switches there. Clang lists these
+registers unconditionally (APX `r16`-`r31` from Clang 19 on).
+
+On riscv64 the inlined switch declares the vector registers `v0`-`v31` as
+clobbered whenever the compiler knows them (GCC 13 or newer, Clang 14 or newer),
+not only in translation units compiled with the V extension, so a function with
+`__attribute__((target("arch=+v")))` may switch contexts itself (GCC 14 refuses
+to inline the switch into such a function).
+
+On s390x the inlined switch declares the vector registers `v16`-`v31` as
+clobbered in every function, not only in translation units compiled for the
+vector facility, so that with Clang a function with
+`__attribute__((target("arch=z13")))` may switch contexts itself. GCC refuses to
+inline the switch into such a function in a translation unit compiled without
+the vector facility; compile that translation unit with `-march=z13` or later
+instead. Clang ignores the floating-point registers in the clobber list under
+`-msoft-float`: a function compiled that way that switches contexts does not
+preserve `f8`-`f15` for callers that use hardware floating point.
+
+On MIPS the checks for MIPS16 and microMIPS see only the mode of the translation
+unit. A function with the `mips16` or `micromips` attribute must not switch
+contexts itself (`jump_fcontext()`, `ontop_fcontext()`, `fiber::resume()`,
+`callcc()`, ...): GCC refuses to inline the switch into such a function, but
+Clang can inline it and then assembles it as microMIPS code that resumes at a
+wrong address. Such a function has to call a function without that attribute
+which is not inlined (`__attribute__((noinline))`) and switches there. With GCC
+the assembler verifies the size of the switch, so an assembler option that
+inserts instructions into it (`-Wa,-mfix-loongson2f-jump`) stops the build with
+an error.
+
 Because this library uses C++11 extensively, it requires a compatible compiler.
 Known minimum working versions are as follows: Microsoft Visual Studio 2015
 (msvc-14.0), GCC 4.8 (with -std=c++11), Clang 3.4 (with -std=c++11). Other

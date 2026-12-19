@@ -47,9 +47,12 @@
 #if defined(__CET__) && defined(__unix__)
 #  include <cet.h>
 #  include <sys/mman.h>
+#  include <unistd.h>
 #  define SHSTK_ENABLED (__CET__ & 0x2)
 #  define BOOST_CONTEXT_SHADOW_STACK (SHSTK_ENABLED && SHADOW_STACK_SYSCALL)
-#  define __NR_map_shadow_stack 451
+#  if !defined(__NR_map_shadow_stack)
+#    define __NR_map_shadow_stack 453
+#  endif
 #ifndef SHADOW_STACK_SET_TOKEN
 #  define SHADOW_STACK_SET_TOKEN 0x1
 #endif
@@ -108,7 +111,8 @@ template< typename Ctx, typename Fn >
 transfer_t context_ontop( transfer_t t) {
     auto p = static_cast< std::tuple< Fn > * >( t.data);
     BOOST_ASSERT( nullptr != p);
-    typename std::decay< Fn >::type fn = std::get< 0 >( * p);
+    // the callable lives in the frame of resume_with() and is used only once
+    Fn fn = std::move( std::get< 0 >( * p) );
     t.data = nullptr;
     Ctx c{ t.fctx };
     // execute function, pass continuation via reference
@@ -124,8 +128,8 @@ template< typename Ctx, typename StackAlloc, typename Fn >
 class record {
 private:
     stack_context                                       sctx_;
-    typename std::decay< StackAlloc >::type             salloc_;
     typename std::decay< Fn >::type                     fn_;
+    typename std::decay< StackAlloc >::type             salloc_;
 
     static void destroy( record * p) noexcept {
         typename std::decay< StackAlloc >::type salloc = std::move( p->salloc_);
@@ -138,10 +142,10 @@ private:
 
 public:
     record( stack_context sctx, StackAlloc && salloc,
-            Fn && fn) noexcept :
+            Fn && fn) :
         sctx_( sctx),
-        salloc_( std::forward< StackAlloc >( salloc)),
-        fn_( std::forward< Fn >( fn) ) {
+        fn_( std::forward< Fn >( fn) ),
+        salloc_( std::forward< StackAlloc >( salloc)) {
     }
 
     record( record const&) = delete;
@@ -175,8 +179,15 @@ fcontext_t create_context1( StackAlloc && salloc, Fn && fn) {
 			( reinterpret_cast< uintptr_t >( sctx.sp) - static_cast< uintptr_t >( sizeof( Record) ) )
             & ~static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context stack
-    Record * record = new ( storage) Record{
-            sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    Record * record;
+    try {
+        record = new ( storage) Record{
+                sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( sctx);
+        throw;
+    }
     // 64byte gab between control structure and stack top
     // should be 16byte aligned
     void * stack_top = reinterpret_cast< void * >(
@@ -191,10 +202,14 @@ fcontext_t create_context1( StackAlloc && salloc, Fn && fn) {
     // align shadow stack to 8 bytes.
 	ss_size = (ss_size + 7) & ~7;
     // Todo: shadow stack occupies at least 4KB
-    ss_size = (ss_size > 4096) ? size : 4096;
+    ss_size = (ss_size > 4096) ? ss_size : 4096;
     // create shadow stack
     void *ss_base = (void *)syscall(__NR_map_shadow_stack, 0, ss_size, SHADOW_STACK_SET_TOKEN);
-    BOOST_ASSERT(ss_base != -1);
+    if ( BOOST_UNLIKELY( MAP_FAILED == ss_base) ) {
+        // destroys the control structure and the stack
+        record->deallocate();
+        throw std::bad_alloc();
+    }
     unsigned long ss_sp = (unsigned long)ss_base + ss_size;
     /* pass the shadow stack pointer to make_fcontext
 	 i.e., link the new shadow stack with the new fcontext
@@ -217,8 +232,15 @@ fcontext_t create_context2( preallocated palloc, StackAlloc && salloc, Fn && fn)
             ( reinterpret_cast< uintptr_t >( palloc.sp) - static_cast< uintptr_t >( sizeof( Record) ) )
             & ~ static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context-stack
-    Record * record = new ( storage) Record{
-            palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    Record * record;
+    try {
+        record = new ( storage) Record{
+                palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( palloc.sctx);
+        throw;
+    }
     // 64byte gab between control structure and stack top
     void * stack_top = reinterpret_cast< void * >(
             reinterpret_cast< uintptr_t >( storage) - static_cast< uintptr_t >( 64) );
@@ -232,10 +254,14 @@ fcontext_t create_context2( preallocated palloc, StackAlloc && salloc, Fn && fn)
     // align shadow stack to 8 bytes.
 	ss_size = (ss_size + 7) & ~7;
     // Todo: shadow stack occupies at least 4KB
-    ss_size = (ss_size > 4096) ? size : 4096;
+    ss_size = (ss_size > 4096) ? ss_size : 4096;
     // create shadow stack
     void *ss_base = (void *)syscall(__NR_map_shadow_stack, 0, ss_size, SHADOW_STACK_SET_TOKEN);
-    BOOST_ASSERT(ss_base != -1);
+    if ( BOOST_UNLIKELY( MAP_FAILED == ss_base) ) {
+        // destroys the control structure and the stack
+        record->deallocate();
+        throw std::bad_alloc();
+    }
     unsigned long ss_sp = (unsigned long)ss_base + ss_size;
     /* pass the shadow stack pointer to make_fcontext
 	 i.e., link the new shadow stack with the new fcontext
@@ -307,11 +333,11 @@ public:
     continuation( continuation const& other) noexcept = delete;
     continuation & operator=( continuation const& other) noexcept = delete;
 
-    continuation resume() & {
+    BOOST_FORCEINLINE continuation resume() & {
         return std::move( * this).resume();
     }
 
-    continuation resume() && {
+    BOOST_FORCEINLINE continuation resume() && {
         BOOST_ASSERT( nullptr != fctx_);
         return { detail::jump_fcontext(
 #if defined(BOOST_NO_CXX14_STD_EXCHANGE)
@@ -323,14 +349,15 @@ public:
     }
 
     template< typename Fn >
-    continuation resume_with( Fn && fn) & {
+    BOOST_FORCEINLINE continuation resume_with( Fn && fn) & {
         return std::move( * this).resume_with( std::forward< Fn >( fn) );
     }
 
     template< typename Fn >
-    continuation resume_with( Fn && fn) && {
+    BOOST_FORCEINLINE continuation resume_with( Fn && fn) && {
         BOOST_ASSERT( nullptr != fctx_);
-        auto p = std::make_tuple( std::forward< Fn >( fn) );
+        // the tuple holds a copy of the callable, also if `fn` is an lvalue
+        std::tuple< typename std::decay< Fn >::type > p{ std::forward< Fn >( fn) };
         return { detail::ontop_fcontext(
 #if defined(BOOST_NO_CXX14_STD_EXCHANGE)
                     detail::exchange( fctx_, nullptr),
@@ -338,7 +365,7 @@ public:
                     std::exchange( fctx_, nullptr),
 #endif
                     & p,
-                    detail::context_ontop< continuation, Fn >).fctx };
+                    detail::context_ontop< continuation, typename std::decay< Fn >::type >).fctx };
     }
 
     explicit operator bool() const noexcept {
@@ -349,8 +376,28 @@ public:
         return nullptr == fctx_;
     }
 
+    bool operator==( continuation const& other) const noexcept {
+        return fctx_ == other.fctx_;
+    }
+
+    bool operator!=( continuation const& other) const noexcept {
+        return ! ( other == * this);
+    }
+
     bool operator<( continuation const& other) const noexcept {
         return fctx_ < other.fctx_;
+    }
+
+    bool operator>( continuation const& other) const noexcept {
+        return other < * this;
+    }
+
+    bool operator<=( continuation const& other) const noexcept {
+        return ! ( other < * this);
+    }
+
+    bool operator>=( continuation const& other) const noexcept {
+        return ! ( * this < other);
     }
 
     template< typename charT, class traitsT >

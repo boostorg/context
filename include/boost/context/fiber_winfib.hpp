@@ -101,7 +101,8 @@ struct BOOST_CONTEXT_DECL fiber_activation_record {
     virtual ~fiber_activation_record() {
         if ( BOOST_UNLIKELY( main_ctx) ) {
             ::ConvertFiberToThread();
-        } else {
+        } else if ( nullptr != fiber) {
+            // no fiber yet if the constructor of the capture record throws
             ::DeleteFiber( fiber);
         }
     }
@@ -194,8 +195,8 @@ struct forced_unwind {
 template< typename Ctx, typename StackAlloc, typename Fn >
 class fiber_capture_record : public fiber_activation_record {
 private:
-    typename std::decay< StackAlloc >::type             salloc_;
     typename std::decay< Fn >::type                     fn_;
+    typename std::decay< StackAlloc >::type             salloc_;
 
     static void destroy( fiber_capture_record * p) noexcept {
         typename std::decay< StackAlloc >::type salloc = std::move( p->salloc_);
@@ -207,10 +208,10 @@ private:
     }
 
 public:
-    fiber_capture_record( stack_context sctx, StackAlloc && salloc, Fn && fn) noexcept :
+    fiber_capture_record( stack_context sctx, StackAlloc && salloc, Fn && fn) :
         fiber_activation_record( sctx),
-        salloc_( std::forward< StackAlloc >( salloc)),
-        fn_( std::forward< Fn >( fn) ) {
+        fn_( std::forward< Fn >( fn) ),
+        salloc_( std::forward< StackAlloc >( salloc)) {
     }
 
     void deallocate() noexcept override final {
@@ -251,8 +252,15 @@ static fiber_activation_record * create_fiber1( StackAlloc && salloc, Fn && fn) 
             ( reinterpret_cast< uintptr_t >( sctx.sp) - static_cast< uintptr_t >( sizeof( capture_t) ) )
             & ~ static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context stack
-    capture_t * record = new ( storage) capture_t{
-            sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    capture_t * record;
+    try {
+        record = new ( storage) capture_t{
+                sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( sctx);
+        throw;
+    }
     // create user-context
     record->fiber = ::CreateFiber( sctx.size, & detail::fiber_entry_func< capture_t >, record);
     return record;
@@ -268,8 +276,15 @@ static fiber_activation_record * create_fiber2( preallocated palloc, StackAlloc 
             ( reinterpret_cast< uintptr_t >( palloc.sp) - static_cast< uintptr_t >( sizeof( capture_t) ) )
             & ~ static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context stack
-    capture_t * record = new ( storage) capture_t{
-            palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    capture_t * record;
+    try {
+        record = new ( storage) capture_t{
+                palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( palloc.sctx);
+        throw;
+    }
     // create user-context
     record->fiber = ::CreateFiber( palloc.sctx.size, & detail::fiber_entry_func< capture_t >, record);
     return record;
@@ -387,8 +402,28 @@ public:
         return nullptr == ptr_ || ptr_->terminated;
     }
 
+    bool operator==( fiber const& other) const noexcept {
+        return ptr_ == other.ptr_;
+    }
+
+    bool operator!=( fiber const& other) const noexcept {
+        return ! ( other == * this);
+    }
+
     bool operator<( fiber const& other) const noexcept {
         return ptr_ < other.ptr_;
+    }
+
+    bool operator>( fiber const& other) const noexcept {
+        return other < * this;
+    }
+
+    bool operator<=( fiber const& other) const noexcept {
+        return ! ( other < * this);
+    }
+
+    bool operator>=( fiber const& other) const noexcept {
+        return ! ( * this < other);
     }
 
     #if !defined(BOOST_EMBTC)

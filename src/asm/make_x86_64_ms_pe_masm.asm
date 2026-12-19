@@ -150,6 +150,9 @@ trampoline:
     ; store return address on stack
     ; fix stack alignment
     push rbp
+    ; transport_t as 1.arg of context-function: RAX holds its address after
+    ; jump_fcontext() and after an ontop-function, which returns it in RAX
+    mov rcx, rax
     ; jump to context-function
     jmp rbx
 

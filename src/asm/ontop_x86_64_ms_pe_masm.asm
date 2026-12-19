@@ -85,12 +85,16 @@
 .code
 
 ontop_fcontext PROC BOOST_CONTEXT_EXPORT FRAME
+    ; the ontop-function is called from a frame of 038h bytes below the
+    ; return-address of the context ontop_fcontext() switches to; the
+    ; unwind data describes that frame
+    sub rsp, 038h
+    .allocstack 038h
     .endprolog
 
-    ; prepare stack
-    lea rsp, [rsp-0118h]
+    ; prepare stack: 038h + 0e0h == 0118h bytes of context-data
+    lea rsp, [rsp-0e0h]
 
-IFNDEF BOOST_USE_TSX
     ; save XMM storage
     movaps  [rsp], xmm6
     movaps  [rsp+010h], xmm7
@@ -102,6 +106,7 @@ IFNDEF BOOST_USE_TSX
     movaps  [rsp+070h], xmm13
     movaps  [rsp+080h], xmm14
     movaps  [rsp+090h], xmm15
+IFNDEF BOOST_USE_TSX
     ; save MMX control- and status-word
     stmxcsr  [rsp+0a0h]
     ; save x87 control-word
@@ -140,7 +145,6 @@ ENDIF
     ; restore RSP (pointing to context-data) from RDX
     mov  rsp, rdx
 
-IFNDEF BOOST_USE_TSX
     ; restore XMM storage
     movaps  xmm6, [rsp]
     movaps  xmm7, [rsp+010h]
@@ -152,9 +156,10 @@ IFNDEF BOOST_USE_TSX
     movaps  xmm13, [rsp+070h]
     movaps  xmm14, [rsp+080h]
     movaps  xmm15, [rsp+090h]
+IFNDEF BOOST_USE_TSX
     ; restore MMX control- and status-word
     ldmxcsr  [rsp+0a0h]
-    ; save x87 control-word
+    ; restore x87 control-word
     fldcw   [rsp+0a4h]
 ENDIF
 
@@ -184,24 +189,30 @@ ENDIF
 
     mov rax, [rsp+0110h] ; restore hidden address of transport_t
 
-    ; prepare stack
-    lea rsp, [rsp+0118h]
-
     ; keep return-address on stack
+    ; frame of 038h bytes below it: shadow space, transport_t passed to
+    ; the ontop-function, alignment
+    lea rsp, [rsp+0e0h]
 
-    ; transport_t returned in RAX
-    ; return parent fcontext_t
-    mov  [rax], rcx
-    ; return data
-    mov  [rax+08h], r8
+    ; transport_t as 1.arg of ontop-function, in memory other than the
+    ; one of the returned transport_t
+    ; parent fcontext_t
+    mov [rsp+020h], rcx
+    ; data
+    mov [rsp+028h], r8
 
-    ; transport_t as 1.arg of context-function
     ; RCX contains address of returned (hidden) transfer_t
-    mov rcx,  rax
+    mov rcx, rax
     ; RDX contains address of passed transfer_t
-    mov rdx,  rax
+    lea rdx, [rsp+020h]
 
-    ; indirect jump to context
-    jmp  r9
+    ; call ontop-function, it returns the address of the transport_t in RAX;
+    ; exceptions thrown by it unwind through this frame
+    call r9
+
+    add rsp, 038h
+
+    ; return to the context
+    ret
 ontop_fcontext ENDP
 END

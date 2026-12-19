@@ -92,10 +92,9 @@ make_fcontext:
     adr  x2, trampoline
     str  x2, [x0, #0xc0]
 
-    // save address of finish as return-address for context-function
-    // will be entered after context-function returns (LR register)
-    adr  x1, finish
-    str  x1, [x0, #0x98]
+    // an ontop-function that returns on this context enters the trampoline
+    // too: it is the return-address (LR register)
+    str  x2, [x0, #0x98]
 
     ret  x30 // return pointer to context-data (x0)
 

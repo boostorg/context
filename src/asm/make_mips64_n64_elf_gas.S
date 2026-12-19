@@ -40,8 +40,15 @@
  *  -------------------------------------------------  *
  *  | 128 | 132 | 136 | 140 | 144 | 148 | 152 | 156 |  *
  *  -------------------------------------------------  *
- *  |    FP     |    GP     |     RA    |     PC    |  *
+ *  |    FP     |           |     RA    |     PC    |  *
  *  -------------------------------------------------  *
+ *  -------------------------                          *
+ *  |  40 |  41 |  42 |  43 |                          *
+ *  -------------------------                          *
+ *  | 160 | 164 | 168 | 172 |                          *
+ *  -------------------------                          *
+ *  |    GP     |           |                          *
+ *  -------------------------                          *
  *                                                     *
  * *****************************************************/
 
@@ -63,26 +70,47 @@ make_fcontext:
     and $v0, $v1, $a0
 
     # reserve space for context-data on context-stack
-    daddiu $v0, $v0, -160
+    #  includes an extra 16 bytes above the stack-pointer the context-function is
+    #  entered with; an n64 function does not write above its incoming stack-pointer
+    #  when its arguments are passed in registers:
+    #  - 8 bytes to save our GP register used in finish
+    #  - 8 bytes for alignment
+    daddiu $v0, $v0, -176
 
     # third arg of make_fcontext() == address of context-function
-    sd  $a2, 152($v0)
-    # save global pointer in context-data
-    sd  $gp, 136($v0)
+    # stored in S0, the trampoline calls it
+    sd  $a2, 64($v0)
+    # save global pointer above the context-data
+    sd  $gp, 160($v0)
 
-    # pseudo instruction compute abs address of label finish based on GP
-    dla  $t9, finish
+    # compute abs address of label trampoline based on GP
+#if defined(__clang__) && defined(__PIC__)
+    # not dla: Clang's assembler takes the label, which is defined further down, for an
+    # external function and emits R_MIPS_CALL16, on which GNU ld crashes
+    ld  $t9, %got_disp(trampoline)($gp)
+#else
+    dla  $t9, trampoline
+#endif
 
-    # save address of finish as return-address for context-function
-    # will be entered after context-function returns
+    # jump_fcontext and an ontop-function that returns on this context
+    # enter the trampoline: it is the PC and the return-address
     sd  $t9, 144($v0)
+    sd  $t9, 152($v0)
 
     jr  $ra # return pointer to context-data
 
+trampoline:
+    # the transfer_t returned by jump_fcontext or by the ontop-function
+    # in V0/V1 is the argument of the context-function
+    move  $a0, $v0
+    move  $a1, $v1
+    # call the context-function, finish is its return-address
+    move  $t9, $s0
+    jalr  $t9
+
 finish:
     # reload our gp register (needed for la)
-    daddiu $t0, $sp, -160
-    ld $gp, 136($t0)
+    ld $gp, 0($sp)
 
     # call _exit(0)
     #  the previous function should have left the 16 bytes incoming argument

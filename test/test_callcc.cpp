@@ -275,6 +275,81 @@ void test_ontop() {
     }
 }
 
+// the callable is an lvalue: resume_with() has to copy it
+void test_ontop_lvalue() {
+    int i = 3;
+    ctx::continuation c = ctx::callcc([&i](ctx::continuation && c) {
+                for (;;) {
+                    i *= 10;
+                    c = c.resume();
+                }
+                return std::move( c);
+            });
+    auto fn = [&i](ctx::continuation && c){
+               i -= 10;
+               return std::move( c);
+    };
+    c = c.resume_with( fn);
+    BOOST_CHECK( c);
+    BOOST_CHECK_EQUAL( i, 200);
+    c = c.resume_with( fn);
+    BOOST_CHECK_EQUAL( i, 1900);
+}
+
+#if ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+struct move_only_ontop {
+    std::unique_ptr< int >  p;
+    int                 &   value;
+
+    move_only_ontop( int v, int & value_) : p{ new int{ v } }, value( value_) {}
+    move_only_ontop( move_only_ontop &&) = default;
+    move_only_ontop( move_only_ontop const&) = delete;
+
+    ctx::continuation operator()( ctx::continuation && c) {
+        value = * p;
+        return std::move( c);
+    }
+};
+
+// a callable that can only be moved
+void test_ontop_move_only() {
+    int value = 0;
+    ctx::continuation c = ctx::callcc([](ctx::continuation && c) {
+                c = c.resume();
+                return std::move( c);
+            });
+    BOOST_CHECK( c);
+    c = c.resume_with( move_only_ontop{ 7, value });
+    BOOST_CHECK( ! c);
+    BOOST_CHECK_EQUAL( value, 7);
+}
+#endif
+
+void test_compare() {
+    auto fn = [](ctx::continuation && c) {
+        c = c.resume();
+        return std::move( c);
+    };
+    ctx::continuation e1, e2;
+    BOOST_CHECK( e1 == e2);
+    BOOST_CHECK( ! ( e1 != e2) );
+    BOOST_CHECK( ! ( e1 < e2) );
+    BOOST_CHECK( ! ( e1 > e2) );
+    BOOST_CHECK( e1 <= e2);
+    BOOST_CHECK( e1 >= e2);
+    ctx::continuation c1 = ctx::callcc( fn), c2 = ctx::callcc( fn);
+    BOOST_CHECK( c1 == c1);
+    BOOST_CHECK( c1 != c2);
+    BOOST_CHECK( ! ( c1 == c2) );
+    BOOST_CHECK( c1 != e1);
+    BOOST_CHECK( ( c1 < c2) != ( c2 < c1) );
+    BOOST_CHECK( ( c1 < c2) == ( c2 > c1) );
+    BOOST_CHECK( ( c1 <= c2) == ! ( c2 < c1) );
+    BOOST_CHECK( ( c1 >= c2) == ! ( c1 < c2) );
+    BOOST_CHECK( c1 <= c1);
+    BOOST_CHECK( c1 >= c1);
+}
+
 void test_ontop_exception() {
     value1 = 0;
     value2 = "";
@@ -488,6 +563,63 @@ void test_badcatch() {
 #endif
 }
 
+static int stacks_allocated = 0;
+static int stacks_deallocated = 0;
+
+struct counting_stack {
+    ctx::fixedsize_stack    salloc;
+
+    ctx::stack_context allocate() {
+        ++stacks_allocated;
+        return salloc.allocate();
+    }
+
+    void deallocate( ctx::stack_context & sctx) noexcept {
+        ++stacks_deallocated;
+        salloc.deallocate( sctx);
+    }
+};
+
+struct throwing_copy {
+    throwing_copy() = default;
+    throwing_copy( throwing_copy const&) {
+        throw std::runtime_error("copy");
+    }
+
+    ctx::continuation operator()( ctx::continuation && c) {
+        return std::move( c);
+    }
+};
+
+// the copy of the context-function throws: callcc() passes the exception on and gives
+// the stack back
+void test_throwing_copy() {
+    stacks_allocated = stacks_deallocated = 0;
+    counting_stack salloc;
+    throwing_copy fn;
+    bool thrown = false;
+    try {
+        ctx::continuation c = ctx::callcc( std::allocator_arg, salloc, fn);
+    } catch ( std::runtime_error const&) {
+        thrown = true;
+    }
+    BOOST_CHECK( thrown);
+    BOOST_CHECK_EQUAL( stacks_allocated, 1);
+    BOOST_CHECK_EQUAL( stacks_deallocated, 1);
+
+    thrown = false;
+    try {
+        ctx::stack_context sctx = salloc.allocate();
+        ctx::continuation c = ctx::callcc( std::allocator_arg,
+                ctx::preallocated( sctx.sp, sctx.size, sctx), salloc, fn);
+    } catch ( std::runtime_error const&) {
+        thrown = true;
+    }
+    BOOST_CHECK( thrown);
+    BOOST_CHECK_EQUAL( stacks_allocated, 2);
+    BOOST_CHECK_EQUAL( stacks_deallocated, 2);
+}
+
 int main()
 {
     test_move();
@@ -497,6 +629,11 @@ int main()
     test_stacked();
     test_prealloc();
     test_ontop();
+    test_ontop_lvalue();
+#if ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+    test_ontop_move_only();
+#endif
+    test_compare();
     test_ontop_exception();
     test_termination1();
     test_termination2();
@@ -507,6 +644,7 @@ int main()
 #endif
     test_goodcatch();
     test_badcatch();
+    test_throwing_copy();
 
     return boost::report_errors();
 }
