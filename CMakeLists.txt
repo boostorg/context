@@ -2,7 +2,8 @@
 # Distributed under the Boost Software License, Version 1.0.
 # https://www.boost.org/LICENSE_1_0.txt
 
-cmake_minimum_required(VERSION 3.5...3.16)
+# 3.20 for cxx_std_23
+cmake_minimum_required(VERSION 3.20)
 
 project(boost_context VERSION "${BOOST_SUPERPROJECT_VERSION}" LANGUAGES CXX)
 
@@ -191,6 +192,10 @@ add_library(boost_context
 )
 
 add_library(Boost::context ALIAS boost_context)
+
+# the library is compiled as C++23 (-std=c++23)
+target_compile_features(boost_context PRIVATE cxx_std_23)
+set_target_properties(boost_context PROPERTIES CXX_EXTENSIONS OFF)
 
 target_include_directories(boost_context PUBLIC include)
 
