@@ -122,7 +122,7 @@ local only-on-i386-sysv-elf =
     [ check-target-builds is_i386_reg_struct_return_supported "i386 struct return in registers" : : <build>no ]
   ;
 
-# x86 ELF: the CET shadow stack code of fiber and continuation
+# x86 Linux: the CET shadow stack code of fiber and continuation (map_shadow_stack)
 obj is_cet_shadow_stack_supported : is_cet_shadow_stack_supported.cpp
     : <cxxflags>-fcf-protection=full ;
 explicit is_cet_shadow_stack_supported ;
