@@ -28,6 +28,17 @@
 #include "jump_x86_64_sysv_elf_gas.S"
 #else
 
+/* FreeBSD, OpenBSD and DragonFly return a transfer_t in EAX:EDX instead of through */
+/* a hidden pointer, as code compiled with -freg-struct-return does: there is no    */
+/* slot `hidden`, `to` is at 0x20 and `data` at 0x24                                */
+#if ! defined(BOOST_CONTEXT_I386_REG_STRUCT_RETURN)
+# if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
+#  define BOOST_CONTEXT_I386_REG_STRUCT_RETURN 1
+# else
+#  define BOOST_CONTEXT_I386_REG_STRUCT_RETURN 0
+# endif
+#endif
+
 .file "jump_i386_sysv_elf_gas.S"
 .text
 .globl jump_fcontext
@@ -55,6 +66,20 @@ jump_fcontext:
     /* store ESP (pointing to context-data) in ECX */
     movl  %esp, %ecx
 
+#if BOOST_CONTEXT_I386_REG_STRUCT_RETURN
+    /* first arg of jump_fcontext() == fcontext to jump to */
+    movl  0x20(%esp), %eax
+
+    /* second arg of jump_fcontext() == data to be transferred */
+    /* returned data is stored in EDX */
+    movl  0x24(%esp), %edx
+
+    /* restore ESP (pointing to context-data) from EAX */
+    movl  %eax, %esp
+
+    /* return parent fcontext_t */
+    movl  %ecx, %eax
+#else
     /* first arg of jump_fcontext() == fcontext to jump to */
     movl  0x24(%esp), %eax
 
@@ -70,6 +95,7 @@ jump_fcontext:
     movl  %ecx, (%eax)
     /* return data */
     movl %edx, 0x4(%eax)
+#endif
 
     movl  0x1c(%esp), %ecx  /* restore EIP */
 
@@ -79,8 +105,9 @@ jump_fcontext:
 #endif
 
 #if defined(BOOST_CONTEXT_TLS_STACK_PROTECTOR)
-    movl  0x8(%esp), %edx  /* load stack guard */
-    movl  %edx, %gs:0x14   /* restore stack guard to TLS record */
+    /* EDI is free: EAX and EDX may hold the returned transfer_t */
+    movl  0x8(%esp), %edi  /* load stack guard */
+    movl  %edi, %gs:0x14   /* restore stack guard to TLS record */
 #endif
 
     movl  0xc(%esp), %edi  /* restore EDI */
@@ -88,7 +115,11 @@ jump_fcontext:
     movl  0x14(%esp), %ebx  /* restore EBX */
     movl  0x18(%esp), %ebp  /* restore EBP */
 
+#if BOOST_CONTEXT_I386_REG_STRUCT_RETURN
+    leal  0x20(%esp), %esp  /* prepare stack */
+#else
     leal  0x24(%esp), %esp  /* prepare stack */
+#endif
 
     /* jump to context */
     jmp *%ecx

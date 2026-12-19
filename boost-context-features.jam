@@ -13,6 +13,11 @@ feature.compose <segmented-stacks>on : <define>BOOST_USE_SEGMENTED_STACKS ;
 feature.feature htm : tsx : optional propagated composite ;
 feature.compose <htm>tsx : <define>BOOST_USE_TSX ;
 
+# i386 SysV ELF: a transfer_t is returned in EAX:EDX instead of through a hidden pointer,
+# as FreeBSD, OpenBSD and DragonFly do by default
+feature.feature struct-return : reg : optional propagated composite ;
+feature.compose <struct-return>reg : <cxxflags>-freg-struct-return <define>BOOST_CONTEXT_I386_REG_STRUCT_RETURN=1 ;
+
 feature.feature valgrind : on : optional propagated composite ;
 feature.compose <valgrind>on : <define>BOOST_USE_VALGRIND ;
 

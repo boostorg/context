@@ -28,6 +28,17 @@
 #include "make_x86_64_sysv_elf_gas.S"
 #else
 
+/* FreeBSD, OpenBSD and DragonFly return a transfer_t in EAX:EDX instead of through */
+/* a hidden pointer, as code compiled with -freg-struct-return does: there is no    */
+/* slot `hidden`, `to` is at 0x20 and `data` at 0x24                                */
+#if ! defined(BOOST_CONTEXT_I386_REG_STRUCT_RETURN)
+# if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
+#  define BOOST_CONTEXT_I386_REG_STRUCT_RETURN 1
+# else
+#  define BOOST_CONTEXT_I386_REG_STRUCT_RETURN 0
+# endif
+#endif
+
 .file "make_i386_sysv_elf_gas.S"
 .text
 .globl make_fcontext
@@ -61,10 +72,12 @@ make_fcontext:
     movl  %ecx, 0x8(%eax)   /* save stack guard */
 #endif
 
+#if ! BOOST_CONTEXT_I386_REG_STRUCT_RETURN
     /* address of transport_t returned to this context by jump_fcontext() */
     /* and by an ontop-function, above their stack-pointer */
     leal  0x2c(%eax), %ecx
     movl  %ecx, 0x20(%eax)
+#endif
 
     /* compute abs address of label trampoline */
     call  1f
@@ -91,10 +104,16 @@ make_fcontext:
 trampoline:
     /* the transport_t returned by jump_fcontext() or by an ontop-function */
     /* is the argument of the context-function, finish its return-address */
+#if BOOST_CONTEXT_I386_REG_STRUCT_RETURN
+    /* jump_fcontext() and an ontop-function return it in EAX:EDX */
+    movl  %edx, 0x4(%esp)
+    movl  %eax, (%esp)
+#else
     movl  0x8(%esp), %eax
     movl  0xc(%esp), %ecx
     movl  %ecx, (%esp)
     pushl %eax
+#endif
     pushl %ebp
     /* jump to context-function */
     jmp *%ebx
