@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04, macos-13, macos-14, macos-15]
+        os: [ ubuntu-22.04, ubuntu-24.04, macos-13, macos-14, macos-15 ]
 
     runs-on: ${{ matrix.os }}
 
@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025, windows-11-arm]
+        os: [ windows-2022, windows-2025, windows-11-arm ]
 
     runs-on: ${{matrix.os}}
 
@@ -87,4 +87,4 @@ jobs:
         shell: cmd
         run: |
           cd ../boost-root
-          b2 -j3 libs/%LIBRARY%/test toolset=clang-win embed-manifest-via=linker variant=debug,release
+          b2 -j3 libs/%LIBRARY%/test variant=debug,release
