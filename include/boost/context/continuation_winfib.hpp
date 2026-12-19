@@ -102,7 +102,8 @@ struct BOOST_CONTEXT_DECL activation_record {
     virtual ~activation_record() {
         if ( BOOST_UNLIKELY( main_ctx) ) {
             ::ConvertFiberToThread();
-        } else {
+        } else if ( nullptr != fiber) {
+            // no fiber yet if the constructor of the capture record throws
             ::DeleteFiber( fiber);
         }
     }
@@ -195,8 +196,8 @@ struct forced_unwind {
 template< typename Ctx, typename StackAlloc, typename Fn >
 class capture_record : public activation_record {
 private:
-    typename std::decay< StackAlloc >::type             salloc_;
     typename std::decay< Fn >::type                     fn_;
+    typename std::decay< StackAlloc >::type             salloc_;
 
     static void destroy( capture_record * p) noexcept {
         typename std::decay< StackAlloc >::type salloc = std::move( p->salloc_);
@@ -208,10 +209,10 @@ private:
     }
 
 public:
-    capture_record( stack_context sctx, StackAlloc && salloc, Fn && fn) noexcept :
+    capture_record( stack_context sctx, StackAlloc && salloc, Fn && fn) :
         activation_record( sctx),
-        salloc_( std::forward< StackAlloc >( salloc)),
-        fn_( std::forward< Fn >( fn) ) {
+        fn_( std::forward< Fn >( fn) ),
+        salloc_( std::forward< StackAlloc >( salloc)) {
     }
 
     void deallocate() noexcept override final {
@@ -252,8 +253,15 @@ static activation_record * create_context1( StackAlloc && salloc, Fn && fn) {
             ( reinterpret_cast< uintptr_t >( sctx.sp) - static_cast< uintptr_t >( sizeof( capture_t) ) )
             & ~ static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context stack
-    capture_t * record = new ( storage) capture_t{
-            sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    capture_t * record;
+    try {
+        record = new ( storage) capture_t{
+                sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( sctx);
+        throw;
+    }
     // create user-context
     record->fiber = ::CreateFiber( sctx.size, & detail::entry_func< capture_t >, record);
     return record;
@@ -269,8 +277,15 @@ static activation_record * create_context2( preallocated palloc, StackAlloc && s
             ( reinterpret_cast< uintptr_t >( palloc.sp) - static_cast< uintptr_t >( sizeof( capture_t) ) )
             & ~ static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context stack
-    capture_t * record = new ( storage) capture_t{
-            palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    capture_t * record;
+    try {
+        record = new ( storage) capture_t{
+                palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( palloc.sctx);
+        throw;
+    }
     // create user-context
     record->fiber = ::CreateFiber( palloc.sctx.size, & detail::entry_func< capture_t >, record);
     return record;

@@ -64,7 +64,23 @@
 # pragma warning(disable: 4702)
 #endif
 
-#if ! (defined(__GLIBCPP__) || defined(__GLIBCXX__))
+// libstdc++ and libc++abi (also libcxxrt) keep the exception state of a thread in
+// __cxa_eh_globals; not with the Microsoft C++ ABI
+#if defined(__GLIBCPP__) || defined(__GLIBCXX__)
+# define BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
+#elif defined(_LIBCPP_VERSION) && ! defined(_LIBCPP_ABI_MICROSOFT) && ! defined(_MSC_VER) && defined(__has_include)
+# if __has_include(<cxxabi.h>)
+#  define BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
+# endif
+#endif
+
+// the ARM EHABI runtimes also keep the exceptions whose cleanups are running
+#if defined(__arm__) && defined(__ARM_EABI__) && ! defined(__USING_SJLJ_EXCEPTIONS__) && \
+    ! defined(__ARM_DWARF_EH__) && ! defined(__APPLE__)
+# define BOOST_CONTEXT_EH_GLOBALS_PROPAGATING
+#endif
+
+#if ! defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
 namespace boost {
 namespace context {
 namespace detail {
@@ -77,14 +93,22 @@ struct manage_exception_state {
 } // namespace context
 } // namespace boost
 
-#else // libstdc++
+#else // libstdc++, libc++abi
 #include <cxxabi.h>
 
 namespace __cxxabiv1 {
 struct __cxa_eh_globals {
     void *       caughtExceptions;
     unsigned int uncaughtExceptions;
+#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
+    void *       propagatingExceptions;
+#endif
 };
+
+#if defined(_LIBCPP_VERSION)
+// libc++abi and libcxxrt export the function, but <cxxabi.h> of libc++abi does not declare it
+extern "C" __cxa_eh_globals * __cxa_get_globals();
+#endif
 
 // Gives every fiber an exception state of its own. The constructor runs before
 // the switch: it saves the state of the fiber that is suspended and leaves an
@@ -101,6 +125,9 @@ public:
         if ( BOOST_UNLIKELY( ! empty() ) ) {
             globals->caughtExceptions = nullptr;
             globals->uncaughtExceptions = 0;
+#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
+            globals->propagatingExceptions = nullptr;
+#endif
         }
     }
 
@@ -109,6 +136,14 @@ public:
             __cxa_eh_globals * globals = eh_globals();
             globals->caughtExceptions = exception_state_.caughtExceptions;
             globals->uncaughtExceptions += exception_state_.uncaughtExceptions;
+#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
+            // While an exception unwinds this fiber its own cleanup is on the list
+            // and can not be linked to the saved ones from here; a fiber that was
+            // suspended in a cleanup and is unwound keeps the current list.
+            if ( nullptr == globals->propagatingExceptions) {
+                globals->propagatingExceptions = exception_state_.propagatingExceptions;
+            }
+#endif
         }
     }
 
@@ -117,6 +152,9 @@ private:
 
     bool empty() const noexcept {
         return nullptr == exception_state_.caughtExceptions &&
+#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
+               nullptr == exception_state_.propagatingExceptions &&
+#endif
                0 == exception_state_.uncaughtExceptions;
     }
 
@@ -124,7 +162,8 @@ private:
         // __cxa_get_globals() is declared const, so the compiler may reuse its
         // result after the switch, but the fiber may be resumed in another
         // thread; a call through a volatile pointer is never reused
-        static __cxa_eh_globals * ( * const volatile get)() noexcept = & __cxa_get_globals;
+        // (libc++abi does not declare it noexcept)
+        static __cxa_eh_globals * ( * const volatile get)() = & __cxa_get_globals;
         return get();
     }
 };
@@ -139,7 +178,7 @@ using __cxxabiv1::manage_exception_state;
 } // namespace detail
 } // namespace context
 } // namespace boost
-#endif // __GLIBCPP__ or __GLIBCXX__
+#endif // BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
 
 namespace boost {
 namespace context {
@@ -204,8 +243,8 @@ template< typename Ctx, typename StackAlloc, typename Fn >
 class fiber_record {
 private:
     stack_context                                       sctx_;
-    typename std::decay< StackAlloc >::type             salloc_;
     typename std::decay< Fn >::type                     fn_;
+    typename std::decay< StackAlloc >::type             salloc_;
 
     static void destroy( fiber_record * p) noexcept {
         typename std::decay< StackAlloc >::type salloc = std::move( p->salloc_);
@@ -218,10 +257,10 @@ private:
 
 public:
     fiber_record( stack_context sctx, StackAlloc && salloc,
-            Fn && fn) noexcept :
+            Fn && fn) :
         sctx_( sctx),
-        salloc_( std::forward< StackAlloc >( salloc)),
-        fn_( std::forward< Fn >( fn) ) {
+        fn_( std::forward< Fn >( fn) ),
+        salloc_( std::forward< StackAlloc >( salloc)) {
     }
 
     fiber_record( fiber_record const&) = delete;
@@ -254,8 +293,15 @@ fcontext_t create_fiber1( StackAlloc && salloc, Fn && fn) {
             ( reinterpret_cast< uintptr_t >( sctx.sp) - static_cast< uintptr_t >( sizeof( Record) ) )
             & ~static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context stack
-    Record * record = new ( storage) Record{
-            sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    Record * record;
+    try {
+        record = new ( storage) Record{
+                sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( sctx);
+        throw;
+    }
     // 64byte gab between control structure and stack top
     // should be 16byte aligned
     void * stack_top = reinterpret_cast< void * >(
@@ -300,8 +346,15 @@ fcontext_t create_fiber2( preallocated palloc, StackAlloc && salloc, Fn && fn) {
             ( reinterpret_cast< uintptr_t >( palloc.sp) - static_cast< uintptr_t >( sizeof( Record) ) )
             & ~ static_cast< uintptr_t >( 0xff) );
     // placwment new for control structure on context-stack
-    Record * record = new ( storage) Record{
-            palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    Record * record;
+    try {
+        record = new ( storage) Record{
+                palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( palloc.sctx);
+        throw;
+    }
     // 64byte gab between control structure and stack top
     void * stack_top = reinterpret_cast< void * >(
             reinterpret_cast< uintptr_t >( storage) - static_cast< uintptr_t >( 64) );

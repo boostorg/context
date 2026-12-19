@@ -125,8 +125,8 @@ template< typename Ctx, typename StackAlloc, typename Fn >
 class record {
 private:
     stack_context                                       sctx_;
-    typename std::decay< StackAlloc >::type             salloc_;
     typename std::decay< Fn >::type                     fn_;
+    typename std::decay< StackAlloc >::type             salloc_;
 
     static void destroy( record * p) noexcept {
         typename std::decay< StackAlloc >::type salloc = std::move( p->salloc_);
@@ -139,10 +139,10 @@ private:
 
 public:
     record( stack_context sctx, StackAlloc && salloc,
-            Fn && fn) noexcept :
+            Fn && fn) :
         sctx_( sctx),
-        salloc_( std::forward< StackAlloc >( salloc)),
-        fn_( std::forward< Fn >( fn) ) {
+        fn_( std::forward< Fn >( fn) ),
+        salloc_( std::forward< StackAlloc >( salloc)) {
     }
 
     record( record const&) = delete;
@@ -176,8 +176,15 @@ fcontext_t create_context1( StackAlloc && salloc, Fn && fn) {
 			( reinterpret_cast< uintptr_t >( sctx.sp) - static_cast< uintptr_t >( sizeof( Record) ) )
             & ~static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context stack
-    Record * record = new ( storage) Record{
-            sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    Record * record;
+    try {
+        record = new ( storage) Record{
+                sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( sctx);
+        throw;
+    }
     // 64byte gab between control structure and stack top
     // should be 16byte aligned
     void * stack_top = reinterpret_cast< void * >(
@@ -222,8 +229,15 @@ fcontext_t create_context2( preallocated palloc, StackAlloc && salloc, Fn && fn)
             ( reinterpret_cast< uintptr_t >( palloc.sp) - static_cast< uintptr_t >( sizeof( Record) ) )
             & ~ static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context-stack
-    Record * record = new ( storage) Record{
-            palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    Record * record;
+    try {
+        record = new ( storage) Record{
+                palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( palloc.sctx);
+        throw;
+    }
     // 64byte gab between control structure and stack top
     void * stack_top = reinterpret_cast< void * >(
             reinterpret_cast< uintptr_t >( storage) - static_cast< uintptr_t >( 64) );

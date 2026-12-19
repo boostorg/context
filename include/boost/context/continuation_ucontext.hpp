@@ -62,11 +62,12 @@ namespace detail {
 // entered if the execution context
 // is resumed for the first time
 template <typename Record>
-#if BOOST_OS_MACOS
+// makecontext() passes its arguments as int: the pointer travels in two halves
+#if ! defined(__e2k__)
 static void entry_func(std::uint32_t data_high,
                        std::uint32_t data_low) noexcept {
   auto data =
-      reinterpret_cast<void *>(std::uint64_t(data_high) << 32 | data_low);
+      reinterpret_cast<void *>(static_cast<std::uintptr_t>(std::uint64_t(data_high) << 32 | data_low));
 #else
 static void entry_func(void *data) noexcept {
 #endif
@@ -232,8 +233,8 @@ struct forced_unwind {
 template< typename Ctx, typename StackAlloc, typename Fn >
 class capture_record : public activation_record {
 private:
-    typename std::decay< StackAlloc >::type             salloc_;
     typename std::decay< Fn >::type                     fn_;
+    typename std::decay< StackAlloc >::type             salloc_;
 
     static void destroy( capture_record * p) noexcept {
         typename std::decay< StackAlloc >::type salloc = std::move( p->salloc_);
@@ -245,10 +246,10 @@ private:
     }
 
 public:
-    capture_record( stack_context sctx, StackAlloc && salloc, Fn && fn) noexcept :
+    capture_record( stack_context sctx, StackAlloc && salloc, Fn && fn) :
         activation_record{ sctx },
-        salloc_{ std::forward< StackAlloc >( salloc) },
-        fn_( std::forward< Fn >( fn) ) {
+        fn_( std::forward< Fn >( fn) ),
+        salloc_{ std::forward< StackAlloc >( salloc) } {
     }
 
     void deallocate() noexcept override final {
@@ -293,8 +294,15 @@ static activation_record * create_context1( StackAlloc && salloc, Fn && fn) {
             ( reinterpret_cast< uintptr_t >( sctx.sp) - static_cast< uintptr_t >( sizeof( capture_t) ) )
             & ~ static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context stack
-    capture_t * record = new ( storage) capture_t{
-            sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    capture_t * record;
+    try {
+        record = new ( storage) capture_t{
+                sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( sctx);
+        throw;
+    }
     // stack bottom
     void * stack_bottom = reinterpret_cast< void * >(
             reinterpret_cast< uintptr_t >( sctx.sp) - static_cast< uintptr_t >( sctx.size) );
@@ -311,15 +319,11 @@ static activation_record * create_context1( StackAlloc && salloc, Fn && fn) {
     record->uctx.uc_stack.ss_size = reinterpret_cast< uintptr_t >( storage) -
             reinterpret_cast< uintptr_t >( stack_bottom) - static_cast< uintptr_t >( 64);
     record->uctx.uc_link = nullptr;
-#if BOOST_OS_MACOS
-    const auto integer = std::uint64_t(record);
+#if ! defined(__e2k__)
+    const auto integer = static_cast< std::uint64_t >( reinterpret_cast< std::uintptr_t >( record) );
     ::makecontext(&record->uctx, (void (*)()) & entry_func<capture_t>, 2,
                   std::uint32_t((integer >> 32) & 0xFFFFFFFF),
                   std::uint32_t(integer));
-#else
-#ifndef __e2k__
-    ::makecontext(&record->uctx, (void (*)()) & entry_func<capture_t>, 1,
-                  record);
 #else
     // On the e2k arch makecontext() allocates memory and thus may fail due to OOM
     // We have to check for the returning value
@@ -332,7 +336,6 @@ static activation_record * create_context1( StackAlloc && salloc, Fn && fn) {
                                 "makecontext_e2k() failed");
     }
 #endif // __e2k__
-#endif
 #if defined(BOOST_USE_ASAN)
     record->stack_bottom = record->uctx.uc_stack.ss_sp;
     record->stack_size = record->uctx.uc_stack.ss_size;
@@ -349,8 +352,15 @@ static activation_record * create_context2( preallocated palloc, StackAlloc && s
             ( reinterpret_cast< uintptr_t >( palloc.sp) - static_cast< uintptr_t >( sizeof( capture_t) ) )
             & ~ static_cast< uintptr_t >( 0xff) );
     // placement new for control structure on context stack
-    capture_t * record = new ( storage) capture_t{
-            palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    capture_t * record;
+    try {
+        record = new ( storage) capture_t{
+                palloc.sctx, std::forward< StackAlloc >( salloc), std::forward< Fn >( fn) };
+    } catch (...) {
+        // `fn` or the stack allocator could not be copied or moved: release the stack
+        salloc.deallocate( palloc.sctx);
+        throw;
+    }
     // stack bottom
     void * stack_bottom = reinterpret_cast< void * >(
             reinterpret_cast< uintptr_t >( palloc.sctx.sp) - static_cast< uintptr_t >( palloc.sctx.size) );
@@ -367,15 +377,11 @@ static activation_record * create_context2( preallocated palloc, StackAlloc && s
     record->uctx.uc_stack.ss_size = reinterpret_cast< uintptr_t >( storage) -
             reinterpret_cast< uintptr_t >( stack_bottom) - static_cast< uintptr_t >( 64);
     record->uctx.uc_link = nullptr;
-#if BOOST_OS_MACOS
-    const auto integer = std::uint64_t(record);
+#if ! defined(__e2k__)
+    const auto integer = static_cast< std::uint64_t >( reinterpret_cast< std::uintptr_t >( record) );
     ::makecontext(&record->uctx, (void (*)()) & entry_func<capture_t>, 2,
                   std::uint32_t((integer >> 32) & 0xFFFFFFFF),
                   std::uint32_t(integer));
-#else
-#ifndef __e2k__
-    ::makecontext(&record->uctx, (void (*)()) & entry_func<capture_t>, 1,
-                  record);
 #else
     // On the e2k arch makecontext() allocates memory and thus may fail due to OOM
     // We have to check for the returning value
@@ -388,7 +394,6 @@ static activation_record * create_context2( preallocated palloc, StackAlloc && s
                                 "makecontext_e2k() failed");
     }
 #endif // __e2k__
-#endif
 #if defined(BOOST_USE_ASAN)
     record->stack_bottom = record->uctx.uc_stack.ss_sp;
     record->stack_size = record->uctx.uc_stack.ss_size;
