@@ -504,8 +504,28 @@ public:
         return nullptr == ptr_ || ptr_->terminated;
     }
 
+    bool operator==( continuation const& other) const noexcept {
+        return ptr_ == other.ptr_;
+    }
+
+    bool operator!=( continuation const& other) const noexcept {
+        return ! ( other == * this);
+    }
+
     bool operator<( continuation const& other) const noexcept {
         return ptr_ < other.ptr_;
+    }
+
+    bool operator>( continuation const& other) const noexcept {
+        return other < * this;
+    }
+
+    bool operator<=( continuation const& other) const noexcept {
+        return ! ( other < * this);
+    }
+
+    bool operator>=( continuation const& other) const noexcept {
+        return ! ( * this < other);
     }
 
     #if !defined(BOOST_EMBTC)

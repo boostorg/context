@@ -188,7 +188,8 @@ void fiber_entry( transfer_t t) noexcept {
 template< typename Ctx, typename Fn >
 transfer_t fiber_ontop( transfer_t t) {
     BOOST_ASSERT( nullptr != t.data);
-    auto p = *static_cast< Fn * >( t.data);
+    // the callable lives in the frame of resume_with() and is used only once
+    auto p = std::move( *static_cast< Fn * >( t.data) );
     t.data = nullptr;
     // execute function, pass fiber via reference
     Ctx c = p( Ctx{ t.fctx } );
@@ -269,10 +270,14 @@ fcontext_t create_fiber1( StackAlloc && salloc, Fn && fn) {
     // align shadow stack to 8 bytes.
     ss_size = (ss_size + 7) & ~7;
     // Todo: shadow stack occupies at least 4KB
-    ss_size = (ss_size > 4096) ? size : 4096;
+    ss_size = (ss_size > 4096) ? ss_size : 4096;
     // create shadow stack
     void *ss_base = (void *)syscall(__NR_map_shadow_stack, 0, ss_size, SHADOW_STACK_SET_TOKEN);
-    BOOST_ASSERT(ss_base != -1);
+    if ( BOOST_UNLIKELY( MAP_FAILED == ss_base) ) {
+        // destroys the control structure and the stack
+        record->deallocate();
+        throw std::bad_alloc();
+    }
     unsigned long ss_sp = (unsigned long)ss_base + ss_size;
     /* pass the shadow stack pointer to make_fcontext
        i.e., link the new shadow stack with the new fcontext
@@ -310,10 +315,14 @@ fcontext_t create_fiber2( preallocated palloc, StackAlloc && salloc, Fn && fn) {
     // align shadow stack to 8 bytes.
     ss_size = (ss_size + 7) & ~7;
     // Todo: shadow stack occupies at least 4KB
-    ss_size = (ss_size > 4096) ? size : 4096;
+    ss_size = (ss_size > 4096) ? ss_size : 4096;
     // create shadow stack
     void *ss_base = (void *)syscall(__NR_map_shadow_stack, 0, ss_size, SHADOW_STACK_SET_TOKEN);
-    BOOST_ASSERT(ss_base != -1);
+    if ( BOOST_UNLIKELY( MAP_FAILED == ss_base) ) {
+        // destroys the control structure and the stack
+        record->deallocate();
+        throw std::bad_alloc();
+    }
     unsigned long ss_sp = (unsigned long)ss_base + ss_size;
     /* pass the shadow stack pointer to make_fcontext
        i.e., link the new shadow stack with the new fcontext
@@ -441,8 +450,28 @@ public:
         return nullptr == fctx_;
     }
 
+    bool operator==( fiber const& other) const noexcept {
+        return fctx_ == other.fctx_;
+    }
+
+    bool operator!=( fiber const& other) const noexcept {
+        return ! ( other == * this);
+    }
+
     bool operator<( fiber const& other) const noexcept {
         return fctx_ < other.fctx_;
+    }
+
+    bool operator>( fiber const& other) const noexcept {
+        return other < * this;
+    }
+
+    bool operator<=( fiber const& other) const noexcept {
+        return ! ( other < * this);
+    }
+
+    bool operator>=( fiber const& other) const noexcept {
+        return ! ( * this < other);
     }
 
     #if !defined(BOOST_EMBTC)

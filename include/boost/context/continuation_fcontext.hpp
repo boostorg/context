@@ -108,7 +108,8 @@ template< typename Ctx, typename Fn >
 transfer_t context_ontop( transfer_t t) {
     auto p = static_cast< std::tuple< Fn > * >( t.data);
     BOOST_ASSERT( nullptr != p);
-    typename std::decay< Fn >::type fn = std::get< 0 >( * p);
+    // the callable lives in the frame of resume_with() and is used only once
+    Fn fn = std::move( std::get< 0 >( * p) );
     t.data = nullptr;
     Ctx c{ t.fctx };
     // execute function, pass continuation via reference
@@ -191,10 +192,14 @@ fcontext_t create_context1( StackAlloc && salloc, Fn && fn) {
     // align shadow stack to 8 bytes.
 	ss_size = (ss_size + 7) & ~7;
     // Todo: shadow stack occupies at least 4KB
-    ss_size = (ss_size > 4096) ? size : 4096;
+    ss_size = (ss_size > 4096) ? ss_size : 4096;
     // create shadow stack
     void *ss_base = (void *)syscall(__NR_map_shadow_stack, 0, ss_size, SHADOW_STACK_SET_TOKEN);
-    BOOST_ASSERT(ss_base != -1);
+    if ( BOOST_UNLIKELY( MAP_FAILED == ss_base) ) {
+        // destroys the control structure and the stack
+        record->deallocate();
+        throw std::bad_alloc();
+    }
     unsigned long ss_sp = (unsigned long)ss_base + ss_size;
     /* pass the shadow stack pointer to make_fcontext
 	 i.e., link the new shadow stack with the new fcontext
@@ -232,10 +237,14 @@ fcontext_t create_context2( preallocated palloc, StackAlloc && salloc, Fn && fn)
     // align shadow stack to 8 bytes.
 	ss_size = (ss_size + 7) & ~7;
     // Todo: shadow stack occupies at least 4KB
-    ss_size = (ss_size > 4096) ? size : 4096;
+    ss_size = (ss_size > 4096) ? ss_size : 4096;
     // create shadow stack
     void *ss_base = (void *)syscall(__NR_map_shadow_stack, 0, ss_size, SHADOW_STACK_SET_TOKEN);
-    BOOST_ASSERT(ss_base != -1);
+    if ( BOOST_UNLIKELY( MAP_FAILED == ss_base) ) {
+        // destroys the control structure and the stack
+        record->deallocate();
+        throw std::bad_alloc();
+    }
     unsigned long ss_sp = (unsigned long)ss_base + ss_size;
     /* pass the shadow stack pointer to make_fcontext
 	 i.e., link the new shadow stack with the new fcontext
@@ -330,7 +339,8 @@ public:
     template< typename Fn >
     BOOST_FORCEINLINE continuation resume_with( Fn && fn) && {
         BOOST_ASSERT( nullptr != fctx_);
-        auto p = std::make_tuple( std::forward< Fn >( fn) );
+        // the tuple holds a copy of the callable, also if `fn` is an lvalue
+        std::tuple< typename std::decay< Fn >::type > p{ std::forward< Fn >( fn) };
         return { detail::ontop_fcontext(
 #if defined(BOOST_NO_CXX14_STD_EXCHANGE)
                     detail::exchange( fctx_, nullptr),
@@ -338,7 +348,7 @@ public:
                     std::exchange( fctx_, nullptr),
 #endif
                     & p,
-                    detail::context_ontop< continuation, Fn >).fctx };
+                    detail::context_ontop< continuation, typename std::decay< Fn >::type >).fctx };
     }
 
     explicit operator bool() const noexcept {
@@ -349,8 +359,28 @@ public:
         return nullptr == fctx_;
     }
 
+    bool operator==( continuation const& other) const noexcept {
+        return fctx_ == other.fctx_;
+    }
+
+    bool operator!=( continuation const& other) const noexcept {
+        return ! ( other == * this);
+    }
+
     bool operator<( continuation const& other) const noexcept {
         return fctx_ < other.fctx_;
+    }
+
+    bool operator>( continuation const& other) const noexcept {
+        return other < * this;
+    }
+
+    bool operator<=( continuation const& other) const noexcept {
+        return ! ( other < * this);
+    }
+
+    bool operator>=( continuation const& other) const noexcept {
+        return ! ( * this < other);
     }
 
     template< typename charT, class traitsT >
