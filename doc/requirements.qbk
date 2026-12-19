@@ -43,8 +43,8 @@ newer, including Open XL) and Darwin Mach-O (GCC only, untested); x86_64,
 arm64 (Clang only) and the arm+x86 universal build on Apple Mach-O; x86_64 and
 i386 MS ABI and arm64 AAPCS (Clang only) on Windows PE; and x86_64 MS ABI on
 Cygwin PE. The ppc32+ppc64 universal Mach-O build, i386 and arm32 Mach-O, arm32
-PE and MSVC `cl` are not supported and must use another implementation
-(`ucontext_t` or `winfib` where available). The b2 properties and compiler
+PE and MSVC `cl` are not supported by fcontext_t; `ucontext_t` is available as
+an alternative where the platform provides it. The b2 properties and compiler
 options of each target are listed in
 [link context.architectures.fcontext_b2 Building fcontext_t with b2].
 
@@ -100,12 +100,11 @@ an error.
 
 Because this library uses C++11 extensively, it requires a compatible compiler.
 The fcontext_t implementation requires the GCC or Clang versions listed above;
-`ucontext_t` and `WinFiber` need a compiler that supports the following language
-features: auto declarations, constexpr, defaulted functions, final, hdr thread,
-hdr tuple, lambdas, noexcept, nullptr, rvalue references, template aliases,
-thread local and variadic templates. Known minimum working versions for those
-implementations are Microsoft Visual Studio 2015 (msvc-14.0), GCC 4.8 (with
--std=c++11) and Clang 3.4 (with -std=c++11).
+`ucontext_t` needs a compiler that supports the following language features:
+auto declarations, constexpr, defaulted functions, final, hdr thread, hdr tuple,
+lambdas, noexcept, nullptr, rvalue references, template aliases, thread local
+and variadic templates. Known minimum working versions for that implementation
+are GCC 4.8 (with -std=c++11) and Clang 3.4 (with -std=c++11).
 
 [section:cmake CMake build options]
 
@@ -115,10 +114,9 @@ The CMake build uses cache variables that correspond to the b2 properties:
     [[Variable] [Values] [Meaning]]
     [
         [`BOOST_CONTEXT_IMPLEMENTATION`]
-        [`fcontext`, `ucontext`, `winfib`]
+        [`fcontext`, `ucontext`]
         [context-switch implementation; defaults to `fcontext` (`ucontext` on
-        e2k, `winfib` with MSVC on Windows). `ucontext` and `winfib` define
-        `BOOST_USE_UCONTEXT` and `BOOST_USE_WINFIB` for the library and its
+        e2k). `ucontext` defines `BOOST_USE_UCONTEXT` for the library and its
         consumers.]
     ]
     [

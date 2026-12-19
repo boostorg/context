@@ -145,7 +145,7 @@ the ARM EHABI, the exceptions whose cleanups are running): a fiber may be
 suspended in a destructor that runs during stack unwinding and be resumed
 later, also after other fibers have thrown and caught exceptions.
 A fiber that is suspended in such a destructor must be resumed and not be
-destroyed. __ucontext__, __winfib__ and other C++ runtimes share the
+destroyed. __ucontext__ and other C++ runtimes share the
 exception state of the thread.
 
 If the copy or move of the __context_fn__ or of the __stack_allocator__ throws
@@ -402,7 +402,7 @@ The data (character) is transferred between the two fibers.
 
 
 [#implementation]
-[section Implementations: fcontext_t, ucontext_t and WinFiber]
+[section Implementations: fcontext_t and ucontext_t]
 
 [heading fcontext_t]
 The implementation uses __fcontext__ per default. fcontext_t emits the context
@@ -410,18 +410,12 @@ switch as GNU inline assembly at the call site (GCC 10 or newer or Clang 12 or
 newer), while `make_fcontext()` remains in the library; it is available on the
 targets listed in [link context.architectures Architectures]. It provides much
 better performance than __ucontext__ (the context switch takes two magnitudes of
-order less CPU cycles; see section [link performance ['performance]]) and
-__winfib__.
+order less CPU cycles; see section [link performance ['performance]]).
 
 CET and Zicfiss shadow stacks are not supported (x86 code compiles with
 `-fcf-protection=full`, and `make_fcontext()` aborts at run time if the shadow
 stack is enabled; see [link context.requirements Requirements]);
 [link segmented ['Segmented stacks]] are supported only by __ucontext__.
-
-[note Because the TIB (thread information block on Windows) is not fully
-described in the MSDN, it might be possible that not all required TIB-parts are
-swapped. Using WinFiber implementation might be an alternative.]
-
 
 [heading ucontext_t]
 As an alternative, [@https://en.wikipedia.org/wiki/Setcontext __ucontext__]
@@ -433,16 +427,6 @@ POSIX.1-2003, not C99 conform).
 
 [note __fib__ supports [link segmented ['Segmented stacks]] only with
 __ucontext__ as its implementation.]
-
-
-[heading WinFiber]
-With `BOOST_USE_WINFIB` and b2 property `context-impl=winfib` Win32-Fibers are
-used as implementation for __fib__.
-
-[note The first call of __fib__ converts the thread into a Windows fiber by
-invoking `ConvertThreadToFiber()`. If desired, `ConvertFiberToThread()` has
-to be called by the user explicitly in order to release resources allocated
-by `ConvertThreadToFiber()` (e.g. after using boost.context). ]
 
 [endsect]
 
@@ -582,7 +566,7 @@ qualified and bind only to rvalues.]]
 [[Note:] [Function `fn` needs to return `fiber`.]]
 [[Note:] [`resume_with()` keeps a copy of `fn` (moved from an rvalue). With
 fcontext_t `fn` only has to be move-constructible; with
-__ucontext__ and __winfib__ it has to be copy-constructible.]]
+__ucontext__ it has to be copy-constructible.]]
 [[Note:] [The returned fiber indicates if the suspended fiber has
 terminated (return from context-function) via `bool operator()`.]]
 ]

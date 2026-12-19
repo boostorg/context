@@ -116,50 +116,8 @@ feature.set-default abi : sysv ;
 feature.feature context-impl
     : fcontext
       ucontext
-      winfib
-    : optional
-      propagated
+    : propagated
       composite
     ;
+feature.set-default context-impl : fcontext ;
 feature.compose <context-impl>ucontext : <define>BOOST_USE_UCONTEXT ;
-feature.compose <context-impl>winfib : <define>BOOST_USE_WINFIB ;
-
-# fcontext_t is GNU inline assembly and requires GCC or Clang. On Windows,
-# Windows ARM64 and the compilers that are neither GCC nor Clang use WinFiber
-# by default. The rule is also a usage requirement of the library, so that
-# consumers of a default-built library get the same implementation.
-rule default_context_impl ( properties * )
-{
-    local default_impl = fcontext ;
-    if ( <target-os>windows in $(properties) )
-    {
-        local default_winfib ;
-        if ( <architecture>arm in $(properties) && <address-model>64 in $(properties) )
-        {
-            default_winfib = true ;
-        }
-        if ( ! ( <toolset>gcc in $(properties) ) &&
-             ! ( <toolset>clang in $(properties) ) &&
-             ! ( <toolset>clang-win in $(properties) ) )
-        {
-            default_winfib = true ;
-        }
-        if $(default_winfib)
-        {
-            default_impl = winfib ;
-        }
-    }
-    # Return the default when it is already selected (stable fixed point) or when
-    # no implementation has been requested; respect any other explicit choice.
-    if ( <context-impl>$(default_impl) in $(properties) )
-    {
-        return <context-impl>$(default_impl) ;
-    }
-    if ( ! ( <context-impl>fcontext in $(properties) ) &&
-         ! ( <context-impl>ucontext in $(properties) ) &&
-         ! ( <context-impl>winfib in $(properties) ) )
-    {
-        return <context-impl>$(default_impl) ;
-    }
-    return ;
-}

@@ -6,8 +6,6 @@
 
 #if defined(BOOST_USE_UCONTEXT)
 #include "boost/context/fiber_ucontext.hpp"
-#elif defined(BOOST_USE_WINFIB)
-#include "boost/context/fiber_winfib.hpp"
 #endif
 
 #include <boost/config.hpp>

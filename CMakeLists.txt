@@ -91,16 +91,18 @@ unset(_default_arch)
 
 if(BOOST_CONTEXT_ARCHITECTURE STREQUAL e2k)
   set(_default_impl ucontext)
-elseif(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
-  set(_default_impl winfib)
 else()
   set(_default_impl fcontext)
 endif()
 
-set(BOOST_CONTEXT_IMPLEMENTATION "${_default_impl}" CACHE STRING "Boost.Context implementation (fcontext, ucontext, winfib)")
-set_property(CACHE BOOST_CONTEXT_IMPLEMENTATION PROPERTY STRINGS fcontext ucontext winfib)
+set(BOOST_CONTEXT_IMPLEMENTATION "${_default_impl}" CACHE STRING "Boost.Context implementation (fcontext, ucontext)")
+set_property(CACHE BOOST_CONTEXT_IMPLEMENTATION PROPERTY STRINGS fcontext ucontext)
 
 unset(_default_impl)
+
+if(NOT BOOST_CONTEXT_IMPLEMENTATION MATCHES "^(fcontext|ucontext)$")
+  message(FATAL_ERROR "Boost.Context: unsupported implementation ${BOOST_CONTEXT_IMPLEMENTATION} (supported: fcontext, ucontext)")
+endif()
 
 #
 
@@ -246,10 +248,6 @@ endif()
 
 if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "ucontext")
   target_compile_definitions(boost_context PUBLIC BOOST_USE_UCONTEXT=)
-endif()
-
-if(BOOST_CONTEXT_IMPLEMENTATION STREQUAL "winfib")
-  target_compile_definitions(boost_context PUBLIC BOOST_USE_WINFIB=)
 endif()
 
 if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/CMakeLists.txt")

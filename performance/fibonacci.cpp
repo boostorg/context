@@ -200,8 +200,6 @@ namespace ctx = boost::context;
 
 #if defined(BOOST_USE_UCONTEXT)
 static char const * const generator_name = "boost::context::fiber, ucontext_t (stackful)";
-#elif defined(BOOST_USE_WINFIB)
-static char const * const generator_name = "boost::context::fiber, Windows fiber (stackful)";
 #else
 static char const * const generator_name = "boost::context::fiber, fcontext_t (stackful)";
 #endif

@@ -284,7 +284,7 @@ void test_ontop() {
     }
 }
 
-#if ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+#if ! defined(BOOST_USE_UCONTEXT)
 struct move_only_ontop {
     std::unique_ptr< int >  p;
     int                 &   value;
@@ -643,7 +643,7 @@ void test_throwing_copy() {
     BOOST_CHECK_EQUAL( stacks_deallocated, 2);
 }
 
-#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE) && ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE) && ! defined(BOOST_USE_UCONTEXT)
 struct resume_in_destructor {
     ctx::fiber  &   f;
 
@@ -786,7 +786,7 @@ int main()
     test_stacked();
     test_prealloc();
     test_ontop();
-#if ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+#if ! defined(BOOST_USE_UCONTEXT)
     test_ontop_move_only();
 #endif
     test_compare();
@@ -802,7 +802,7 @@ int main()
     test_badcatch();
     test_uncaught_exceptions();
     test_throwing_copy();
-#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE) && ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE) && ! defined(BOOST_USE_UCONTEXT)
     test_switch_in_cleanups();
     test_uncaught_exceptions_unwinding();
     test_uncaught_exceptions_other_thread();

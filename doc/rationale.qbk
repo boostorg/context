@@ -11,8 +11,9 @@
 
 The [link implementation ['fcontext_t]] implementation emits the context switch
 as a GNU inline assembly statement at the call site, so it requires GCC 10 or
-newer or Clang 12 or newer; compilers without GNU inline assembly use
-__ucontext__ or __WinFiber__. `make_fcontext()` stays in the library.
+newer or Clang 12 or newer; compilers without GNU inline assembly cannot use
+fcontext_t and can use __ucontext__ where the platform provides it.
+`make_fcontext()` stays in the library.
 
 [heading Context-aware context switching]
 
@@ -253,28 +254,6 @@ calls consuming a lot of CPU cycles (ucontext_t is slower; a context switch
 takes [link performance ['two magnitutes of order more CPU cycles]] more than
 __fcontext__).
 
-
-[heading Windows fibers]
-
-A drawback of Windows Fiber API is that `CreateFiber()` does not accept a
-pointer to user allocated stack space preventing the reuse of stacks for other
-context instances. Because the Windows Fiber API requires to call
-`ConvertThreadToFiber()` if `SwitchFiber()` is called for a thread which has not
-been converted to a fiber. For the same reason `ConvertFiberToThread()`
-must be called after return from `SwitchFiber()` if the thread was forced to be
-converted to a fiber before (which is inefficient).
-
-        if ( ! is_a_fiber() )
-        {
-            ConvertThreadToFiber( 0);
-            SwitchToFiber( ctx);
-            ConvertFiberToThread();
-        }
-
-If the condition `_WIN32_WINNT >= _WIN32_WINNT_VISTA` is met function
-`IsThreadAFiber()` is provided in order to detect if the current thread was
-already converted. Unfortunately Windows XP + SP 2/3 defines
-`_WIN32_WINNT >= _WIN32_WINNT_VISTA` without providing `IsThreadAFiber()`.
 
 [endsect]
 

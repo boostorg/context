@@ -21,7 +21,6 @@ project
     : requirements
       <conditional>@boost-context-features.default_abi
       <conditional>@boost-context-features.default_binary_format
-      <conditional>@boost-context-features%default_context_impl
       # b2 passes -m32 -march=i686 for address-model=32, the x32 targets need -mx32
       <abi>x32,<toolset>gcc:<cxxflags>-mx32
       <abi>x32,<toolset>gcc:<cxxflags>-march=x86-64
@@ -49,7 +48,6 @@ project
       <threading>multi
     : usage-requirements
       <context-impl>ucontext:<define>BOOST_USE_UCONTEXT
-      <context-impl>winfib:<define>BOOST_USE_WINFIB
       <link>shared:<define>BOOST_CONTEXT_DYN_LINK=1
       <define>BOOST_CONTEXT_NO_LIB=1
       <optimization>speed:<define>BOOST_DISABLE_ASSERTS
@@ -307,25 +305,6 @@ alias impl_sources
 alias impl_sources
     : fiber.cpp
     : <context-impl>ucontext
-    [ requires cxx11_auto_declarations
-               cxx11_constexpr
-               cxx11_defaulted_functions
-               cxx11_final
-               cxx11_hdr_thread
-               cxx11_hdr_tuple
-               cxx11_lambdas
-               cxx11_noexcept
-               cxx11_nullptr
-               cxx11_rvalue_references
-               cxx11_template_aliases
-               cxx11_thread_local
-               cxx11_variadic_templates ]
-    ;
-
-# WinFiber
-alias impl_sources
-    : fiber.cpp
-    : <context-impl>winfib
     [ requires cxx11_auto_declarations
                cxx11_constexpr
                cxx11_defaulted_functions

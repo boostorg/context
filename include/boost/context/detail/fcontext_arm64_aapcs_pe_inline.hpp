@@ -49,7 +49,7 @@
 // This is the Windows arm64 AAPCS PE path. x18 is the TEB pointer on Windows arm64 and is
 // never clobbered; the switch saves and restores the four TEB fields of the thread
 // environment block. Clang (clang-cl or MinGW clang) is required: MSVC has no ARM64
-// inline assembler and uses context-impl=winfib; no GCC ARM64 PE toolchain is supported.
+// inline assembler; no GCC ARM64 PE toolchain is supported.
 // When __ARM_FEATURE_SVE is defined the SVE predicate registers p0-p15 are clobbered.
 
 #include <boost/config.hpp>
@@ -63,10 +63,9 @@
 # error "fcontext_t: only arm64 AAPCS PE"
 #endif
 
-// MSVC has no ARM64 inline assembler (use winfib); no GCC ARM64 PE toolchain
-// is supported.
+// MSVC has no ARM64 inline assembler; no GCC ARM64 PE toolchain is supported.
 #if ! defined(__clang__)
-# error "fcontext_t on Windows arm64 requires Clang; MSVC uses winfib"
+# error "fcontext_t on Windows arm64 requires Clang"
 #endif
 
 #if __clang_major__ < 12

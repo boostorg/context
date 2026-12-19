@@ -37,21 +37,14 @@ rule native-impl ( properties * )
     local result  ;
     if ( <target-os>android in $(properties) ||
          <target-os>darwin in $(properties) ||
-         <target-os>openbsd in $(properties) )
+         <target-os>openbsd in $(properties) ||
+         <target-os>windows in $(properties) )
     {
         result = <build>no ;
     }
-    else if ( <target-os>windows in $(properties) && <architecture>arm in $(properties) && <address-model>64 in $(properties) )
-    {
-        return <context-impl>winfib ;   # for windows arm64 always use winfib
-    }
-    else if ( ! ( <target-os>windows in $(properties) ) )
-    {
-        result = <context-impl>ucontext ;
-    }
     else
     {
-        result = <context-impl>winfib ;
+        result = <context-impl>ucontext ;
     }
     return $(result) ;
 }

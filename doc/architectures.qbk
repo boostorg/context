@@ -51,9 +51,7 @@ run time.
 
 [note If the architecture is not supported but the platform provides
 [link implementation __ucontext__], __boost_context__ should be
-compiled with `BOOST_USE_UCONTEXT` and b2 property `context-impl=ucontext`.
-On Windows the alternative is [link implementation __winfib__] with
-`BOOST_USE_WINFIB` and b2 property `context-impl=winfib`.]
+compiled with `BOOST_USE_UCONTEXT` and b2 property `context-impl=ucontext`.]
 
 [section:crosscompiling Cross compiling]
 
@@ -78,8 +76,7 @@ b2 deduces `architecture` and `address-model` from the compiler and derives
 `abi` and `binary-format` from `target-os`. The toolset has to be `gcc` or
 `clang` (including `clang-win`) with GCC 10 or newer or Clang 12 or newer,
 unless the table below says otherwise. MSVC `cl` and `segmented-stacks=on` are
-not supported; on Windows MSVC the default implementation is `winfib`, and
-segmented stacks need `context-impl=ucontext`.
+not supported; segmented stacks need `context-impl=ucontext`.
 
 A cross build names the cross compiler in a toolset of `user-config.jam` and
 selects the target with the properties of the table:
@@ -154,9 +151,7 @@ b2 toolset=gcc-riscv64 target-os=linux architecture=riscv address-model=64 --wit
     [[i386 MS PE (Windows)] [`target-os=windows architecture=x86 address-model=32`]
         [GCC (MinGW-w64), Clang] [-]]
     [[arm64 AAPCS PE (Windows)] [`target-os=windows architecture=arm address-model=64`]
-        [Clang only, for example llvm-mingw]
-        [Windows ARM64 selects winfib by default; `context-impl=fcontext` selects this
-        target]]
+        [Clang only, for example llvm-mingw] [-]]
 ]
 
 The flags that enable ISA extensions on x86 (`-mavx512f`, `-mapxf`, ...) change
