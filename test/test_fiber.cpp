@@ -587,8 +587,118 @@ void test_uncaught_exceptions() {
     BOOST_CHECK_EQUAL( i, 1);
 }
 
-#if defined(__GLIBCXX__) && ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
-// with libstdc++, each fiber_fcontext fiber has an exception state of its own
+static int stacks_allocated = 0;
+static int stacks_deallocated = 0;
+
+struct counting_stack {
+    ctx::fixedsize_stack    salloc;
+
+    ctx::stack_context allocate() {
+        ++stacks_allocated;
+        return salloc.allocate();
+    }
+
+    void deallocate( ctx::stack_context & sctx) noexcept {
+        ++stacks_deallocated;
+        salloc.deallocate( sctx);
+    }
+};
+
+struct throwing_copy {
+    throwing_copy() = default;
+    throwing_copy( throwing_copy const&) {
+        throw std::runtime_error("copy");
+    }
+
+    ctx::fiber operator()( ctx::fiber && f) {
+        return std::move( f);
+    }
+};
+
+// the copy of the context-function throws: the constructor passes the exception on and
+// gives the stack back
+void test_throwing_copy() {
+    stacks_allocated = stacks_deallocated = 0;
+    counting_stack salloc;
+    throwing_copy fn;
+    bool thrown = false;
+    try {
+        ctx::fiber f{ std::allocator_arg, salloc, fn };
+    } catch ( std::runtime_error const&) {
+        thrown = true;
+    }
+    BOOST_CHECK( thrown);
+    BOOST_CHECK_EQUAL( stacks_allocated, 1);
+    BOOST_CHECK_EQUAL( stacks_deallocated, 1);
+
+    thrown = false;
+    try {
+        ctx::stack_context sctx = salloc.allocate();
+        ctx::fiber f{ std::allocator_arg, ctx::preallocated( sctx.sp, sctx.size, sctx), salloc, fn };
+    } catch ( std::runtime_error const&) {
+        thrown = true;
+    }
+    BOOST_CHECK( thrown);
+    BOOST_CHECK_EQUAL( stacks_allocated, 2);
+    BOOST_CHECK_EQUAL( stacks_deallocated, 2);
+}
+
+#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE) && ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+struct resume_in_destructor {
+    ctx::fiber  &   f;
+
+    ~resume_in_destructor() {
+        f = std::move( f).resume();
+    }
+};
+
+BOOST_NOINLINE void throw_int( ctx::fiber & f) {
+    resume_in_destructor r{ f };
+    throw 1;
+}
+
+BOOST_NOINLINE void throw_double( ctx::fiber & f) {
+    resume_in_destructor r{ f };
+    throw 1.5;
+}
+
+// two fibers are suspended in a destructor that runs while an exception unwinds them and
+// are resumed in the order they were suspended in: each goes on with its own exception
+void test_switch_in_cleanups() {
+    bool a_caught = false, b_caught = false;
+    ctx::fiber a{ [&a_caught](ctx::fiber && m) {
+                try {
+                    throw_int( m);
+                } catch ( int) {
+                    a_caught = true;
+                } catch ( ...) {
+                }
+                return std::move( m);
+            }};
+    ctx::fiber b{ [&b_caught](ctx::fiber && m) {
+                try {
+                    throw_double( m);
+                } catch ( double) {
+                    b_caught = true;
+                } catch ( ...) {
+                }
+                return std::move( m);
+            }};
+    a = std::move( a).resume();
+    BOOST_CHECK( a);
+    b = std::move( b).resume();
+    BOOST_CHECK( b);
+    BOOST_CHECK_EQUAL( 0, std::uncaught_exceptions() );
+    a = std::move( a).resume();
+    BOOST_CHECK( ! a);
+    BOOST_CHECK( a_caught);
+    BOOST_CHECK( ! b_caught);
+    b = std::move( b).resume();
+    BOOST_CHECK( ! b);
+    BOOST_CHECK( b_caught);
+}
+
+// with libstdc++ and libc++abi, each fiber_fcontext fiber has an exception state of its own
 void test_uncaught_exceptions_unwinding() {
     struct scope_test {
         int &i_;
@@ -691,7 +801,9 @@ int main()
     test_goodcatch();
     test_badcatch();
     test_uncaught_exceptions();
-#if defined(__GLIBCXX__) && ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+    test_throwing_copy();
+#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE) && ! defined(BOOST_USE_UCONTEXT) && ! defined(BOOST_USE_WINFIB)
+    test_switch_in_cleanups();
     test_uncaught_exceptions_unwinding();
     test_uncaught_exceptions_other_thread();
 #endif

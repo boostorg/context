@@ -563,6 +563,63 @@ void test_badcatch() {
 #endif
 }
 
+static int stacks_allocated = 0;
+static int stacks_deallocated = 0;
+
+struct counting_stack {
+    ctx::fixedsize_stack    salloc;
+
+    ctx::stack_context allocate() {
+        ++stacks_allocated;
+        return salloc.allocate();
+    }
+
+    void deallocate( ctx::stack_context & sctx) noexcept {
+        ++stacks_deallocated;
+        salloc.deallocate( sctx);
+    }
+};
+
+struct throwing_copy {
+    throwing_copy() = default;
+    throwing_copy( throwing_copy const&) {
+        throw std::runtime_error("copy");
+    }
+
+    ctx::continuation operator()( ctx::continuation && c) {
+        return std::move( c);
+    }
+};
+
+// the copy of the context-function throws: callcc() passes the exception on and gives
+// the stack back
+void test_throwing_copy() {
+    stacks_allocated = stacks_deallocated = 0;
+    counting_stack salloc;
+    throwing_copy fn;
+    bool thrown = false;
+    try {
+        ctx::continuation c = ctx::callcc( std::allocator_arg, salloc, fn);
+    } catch ( std::runtime_error const&) {
+        thrown = true;
+    }
+    BOOST_CHECK( thrown);
+    BOOST_CHECK_EQUAL( stacks_allocated, 1);
+    BOOST_CHECK_EQUAL( stacks_deallocated, 1);
+
+    thrown = false;
+    try {
+        ctx::stack_context sctx = salloc.allocate();
+        ctx::continuation c = ctx::callcc( std::allocator_arg,
+                ctx::preallocated( sctx.sp, sctx.size, sctx), salloc, fn);
+    } catch ( std::runtime_error const&) {
+        thrown = true;
+    }
+    BOOST_CHECK( thrown);
+    BOOST_CHECK_EQUAL( stacks_allocated, 2);
+    BOOST_CHECK_EQUAL( stacks_deallocated, 2);
+}
+
 int main()
 {
     test_move();
@@ -587,6 +644,7 @@ int main()
 #endif
     test_goodcatch();
     test_badcatch();
+    test_throwing_copy();
 
     return boost::report_errors();
 }

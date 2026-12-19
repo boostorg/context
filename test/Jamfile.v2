@@ -164,6 +164,11 @@ test-suite minimal :
                cxx11_thread_local
                cxx11_variadic_templates ] ]
 
+[ run test_stack.cpp :
+    : :
+    $(inline-asm-cxx11-requires)
+    ]
+
 [ run test_fiber.cpp :
     : :
     <conditional>@fcontext-impl
