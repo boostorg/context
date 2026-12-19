@@ -190,14 +190,15 @@ test-suite minimal :
     $(inline-asm-cxx11-requires)
     : test_fiber_reg_struct_return ]
 
-[ compile test_shadow_stack_compile.cpp :
+[ run test_shadow_stack.cpp :
+    : :
     <conditional>@fcontext-impl
     <cxxflags>-fcf-protection=full
     <define>SHADOW_STACK_SYSCALL=1
     <variant>debug
     $(only-with-cet-shadow-stack)
     $(inline-asm-cxx11-requires)
-    : test_shadow_stack_compile ]
+    : test_shadow_stack ]
 
 [ run test_fiber.cpp :
     : :
