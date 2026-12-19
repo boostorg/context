@@ -117,4 +117,63 @@ declarations, constexpr, defaulted functions, final, hdr thread, hdr tuple,
 lambdas, noexcept, nullptr, rvalue references, template aliases. thread local,
 variadic templates.
 
+[section:cmake CMake build options]
+
+The CMake build uses cache variables that correspond to the b2 properties:
+
+[table CMake cache variables
+    [[Variable] [Values] [Meaning]]
+    [
+        [`BOOST_CONTEXT_IMPLEMENTATION`]
+        [`fcontext`, `ucontext`, `winfib`, `inline-asm`]
+        [context-switch implementation; defaults to `fcontext` (`ucontext` on
+        e2k). `ucontext`, `winfib` and `inline-asm` define `BOOST_USE_UCONTEXT`,
+        `BOOST_USE_WINFIB` and `BOOST_USE_INLINE_ASM` for the library and its
+        consumers.]
+    ]
+    [
+        [`BOOST_CONTEXT_ARCHITECTURE`]
+        [`alpha`, `arm`, `arm64`, `e2k`, `loongarch64`, `mips32`, `mips64`,
+        `ppc32`, `ppc64`, `riscv64`, `s390x`, `sparc64`, `i386`, `x86_64`,
+        `combined`]
+        [target architecture; deduced from `CMAKE_SYSTEM_PROCESSOR` and the
+        pointer size when not set]
+    ]
+    [
+        [`BOOST_CONTEXT_BINARY_FORMAT`]
+        [`elf`, `mach-o`, `pe`, `xcoff`]
+        [binary format]
+    ]
+    [
+        [`BOOST_CONTEXT_ABI`]
+        [`aapcs`, `eabi`, `ms`, `n32`, `n64`, `o32`, `o64`, `sysv`, `x32`]
+        [calling convention]
+    ]
+    [
+        [`BOOST_CONTEXT_ASSEMBLER`]
+        [`gas`, `masm`, `armasm`, `armclang`]
+        [assembler used for the separately assembled fcontext_t sources]
+    ]
+    [
+        [`BOOST_CONTEXT_ASM_SUFFIX`]
+        [`.S`, `.asm`]
+        [assembler source suffix]
+    ]
+]
+
+The defaults are deduced from the platform and compiler. A cross build sets
+`BOOST_CONTEXT_ARCHITECTURE`, `BOOST_CONTEXT_BINARY_FORMAT`,
+`BOOST_CONTEXT_ABI` and `BOOST_CONTEXT_ASSEMBLER` explicitly.
+`BOOST_CONTEXT_IMPLEMENTATION=inline-asm` additionally validates the selected
+target and compiler combination and defines `BOOST_USE_INLINE_ASM`.
+
+The remaining build options have no CMake cache variable and have to be defined
+for the library and its consumers manually, for example through `CMAKE_CXX_FLAGS`
+or `target_compile_definitions`: `BOOST_USE_SEGMENTED_STACKS`,
+`BOOST_USE_VALGRIND`, `BOOST_USE_ASAN`, `BOOST_USE_TSX`,
+`BOOST_CONTEXT_TLS_STACK_PROTECTOR`, `SHADOW_STACK_SYSCALL` and
+`BOOST_CONTEXT_I386_REG_STRUCT_RETURN`.
+
+[endsect]
+
 [endsect]

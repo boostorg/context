@@ -424,7 +424,7 @@ Windows/Cygwin PE targets with GCC 10 or newer or Clang 12 or newer, __cc__
 can use an opt-in inline-assembly implementation selected with
 `BOOST_USE_INLINE_ASM` and b2 property `context-impl=inline-asm` (CMake variable
 `BOOST_CONTEXT_IMPLEMENTATION=inline-asm`). See
-[link architectures Architectures] for the supported targets.
+[link context.architectures Architectures] for the supported targets.
 `jump_fcontext()` and `ontop_fcontext()` are emitted as GNU inline assembly at
 the call site instead of calling separately assembled functions, while
 `make_fcontext()` remains in the library.
@@ -473,10 +473,15 @@ by `ConvertThreadToFiber()` (e.g. after using boost.context). ]
         continuation(continuation const& other) noexcept = delete;
         continuation & operator=(continuation const& other) noexcept = delete;
 
-        continuation resume();
+        continuation resume() &;
+
+        continuation resume() &&;
 
         template<typename Fn>
-        continuation resume_with(Fn && fn);
+        continuation resume_with(Fn && fn) &;
+
+        template<typename Fn>
+        continuation resume_with(Fn && fn) &&;
 
         explicit operator bool() const noexcept;
 
@@ -496,10 +501,12 @@ by `ConvertThreadToFiber()` (e.g. after using boost.context). ]
 
         template<typename charT,class traitsT>
         friend std::basic_ostream<charT,traitsT> &
-        operator<<(std::basic_ostream<charT,traitsT> & os,continuation const& other) {
+        operator<<(std::basic_ostream<charT,traitsT> & os,continuation const& other);
 
         void swap(continuation & other) noexcept;
     };
+
+    void swap(continuation & l, continuation & r) noexcept;
 
 [constructor_heading cc..constructor]
 
@@ -540,10 +547,15 @@ e.g. ['continuation::operator bool()] returns `true`.]]
 
 [operator_heading cc..operator_call..operator()]
 
-        continuation resume();
+        continuation resume() &;
+
+        continuation resume() &&;
 
         template<typename Fn>
-        continuation resume_with(Fn && fn);
+        continuation resume_with(Fn && fn) &;
+
+        template<typename Fn>
+        continuation resume_with(Fn && fn) &&;
 
 [variablelist
 [[Effects:] [Captures current continuation and resumes `*this`.
@@ -551,7 +563,12 @@ The function `resume_with`, is used to execute function `fn` in the execution co
 `*this` (e.g. the stack frame of `fn` is allocated on stack of `*this`).]]
 [[Returns:] [The continuation representing the continuation that has been
 suspended.]]
+[[Note:] [Because `*this` gets invalidated, the lvalue overloads of `resume()` and
+`resume_with()` move from `*this`, as do the rvalue overloads.]]
 [[Note:] [Function `fn` needs to return `continuation`.]]
+[[Note:] [`resume_with()` keeps a copy of `fn` (moved from `fn`). With
+fcontext_t and inline-asm `fn` only has to be move-constructible; with
+__ucontext__ and __winfib__ it has to be copy-constructible.]]
 [[Note:] [The returned continuation indicates if the suspended continuation has
 terminated (return from context-function) via `bool operator()`.]]
 ]
@@ -642,6 +659,17 @@ before `other`, false otherwise.]]
 [[Returns:] [`os`]]
 ]
 
+[heading `swap()`]
+
+        void swap(continuation & other) noexcept;
+
+        void swap(continuation & l, continuation & r) noexcept;
+
+[variablelist
+[[Effects:] [`swap(other)` exchanges the captured continuations of `*this` and `other`; the non-member `swap(l, r)` calls `l.swap(r)`.]]
+[[Throws:] [Nothing.]]
+]
+
 
 [heading Call with current continuation]
 
@@ -651,10 +679,10 @@ before `other`, false otherwise.]]
     continuation callcc(Fn && fn);
 
     template<typename StackAlloc,typename Fn>
-    continuation callcc(std::allocator_arg_t,StackAlloc salloc,Fn && fn);
+    continuation callcc(std::allocator_arg_t,StackAlloc && salloc,Fn && fn);
 
     template<typename StackAlloc,typename Fn>
-    continuation callcc(std::allocator_arg_t,preallocated palloc,StackAlloc salloc,Fn && fn);
+    continuation callcc(std::allocator_arg_t,preallocated palloc,StackAlloc && salloc,Fn && fn);
 
 [variablelist
 [[Effects:] [Captures current continuation and creates a new continuation
@@ -662,9 +690,10 @@ prepared to execute `fn`. `fixedsize_stack` is used as default stack allocator
 (stack size == fixedsize_stack::traits::default_size()).
 The function with argument type `preallocated`, is used to create a user
 defined data [link cc_prealloc (for instance additional control structures)] on
-top of the stack.]]
-[[Returns:] [The continuation representing the contexcontinuation that has been
-suspended.]]
+top of the stack. When the library is built with `BOOST_USE_SEGMENTED_STACKS`
+and the ucontext_t implementation, `segmented_stack` is the default stack
+allocator and may also be passed as `StackAlloc`.]]
+[[Returns:] [The continuation representing the suspended continuation.]]
 [[Note:] [The returned continuation indicates if the suspended continuation has
 terminated (return from context-function) via `bool operator()`.]]
 ]
