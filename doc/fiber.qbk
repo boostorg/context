@@ -138,6 +138,20 @@ can be used to transfer exceptions between different fibers.
 
 [important Do not jump from inside a catch block.]
 
+With [link implementation ['fcontext_t]] and [link implementation ['inline-asm]]
+and the C++ runtimes libstdc++ and libc++abi each __fib__ has an exception state
+of its own (`std::uncaught_exceptions()`, the exceptions being handled and, with
+the ARM EHABI, the exceptions whose cleanups are running): a fiber may be
+suspended in a destructor that runs during stack unwinding and be resumed
+later, also after other fibers have thrown and caught exceptions.
+A fiber that is suspended in such a destructor must be resumed and not be
+destroyed. __con__, __ucontext__, __winfib__ and other C++ runtimes share the
+exception state of the thread.
+
+If the copy or move of the __context_fn__ or of the __stack_allocator__ throws
+while a __fib__ is constructed, the constructor gives the stack back to the
+allocator (also a stack passed with `preallocated`) and passes the exception on.
+
 
 [#ff_ontop]
 [heading Executing function on top of a fiber]
