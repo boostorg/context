@@ -167,19 +167,8 @@ unset(_fcontext_x86_targets)
 unset(_fcontext_target)
 unset(_fcontext_mips_abi)
 
-if(WIN32 AND NOT CMAKE_CXX_PLATFORM_ID MATCHES "Cygwin")
-  set(STACK_TRAITS_SOURCES
-    src/windows/stack_traits.cpp
-  )
-else()
-  set(STACK_TRAITS_SOURCES
-    src/posix/stack_traits.cpp
-  )
-endif()
-
 add_library(boost_context
   src/fcontext.cpp
-  ${STACK_TRAITS_SOURCES}
 )
 
 add_library(Boost::context ALIAS boost_context)

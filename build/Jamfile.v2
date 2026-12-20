@@ -268,18 +268,6 @@ alias impl_sources
 
 explicit impl_sources ;
 
-alias stack_traits_sources
-    : windows/stack_traits.cpp
-    : <target-os>windows
-    ;
-
-alias stack_traits_sources
-    : posix/stack_traits.cpp
-    ;
-
-explicit stack_traits_sources ;
-
 lib boost_context
    : impl_sources
-     stack_traits_sources
    ;

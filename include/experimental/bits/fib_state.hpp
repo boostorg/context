@@ -12,8 +12,7 @@
 
 #include <experimental/bits/fib_config.hpp>
 #include <experimental/bits/fib_fcontext.hpp>
-#include <experimental/bits/fib_segmented_stack.hpp>
-#include <experimental/bits/fib_stack_context.hpp>
+#include <experimental/bits/fib_stack.hpp>
 
 namespace std {
 namespace experimental {
@@ -80,13 +79,15 @@ fiber_state * fiber_context_switch( fcontext_t const to, fiber_state * const fro
 }
 
 // Enters a new context, which takes its record in fiber_context_entry() and switches back.
-// fiber_context_entry() has to run in the split-stack context of the new stack.
+// fiber_context_entry() has to run in the split-stack context of the new stack: `segments`,
+// or none (nullptr) for a stack that does not grow.
 [[gnu::always_inline]] inline
-fcontext_t fiber_context_start( fcontext_t const fctx, fiber_state * const record, [[maybe_unused]] stack_context & sctx) {
+fcontext_t fiber_context_start( fcontext_t const fctx, fiber_state * const record, [[maybe_unused]] void ** const segments) {
 #if defined(BOOST_USE_SEGMENTED_STACKS)
     void * ss[ BOOST_CONTEXT_SEGMENTS];
     __splitstack_getcontext( ss);
-    __splitstack_setcontext( sctx.segments_ctx);
+    void * none[ BOOST_CONTEXT_SEGMENTS] = {};
+    __splitstack_setcontext( nullptr != segments ? segments : none);
 #endif
     fcontext_t const started = jump_fcontext( fctx, record).fctx;
 #if defined(BOOST_USE_SEGMENTED_STACKS)

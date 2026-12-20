@@ -58,6 +58,10 @@
 # if defined(__clang__) && ! ( defined(__i386__) || defined(__x86_64__) )
 #  error "Clang supports segmented_stack stacks only on x86"
 # endif
+// libgcc has no split-stack runtime on Windows
+# if defined(_WIN32)
+#  error "segmented stacks are not supported on Windows"
+# endif
 # define BOOST_CONTEXT_SEGMENTS 10
 #endif
 
