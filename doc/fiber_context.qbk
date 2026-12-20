@@ -69,7 +69,7 @@ invocable with `fiber_context &&`, and the call returns a `fiber_context`
 [variablelist
 [[Constraints:] [`remove_cvref_t<F>` is not `fiber_context`.]]
 [[Mandates:] [`entry` is an entry function.]]
-[[Effects:] [Allocates a stack with `default_stack` (see
+[[Effects:] [Allocates the default stack (see
 [link fiber_context.stack Stacks]) and prepares a fiber on it. A copy of `entry` of
 type `decay_t<F>`, initialized with `std::forward<F>( entry)`, is placed at the
 top of that stack. When the fiber is resumed for the first time, it calls this

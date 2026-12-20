@@ -15,8 +15,7 @@
 * C++23: the library and all code that includes its headers are compiled with
   `-std=c++23`.
 * No dependency besides the C++ standard library. The headers contain the
-  context switch; the compiled library `boost_context` prepares new fibers and
-  implements `stack_traits`.
+  context switch; the compiled library `boost_context` prepares new fibers.
 
 [heading Building with CMake]
 

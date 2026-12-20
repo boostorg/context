@@ -42,11 +42,11 @@ Features
   `empty()`, `swap()`, and constructors that take an entry function and optionally a stack
   (`std::span<std::byte>`) with a deleter.
 * The context switch is GNU inline assembly at every place a fiber is resumed: the compiler saves
-  only the registers that are live there. A generator delivers a value in about 18 to 19 ns on an
+  only the registers that are live there. A generator delivers a value in about 18 to 21 ns on an
   Intel Xeon E5-2620 v4 (`performance/fibonacci.cpp`).
 * Every fiber has its own exception state (libstdc++, libc++abi) and, on x86, ppc32 and s390x,
   its own floating-point control settings.
-* The default stack is a 128 KiB `fixedsize_stack`, or a `segmented_stack` that grows on demand
+* The default stack is a fixed-size stack of 128 KiB, or a segmented stack that grows on demand
   when built with `segmented-stacks=on` (`BOOST_USE_SEGMENTED_STACKS`).
 * x86_64 (also x32), i386, arm, arm64, mips32, mips64, ppc32, ppc64, riscv64, s390x, sparc64,
   loongarch64 and alpha, on ELF, Mach-O, PE and XCOFF.

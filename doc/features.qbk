@@ -81,7 +81,7 @@ exception leaves the `resume()` that `f` waits in. The handler returns the
 
 [heading Segmented stacks]
 
-With `BOOST_USE_SEGMENTED_STACKS`, `segmented_stack` is the default stack: the
+With `BOOST_USE_SEGMENTED_STACKS`, the default stack is a segmented stack: the
 stack of a fiber starts small and grows in segments when needed. The b2 option
 `segmented-stacks=on` defines the macro and compiles with `-fsplit-stack`; other
 builds have to do both for the library and for all code that includes its
@@ -118,10 +118,10 @@ thread.
 
 [heading Tools]
 
-* valgrind: with `BOOST_USE_VALGRIND` (b2: `valgrind=on`) `fixedsize_stack`
-  registers its stacks with valgrind, which then accepts the stack switches.
+* valgrind: with `BOOST_USE_VALGRIND` (b2: `valgrind=on`) the default fixed-size
+  stack is registered with valgrind, which then accepts the stack switches.
   Register a stack passed to the stack constructor yourself
-  (`VALGRIND_STACK_REGISTER()`). The macro changes `stack_context`.
+  (`VALGRIND_STACK_REGISTER()`). The macro changes the record of a fiber.
 * Sanitizers: the switch does not tell AddressSanitizer about the stack switches
   (`__sanitizer_start_switch_fiber()`), so it may report false positives for code
   that runs on a fiber.
@@ -133,7 +133,7 @@ thread.
   which the fibers of a thread then share, and it leaves out `vzeroupper` in code
   compiled for AVX.
 
-These macros change the switch or `stack_context`: define them for the library
-and for all code that includes its headers, or for none of it.
+These macros change the switch or the record of a fiber: define them for the
+library and for all code that includes its headers, or for none of it.
 
 [endsect]

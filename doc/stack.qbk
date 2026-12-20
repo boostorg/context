@@ -12,12 +12,13 @@ of the entry function and the state of the fiber at the top of that stack.
 
 [heading The default stack]
 
-`fiber_context( F && entry)` allocates the stack with `default_stack`:
+`fiber_context( F && entry)` allocates the default stack:
 
-* `fixedsize_stack`, a stack of 128 KiB (`stack_traits::default_size()`);
-* `segmented_stack`, a stack that grows on demand, if the library and the code
-  that includes its headers are compiled with `BOOST_USE_SEGMENTED_STACKS` (b2:
-  `segmented-stacks=on`); see
+* a fixed-size stack of 128 KiB from `std::malloc()` (on OpenBSD from `mmap()`
+  with `MAP_STACK`, which that system requires for stacks), without a guard page;
+* a segmented stack, whose first segment has at least 128 KiB and which grows on
+  demand, if the library and the code that includes its headers are compiled
+  with `BOOST_USE_SEGMENTED_STACKS` (b2: `segmented-stacks=on`); see
   [link fiber_context.features Behaviour and configuration].
 
 If the copy of the entry function does not fit on the default stack with 8 KiB
@@ -37,99 +38,45 @@ releases the memory, or does nothing for memory that lives on:
 
 A stack shorter than the minimum length is rejected with `std::length_error`
 (see [link fiber_context.fiber_context Class fiber_context]); a fiber that overflows
-its stack has undefined behaviour. A stack from `fixedsize_stack` is passed like
+its stack has undefined behaviour. A stack from `std::malloc()` is passed like
 this:
 
-    ctx::fixedsize_stack salloc{ 256 * 1024 };
-    ctx::stack_context sctx = salloc.allocate();
+    std::size_t const size = 256 * 1024;
     ctx::fiber_context f{
         entry,
-        std::span< std::byte >{ static_cast< std::byte * >( sctx.sp) - sctx.size, sctx.size },
-        [salloc, sctx]( std::span< std::byte >) mutable noexcept { salloc.deallocate( sctx); } };
+        std::span< std::byte >{ static_cast< std::byte * >( std::malloc( size) ), size },
+        []( std::span< std::byte > stack) noexcept { std::free( stack.data() ); } };
 
 A stack passed this way does not grow, also not with `BOOST_USE_SEGMENTED_STACKS`.
 
-[heading fixedsize_stack]
+[heading Migration from the stack allocators]
 
-    #include <experimental/bits/fib_fixedsize_stack.hpp>
-
-    template< typename traitsT >
-    class basic_fixedsize_stack {
-    public:
-        typedef traitsT traits_type;
-
-        basic_fixedsize_stack( std::size_t size = traits_type::default_size()) noexcept;
-
-        stack_context allocate();
-        void deallocate( stack_context & sctx) noexcept;
-    };
-
-    typedef basic_fixedsize_stack< stack_traits > fixedsize_stack;
-
-`allocate()` takes `size` bytes from `std::malloc()` (on OpenBSD from `mmap()`
-with `MAP_STACK`, which that system requires for stacks) and throws
-`std::bad_alloc` if there is no memory; `deallocate()` releases a stack that
-`allocate()` returned.
-
-[heading segmented_stack]
-
-    #include <experimental/bits/fib_segmented_stack.hpp>
-
-    template< typename traitsT >
-    class basic_segmented_stack {
-    public:
-        typedef traitsT traits_type;
-
-        basic_segmented_stack( std::size_t size = traits_type::default_size()) noexcept;
-
-        stack_context allocate();
-        void deallocate( stack_context & sctx) noexcept;
-    };
-
-    typedef basic_segmented_stack< stack_traits > segmented_stack;
-
-The header declares `segmented_stack` only with `BOOST_USE_SEGMENTED_STACKS`.
-`allocate()` takes the first segment, of at least `size` bytes, from libgcc's
-split-stack runtime, which adds segments when the fiber needs them;
-`deallocate()` releases all segments.
-
-[heading stack_context and stack_traits]
-
-    #include <experimental/bits/fib_stack_context.hpp>
-
-    struct stack_context {
-        std::size_t         size{ 0 };
-        void            *   sp{ nullptr };
-        // with BOOST_USE_SEGMENTED_STACKS: segments_ctx, the segments of a segmented_stack
-        // with BOOST_USE_VALGRIND: valgrind_stack_id, the id of the registered stack
-    };
-
-`sp` is the highest address of the stack, and the stack is the memory from
-`sp - size` up to `sp`: the stacks of all supported architectures grow downwards.
-
-    #include <experimental/bits/fib_stack_traits.hpp>
-
-    struct stack_traits {
-        static bool is_unbounded() noexcept;
-        static std::size_t page_size() noexcept;
-        static std::size_t default_size() noexcept;
-        static std::size_t minimum_size() noexcept;
-        static std::size_t maximum_size() noexcept;
-    };
+The stack allocators of earlier versions and the types they used are removed:
 
 [table
-    [[Member] [Returns]]
-    [[`is_unbounded()`] [`true` if the system sets no limit for the size of a stack
-        (POSIX: the hard limit of `RLIMIT_STACK` is infinite; always on Windows)]]
-    [[`page_size()`] [the page size]]
-    [[`default_size()`] [128 KiB]]
-    [[`minimum_size()`] [POSIX: `MINSIGSTKSZ` (with glibc 2.34 or later a call of
-        `sysconf( _SC_SIGSTKSZ)`); Windows: 8 KiB (64-bit), 4 KiB (32-bit)]]
-    [[`maximum_size()`] [POSIX: the hard limit of `RLIMIT_STACK`; requires
-        `! is_unbounded()` (checked with `assert`)]]
+    [[Removed] [Replacement]]
+    [[`fixedsize_stack salloc{ n }; stack_context sctx = salloc.allocate();` with a
+        span built from `sctx` and a deleter that calls `salloc.deallocate( sctx)`]
+        [`std::span< std::byte >{ static_cast< std::byte * >( std::malloc( n) ), n }`
+        and the deleter `[]( std::span< std::byte > s) noexcept { std::free( s.data() ); }`;
+        any other memory works the same way]]
+    [[`segmented_stack`, `default_stack`] [none: only `fiber_context( F && entry)`
+        creates the default stack, fixed-size or segmented]]
+    [[`stack_context`] [`std::span< std::byte >`: `data()` is the lowest address,
+        `sp` was `data() + size()`]]
+    [[`stack_traits::default_size()`] [the constant 128 KiB; not a public name]]
+    [[`stack_traits::minimum_size()`] [`MINSIGSTKSZ` of `<signal.h>`; the
+        constructor reports its own minimum with `std::length_error`]]
+    [[`stack_traits::page_size()`, `is_unbounded()`, `maximum_size()`]
+        [`sysconf( _SC_PAGESIZE)` or `GetSystemInfo()`; `getrlimit( RLIMIT_STACK, ...)`]]
+    [[a guard page (`protected_fixedsize_stack`)] [map the stack with one more page,
+        make the lowest page inaccessible and pass the span above it, as
+        `test/test_fiber_context_overflow.cpp` does; the deleter unmaps]]
+    [[the headers `fib_fixedsize_stack.hpp`, `fib_segmented_stack.hpp`,
+        `fib_posix_segmented_stack.hpp`, `fib_stack_context.hpp` and
+        `fib_stack_traits.hpp`] [`<experimental/fiber_context>`]]
+    [[the `stack_traits` functions of the library] [none; the library still
+        prepares new fibers]]
 ]
-
-The stack allocators do not check `size` against these limits, and
-`fiber_context` does not call `minimum_size()`: its minimum length is a constant.
 
 [endsect]
