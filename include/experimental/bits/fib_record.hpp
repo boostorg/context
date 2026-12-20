@@ -123,14 +123,20 @@ fiber_state * create_fiber_context( F && entry) {
     }
 }
 
+// The implementation-defined minimum length of a stack passed to fiber_context, in addition
+// to the record and its alignment. A constant, so that the length check is one compare, and
+// none if the size is a constant expression: stack_traits::minimum_size() calls sysconf()
+// on every call with glibc 2.34 or later.
+inline constexpr std::size_t fiber_minimum_stack_size = 8 * 1024;
+
 // fiber_context( F && entry, span< byte > stack, D && deleter). An exception leaves the
 // stack to the caller: `deleter` is neither invoked nor moved from unless its own
 // initialization throws.
 template< typename F, typename D >
 fiber_state * create_fiber_context( F && entry, std::span< std::byte > stack, D && deleter) {
     using record = fiber_context_record< std::decay_t< F >, fiber_stack_deleter< std::decay_t< D > > >;
-    // the record, its alignment, the gap below it and the smallest stack of the platform
-    if ( stack.size() < sizeof( record) + 0xff + 64 + stack_traits::minimum_size() ) {
+    // the record, its alignment, the gap below it and the minimum length
+    if ( stack.size() < sizeof( record) + 0xff + 64 + fiber_minimum_stack_size) {
         throw std::length_error{ "fiber_context: stack is too small" };
     }
     stack_context sctx;
