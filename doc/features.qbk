@@ -22,11 +22,12 @@ deleter); this runs on the stack of the successor.
 * an entry function returns an empty `fiber_context`,
 * an entry function exits with an exception.
 
-There is no cancellation: a suspended fiber is never unwound, and the objects on
-its stack are destroyed only when it is resumed and its entry function returns.
-To end a fiber early, resume it with a request to return: a flag that it checks
-(`example/fibonacci.cpp`), or `resume_with()` with a function that throws an
-exception, which the fiber catches in its entry function (see below).
+There is no cancellation: destroying a `fiber_context` does not unwind the fiber
+it represents, and the objects on the stack of a suspended fiber are destroyed
+only when it is resumed and its entry function returns. To end a fiber early,
+resume it with a request to return: a flag that it checks
+(`example/fibonacci.cpp`), or an exception that unwinds its stack (see
+[link fiber_context.features.unwinding_a_suspended_fiber Unwinding a suspended fiber]).
 
 [heading Threads]
 
@@ -54,30 +55,76 @@ function terminates the program. Pass it on with `std::exception_ptr`, or throw
 it in another fiber with `resume_with()`:
 
     struct my_exception : std::runtime_error {
-        ctx::fiber_context f;
-        my_exception( ctx::fiber_context && f_, std::string const& what) :
-            std::runtime_error{ what }, f{ std::move( f_) } {
-        }
+        using std::runtime_error::runtime_error;
     };
 
-    ctx::fiber_context f{ []( ctx::fiber_context && f) -> ctx::fiber_context {
+    ctx::fiber_context back;
+    ctx::fiber_context f{ [&back]( ctx::fiber_context && f) -> ctx::fiber_context {
         try {
             f = std::move( f).resume();
-        } catch ( my_exception & ex) {
+        } catch ( my_exception const& ex) {
             std::cout << "my_exception: " << ex.what() << '\n';
-            return std::move( ex.f);
+            return std::move( back);
         }
-        return {};
+        return std::move( f);
     } };
     f = std::move( f).resume();
-    f = std::move( f).resume_with( []( ctx::fiber_context && f) -> ctx::fiber_context {
-        throw my_exception{ std::move( f), "abc" };
+    f = std::move( f).resume_with( [&back]( ctx::fiber_context && f) -> ctx::fiber_context {
+        back = std::move( f);
+        throw my_exception{ "abc" };
     } );
 
 The function passed to `resume_with()` throws on the stack of `f`, so the
-exception leaves the `resume()` that `f` waits in. The handler returns the
-`fiber_context` of `main()`: `f` ends, and `main()` receives an empty
-`fiber_context`. The output is `my_exception: abc`.
+exception leaves the `resume()` that `f` waits in. The function first stores the
+`fiber_context` of `main()` in `back`: an exception can not hold it, because a
+thrown object must be copyable and a `fiber_context` is not. The handler returns
+it: `f` ends, and `main()` receives an empty `fiber_context`. The output is
+`my_exception: abc`.
+
+[heading Unwinding a suspended fiber]
+
+To destroy the objects on the stack of a suspended fiber without letting it go
+on, unwind it with an exception that only its entry function catches, instead of
+destroying its `fiber_context`:
+
+    struct unwind {};
+
+    struct local {
+        ~local() { std::cout << "~local\n"; }
+    };
+
+    ctx::fiber_context back;
+    ctx::fiber_context f{ [&back]( ctx::fiber_context && f) -> ctx::fiber_context {
+        try {
+            local l;
+            f = std::move( f).resume();
+        } catch ( unwind const&) {
+            return std::move( back);
+        }
+        return std::move( f);
+    } };
+    f = std::move( f).resume();
+    f = std::move( f).resume_with( [&back]( ctx::fiber_context && f) -> ctx::fiber_context {
+        back = std::move( f);
+        throw unwind{};
+    } );
+
+The exception destroys `l`, and the entry function returns the `fiber_context`
+of `main()`: `f` ends, its stack is released, and `main()` receives an empty
+`fiber_context`. The output is `~local`. This works only if
+
+* the fiber has been resumed before. An exception thrown into a prepared fiber
+  leaves it before its entry function is called and terminates the program. A
+  prepared fiber has no objects on its stack, but it ends only when its entry
+  function returns, so let that function check a flag first;
+* the thread that unwinds the fiber owns it (`can_resume()`);
+* no handler between the `resume()` that the fiber waits in and the entry
+  function catches the exception without rethrowing it, and no function in
+  between is `noexcept`;
+* the fiber does not wait in a destructor that runs during stack unwinding: an
+  exception that leaves such a destructor terminates the program;
+* the `fiber_context` represents an explicit fiber: the fiber of `main()` or of a
+  thread has no entry function that catches the exception.
 
 [heading Segmented stacks]
 
