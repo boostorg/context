@@ -54,10 +54,10 @@ int main() {
     ctx::fiber_context h{ entry, std::span< std::byte >{}, []( int) {} };
 #elif BOOST_CONTEXT_TEST_CASE == 9
     // no comparison operators
-    bool b = f == g;
+    [[maybe_unused]] bool b = f == g;
 #elif BOOST_CONTEXT_TEST_CASE == 10
     // operator bool is explicit
-    bool b = f;
+    [[maybe_unused]] bool b = f;
 #endif
     return 0;
 }
