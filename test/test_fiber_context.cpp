@@ -6,12 +6,14 @@
 
 // std::experimental::fiber_context against P0876R24 [fiber.context]
 
+#include <array>
 #include <cstddef>
 #include <cstdlib>
 #include <exception>
 #include <functional>
 #include <latch>
 #include <memory>
+#include <new>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -455,6 +457,46 @@ void test_stack_ctor() {
     std::free( short_stack.data() );
 }
 
+// an entry function of N bytes; the fiber reads the last byte of its copy
+template< std::size_t N >
+struct sized_entry {
+    std::array< std::byte, N >  data{};
+    int                     *   last;
+
+    explicit sized_entry( int * last_) noexcept :
+        last( last_) {
+    }
+
+    ctx::fiber_context operator()( ctx::fiber_context && caller) {
+        * last = std::to_integer< int >( data.back() );
+        return std::move( caller);
+    }
+};
+
+// C15: the constructor without a stack throws std::bad_alloc if entry_copy does not fit on
+// the default stack (128 KiB); an entry function of 64 KiB fits
+void test_default_stack_length() {
+    int last = 0;
+    {
+        auto const entry = std::make_unique< sized_entry< 64 * 1024 > >( & last);
+        entry->data.back() = std::byte{ 42 };
+        ctx::fiber_context f{ * entry };
+        f = std::move( f).resume();
+        CHECK( f.empty() );
+    }
+    CHECK_EQUAL( 42, last);
+
+    bool bad_alloc = false;
+    try {
+        auto const entry = std::make_unique< sized_entry< 256 * 1024 > >( & last);
+        ctx::fiber_context f{ * entry };
+        f = std::move( f).resume();
+    } catch ( std::bad_alloc const&) {
+        bad_alloc = true;
+    }
+    CHECK( bad_alloc);
+}
+
 // an entry function whose copy constructor throws
 struct throwing_copy {
     throwing_copy() = default;
@@ -735,6 +777,7 @@ int main() {
     test_resume_with_exception();
     test_reentrant_resume_with();
     test_stack_ctor();
+    test_default_stack_length();
     test_throwing_copy();
     test_can_resume();
 #if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
