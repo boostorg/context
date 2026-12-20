@@ -9,11 +9,15 @@
 
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <functional>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -21,7 +25,7 @@
 
 #include "check.hpp"
 
-#include <experimental/bits/fib_fiber.hpp>
+#include <experimental/fiber_context>
 #include <experimental/bits/fib_config.hpp>
 
 #ifdef _WIN32
@@ -35,7 +39,7 @@ std::string value2;
 double value3 = 0.;
 
 struct X {
-    ctx::fiber foo( ctx::fiber && f, int i) {
+    ctx::fiber_context foo( ctx::fiber_context && f, int i) {
         value1 = i;
         return std::move( f);
     }
@@ -94,8 +98,8 @@ public:
 };
 
 struct my_exception : public std::runtime_error {
-    ctx::fiber   f;
-    my_exception( ctx::fiber && f_, char const* what) :
+    ctx::fiber_context   f;
+    my_exception( ctx::fiber_context && f_, char const* what) :
         std::runtime_error( what),
         f{ std::move( f_) } {
     }
@@ -105,8 +109,8 @@ void test_move() {
     value1 = 0;
     int i = 1;
     CHECK_EQUAL( 0, value1);
-    ctx::fiber f1{
-        [&i](ctx::fiber && f) {
+    ctx::fiber_context f1{
+        [&i](ctx::fiber_context && f) {
             value1 = i;
             f = std::move( f).resume();
             value1 = i;
@@ -115,7 +119,7 @@ void test_move() {
     f1 = std::move( f1).resume();
     CHECK_EQUAL( 1, value1);
     CHECK( f1);
-    ctx::fiber f2;
+    ctx::fiber_context f2;
     CHECK( ! f2);
     f2 = std::move( f1);
     CHECK( ! f1);
@@ -130,7 +134,7 @@ void test_move() {
 void test_bind() {
     value1 = 0;
     X x;
-    ctx::fiber f{ std::bind( & X::foo, x, std::placeholders::_1, 7) };
+    ctx::fiber_context f{ std::bind( & X::foo, x, std::placeholders::_1, 7) };
     f = std::move( f).resume();
     CHECK_EQUAL( 7, value1);
 }
@@ -138,8 +142,8 @@ void test_bind() {
 void test_exception() {
     {
         const char * what = "hello world";
-        ctx::fiber f{
-            [&what](ctx::fiber && f) {
+        ctx::fiber_context f{
+            [&what](ctx::fiber_context && f) {
                 try {
                     throw std::runtime_error( what);
                 } catch ( std::runtime_error const& e) {
@@ -156,8 +160,8 @@ void test_exception() {
 void test_fp() {
     value3 = 0.;
     double d = 7.13;
-    ctx::fiber f{
-        [&d]( ctx::fiber && f) {
+    ctx::fiber_context f{
+        [&d]( ctx::fiber_context && f) {
             d += 3.45;
             value3 = d;
             return std::move( f);
@@ -170,10 +174,10 @@ void test_fp() {
 void test_stacked() {
     value1 = 0;
     value3 = 0.;
-    ctx::fiber f{
-        [](ctx::fiber && f) {
-            ctx::fiber f1{
-                [](ctx::fiber && f) {
+    ctx::fiber_context f{
+        [](ctx::fiber_context && f) {
+            ctx::fiber_context f1{
+                [](ctx::fiber_context && f) {
                     value1 = 3;
                     return std::move( f);
                 }};
@@ -187,19 +191,18 @@ void test_stacked() {
     CHECK( ! f);
 }
 
-void test_prealloc() {
+void test_stack_ctor() {
     value1 = 0;
-    ctx::default_stack alloc;
-    ctx::stack_context sctx( alloc.allocate() );
-    void * sp = static_cast< char * >( sctx.sp) - 10;
-    std::size_t size = sctx.size - 10;
+    ctx::fixedsize_stack alloc;
+    ctx::stack_context sctx = alloc.allocate();
     int i = 7;
-    ctx::fiber f{
-        std::allocator_arg, ctx::preallocated( sp, size, sctx), alloc,
-        [&i]( ctx::fiber && f) {
+    ctx::fiber_context f{
+        [&i]( ctx::fiber_context && f) {
             value1 = i;
             return std::move( f);
-        }};
+        },
+        std::span< std::byte >{ static_cast< std::byte * >( sctx.sp) - sctx.size, sctx.size },
+        [alloc,sctx]( std::span< std::byte >) mutable noexcept { alloc.deallocate( sctx); } };
     f = std::move( f).resume();
     CHECK_EQUAL( 7, value1);
     CHECK( ! f);
@@ -208,8 +211,9 @@ void test_prealloc() {
 void test_ontop() {
     {
         int i = 3;
-        ctx::fiber f{ [&i](ctx::fiber && f) {
-                    for (;;) {
+        bool stop = false;
+        ctx::fiber_context f{ [&i,&stop](ctx::fiber_context && f) {
+                    while ( ! stop) {
                         i *= 10;
                         f = std::move( f).resume();
                     }
@@ -217,24 +221,27 @@ void test_ontop() {
                 }};
         f = std::move( f).resume();
         // Pass fn by reference to see if the types are properly decayed.
-        auto fn = [&i](ctx::fiber && f){
+        auto fn = [&i](ctx::fiber_context && f){
                    i -= 10;
                    return std::move( f);
         };
         f = std::move( f).resume_with(fn);
         CHECK( f);
         CHECK_EQUAL( i, 200);
+        stop = true;
+        f = std::move( f).resume();
+        CHECK( ! f);
     }
     {
-        ctx::fiber f1;
-        ctx::fiber f{ [&f1](ctx::fiber && f) {
+        ctx::fiber_context f1;
+        ctx::fiber_context f{ [&f1](ctx::fiber_context && f) {
                     f = std::move( f).resume();
                     CHECK( ! f);
                     return std::move( f1);
                 }};
         f = std::move( f).resume();
         f = std::move( f).resume_with(
-               [&f1](ctx::fiber && f){
+               [&f1](ctx::fiber_context && f){
                    f1 = std::move( f);
                    return std::move( f);
                });
@@ -249,7 +256,7 @@ struct move_only_ontop {
     move_only_ontop( move_only_ontop &&) = default;
     move_only_ontop( move_only_ontop const&) = delete;
 
-    ctx::fiber operator()( ctx::fiber && f) {
+    ctx::fiber_context operator()( ctx::fiber_context && f) {
         value = * p;
         return std::move( f);
     }
@@ -258,7 +265,7 @@ struct move_only_ontop {
 // a callable that can only be moved
 void test_ontop_move_only() {
     int value = 0;
-    ctx::fiber f{ [](ctx::fiber && f) {
+    ctx::fiber_context f{ [](ctx::fiber_context && f) {
                 f = std::move( f).resume();
                 return std::move( f);
             }};
@@ -269,33 +276,11 @@ void test_ontop_move_only() {
     CHECK_EQUAL( value, 7);
 }
 
-void test_compare() {
-    auto fn = [](ctx::fiber && f) { return std::move( f); };
-    ctx::fiber e1, e2;
-    CHECK( e1 == e2);
-    CHECK( ! ( e1 != e2) );
-    CHECK( ! ( e1 < e2) );
-    CHECK( ! ( e1 > e2) );
-    CHECK( e1 <= e2);
-    CHECK( e1 >= e2);
-    ctx::fiber f1{ fn }, f2{ fn };
-    CHECK( f1 == f1);
-    CHECK( f1 != f2);
-    CHECK( ! ( f1 == f2) );
-    CHECK( f1 != e1);
-    CHECK( ( f1 < f2) != ( f2 < f1) );
-    CHECK( ( f1 < f2) == ( f2 > f1) );
-    CHECK( ( f1 <= f2) == ! ( f2 < f1) );
-    CHECK( ( f1 >= f2) == ! ( f1 < f2) );
-    CHECK( f1 <= f1);
-    CHECK( f1 >= f1);
-}
-
 void test_ontop_exception() {
     value1 = 0;
     value2 = "";
     int uncaught = -1;
-    ctx::fiber f{ [&uncaught](ctx::fiber && f){
+    ctx::fiber_context f{ [&uncaught](ctx::fiber_context && f){
             for (;;) {
                 value1 = 3;
                 try {
@@ -312,7 +297,7 @@ void test_ontop_exception() {
     CHECK_EQUAL( 3, value1);
     const char * what = "hello world";
     f = std::move( f).resume_with(
-       [what](ctx::fiber && f){
+       [what](ctx::fiber_context && f){
             throw my_exception( std::move( f), what);
             return std::move( f);
        });
@@ -324,21 +309,23 @@ void test_ontop_exception() {
 void test_termination1() {
     {
         value1 = 0;
-        ctx::fiber f{
-            [](ctx::fiber && f){
+        ctx::fiber_context f{
+            [](ctx::fiber_context && f){
                 Y y;
                 f = std::move( f).resume();
                 return std::move(f);
             }};
         f = std::move( f).resume();
         CHECK_EQUAL( 3, value1);
+        f = std::move( f).resume();
+        CHECK( ! f);
     }
     CHECK_EQUAL( 7, value1);
     {
         value1 = 0;
         CHECK_EQUAL( 0, value1);
-        ctx::fiber f{
-            [](ctx::fiber && f) {
+        ctx::fiber_context f{
+            [](ctx::fiber_context && f) {
                 value1 = 3;
                 return std::move( f);
             }};
@@ -350,8 +337,8 @@ void test_termination1() {
         value1 = 0;
         CHECK_EQUAL( 0, value1);
         int i = 3;
-        ctx::fiber f{
-            [&i](ctx::fiber && f){
+        ctx::fiber_context f{
+            [&i](ctx::fiber_context && f){
                 value1 = i;
                 f = std::move( f).resume();
                 value1 = i;
@@ -372,8 +359,8 @@ void test_termination2() {
     {
         value1 = 0;
         value3 = 0.0;
-        ctx::fiber f{
-            [](ctx::fiber && f){
+        ctx::fiber_context f{
+            [](ctx::fiber_context && f){
                 Y y;
                 value1 = 3;
                 value3 = 4.;
@@ -389,14 +376,16 @@ void test_termination2() {
         CHECK_EQUAL( 3, value1);
         CHECK_EQUAL( 4., value3);
         f = std::move( f).resume();
+        f = std::move( f).resume();
+        CHECK( ! f);
     }
     CHECK_EQUAL( 7, value1);
     CHECK_EQUAL( 8., value3);
 }
 
 void test_sscanf() {
-    ctx::fiber{
-		[]( ctx::fiber && f) {
+    ctx::fiber_context{
+		[]( ctx::fiber_context && f) {
 			{
 				double n1 = 0;
 				double n2 = 0;
@@ -425,8 +414,8 @@ void test_sscanf() {
 }
 
 void test_snprintf() {
-    ctx::fiber{
-		[]( ctx::fiber && f) {
+    ctx::fiber_context{
+		[]( ctx::fiber_context && f) {
             {
                 const char *fmt = "sqrt(2) = %f";
                 char buf[19];
@@ -447,8 +436,8 @@ void test_snprintf() {
 
 #ifdef _WIN32
 void test_bug12215() {
-        ctx::fiber{
-            [](ctx::fiber && f) {
+        ctx::fiber_context{
+            [](ctx::fiber_context && f) {
                 char buffer[MAX_PATH];
                 GetModuleFileName( nullptr, buffer, MAX_PATH);
                 return std::move( f);
@@ -456,110 +445,40 @@ void test_bug12215() {
 }
 #endif
 
-void test_goodcatch() {
-    value1 = 0;
-    value3 = 0.0;
-    {
-        ctx::fiber f{
-            []( ctx::fiber && f) {
-                Y y;
-                value3 = 2.;
-                f = std::move( f).resume();
-                try {
-                    value3 = 3.;
-                    f = std::move( f).resume();
-                } catch ( std::experimental::detail::forced_unwind const&) {
-                    value3 = 4.;
-                    throw;
-                } catch (...) {
-                    value3 = 5.;
-                }
-                value3 = 6.;
-                return std::move( f);
-            }};
-        CHECK_EQUAL( 0, value1);
-        CHECK_EQUAL( 0., value3);
+// resumes a fiber in the destructor, while an exception unwinds the scope
+struct count_and_resume {
+    ctx::fiber_context  &   f;
+    int                 &   count;
+
+    ~count_and_resume() {
+        count = std::uncaught_exceptions();
         f = std::move( f).resume();
-        CHECK_EQUAL( 3, value1);
-        CHECK_EQUAL( 2., value3);
-        f = std::move( f).resume();
-        CHECK_EQUAL( 3, value1);
-        CHECK_EQUAL( 3., value3);
-    }
-    CHECK_EQUAL( 7, value1);
-    CHECK_EQUAL( 4., value3);
-}
-
-void test_badcatch() {
-#if 0
-    value1 = 0;
-    value3 = 0.;
-    {
-        ctx::fiber f{
-            []( ctx::fiber && f) {
-                Y y;
-                try {
-                    value3 = 3.;
-                    f = std::move( f).resume();
-                } catch (...) {
-                    value3 = 5.;
-                }
-                return std::move( f);
-            }};
-        CHECK_EQUAL( 0, value1);
-        CHECK_EQUAL( 0., value3);
-        f = std::move( f).resume();
-        CHECK_EQUAL( 3, value1);
-        CHECK_EQUAL( 3., value3);
-        // the destruction of ctx here will cause a forced_unwind to be thrown that is not caught
-        // in fn19.  That will trigger the "not caught" assertion in ~forced_unwind.  Getting that
-        // assertion to propagate back here cleanly is non-trivial, and there seems to not be a good
-        // way to hook directly into the assertion when it happens on an alternate stack.
-        std::move( f);
-    }
-    CHECK_EQUAL( 7, value1);
-    CHECK_EQUAL( 4., value3);
-#endif
-}
-
-void test_uncaught_exceptions() {
-    int i = 42;
-    {
-        ctx::fiber f{
-            [&i](ctx::fiber && f ) {
-                struct scope_test {
-                    int &i_;
-                    scope_test( int &i) :
-                        i_(i) {
-                    }
-                    ~scope_test() {
-                        i_ = std::uncaught_exceptions();
-                    }
-                };
-                scope_test scope( i);
-                return std::move( f).resume();
-        }};
-        f = std::move(f).resume();
-    }
-    CHECK_EQUAL( i, 1);
-}
-
-static int stacks_allocated = 0;
-static int stacks_deallocated = 0;
-
-struct counting_stack {
-    ctx::fixedsize_stack    salloc;
-
-    ctx::stack_context allocate() {
-        ++stacks_allocated;
-        return salloc.allocate();
-    }
-
-    void deallocate( ctx::stack_context & sctx) noexcept {
-        ++stacks_deallocated;
-        salloc.deallocate( sctx);
     }
 };
+
+// with libstdc++ and libc++abi, each fiber has an exception state of its own: the fiber
+// does not count the exception that unwinds the scope that resumed it
+void test_uncaught_exceptions() {
+    int in_fiber = 42;
+    int in_main = 42;
+    ctx::fiber_context f{
+        [&in_fiber](ctx::fiber_context && m) {
+            in_fiber = std::uncaught_exceptions();
+            return std::move( m);
+        }};
+    try {
+        count_and_resume r{ f, in_main };
+        throw std::runtime_error( "unwinding");
+    } catch ( std::runtime_error const&) {
+    }
+    CHECK( ! f);
+    CHECK_EQUAL( in_main, 1);
+#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
+    CHECK_EQUAL( in_fiber, 0);
+#else
+    CHECK_EQUAL( in_fiber, 1);
+#endif
+}
 
 struct throwing_copy {
     throwing_copy() = default;
@@ -567,54 +486,73 @@ struct throwing_copy {
         throw std::runtime_error("copy");
     }
 
-    ctx::fiber operator()( ctx::fiber && f) {
+    ctx::fiber_context operator()( ctx::fiber_context && f) {
         return std::move( f);
     }
 };
 
-// the copy of the context-function throws: the constructor passes the exception on and
-// gives the stack back
+// a deleter that counts its calls and records whether it was moved from
+struct flag_deleter {
+    int     *   calls;
+    bool        moved_from{ false };
+
+    explicit flag_deleter( int * calls_) :
+        calls( calls_) {
+    }
+
+    flag_deleter( flag_deleter && other) noexcept :
+        calls( other.calls) {
+        other.moved_from = true;
+    }
+
+    void operator()( std::span< std::byte >) noexcept {
+        ++ * calls;
+    }
+};
+
+// the copy of the entry function throws: the constructors pass the exception on, the
+// constructor with a stack leaves the stack and the deleter to the caller
 void test_throwing_copy() {
-    stacks_allocated = stacks_deallocated = 0;
-    counting_stack salloc;
     throwing_copy fn;
     bool thrown = false;
     try {
-        ctx::fiber f{ std::allocator_arg, salloc, fn };
+        ctx::fiber_context f{ fn };
     } catch ( std::runtime_error const&) {
         thrown = true;
     }
     CHECK( thrown);
-    CHECK_EQUAL( stacks_allocated, 1);
-    CHECK_EQUAL( stacks_deallocated, 1);
 
+    std::size_t const size = 64 * 1024;
+    void * const stack = std::malloc( size);
+    int calls = 0;
+    flag_deleter d{ & calls };
     thrown = false;
     try {
-        ctx::stack_context sctx = salloc.allocate();
-        ctx::fiber f{ std::allocator_arg, ctx::preallocated( sctx.sp, sctx.size, sctx), salloc, fn };
+        ctx::fiber_context f{ fn, std::span< std::byte >{ static_cast< std::byte * >( stack), size }, std::move( d) };
     } catch ( std::runtime_error const&) {
         thrown = true;
     }
     CHECK( thrown);
-    CHECK_EQUAL( stacks_allocated, 2);
-    CHECK_EQUAL( stacks_deallocated, 2);
+    CHECK_EQUAL( calls, 0);
+    CHECK( ! d.moved_from);
+    std::free( stack);
 }
 
 #if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
 struct resume_in_destructor {
-    ctx::fiber  &   f;
+    ctx::fiber_context  &   f;
 
     ~resume_in_destructor() {
         f = std::move( f).resume();
     }
 };
 
-[[gnu::noinline]] void throw_int( ctx::fiber & f) {
+[[gnu::noinline]] void throw_int( ctx::fiber_context & f) {
     resume_in_destructor r{ f };
     throw 1;
 }
 
-[[gnu::noinline]] void throw_double( ctx::fiber & f) {
+[[gnu::noinline]] void throw_double( ctx::fiber_context & f) {
     resume_in_destructor r{ f };
     throw 1.5;
 }
@@ -623,7 +561,7 @@ struct resume_in_destructor {
 // are resumed in the order they were suspended in: each goes on with its own exception
 void test_switch_in_cleanups() {
     bool a_caught = false, b_caught = false;
-    ctx::fiber a{ [&a_caught](ctx::fiber && m) {
+    ctx::fiber_context a{ [&a_caught](ctx::fiber_context && m) {
                 try {
                     throw_int( m);
                 } catch ( int) {
@@ -632,7 +570,7 @@ void test_switch_in_cleanups() {
                 }
                 return std::move( m);
             }};
-    ctx::fiber b{ [&b_caught](ctx::fiber && m) {
+    ctx::fiber_context b{ [&b_caught](ctx::fiber_context && m) {
                 try {
                     throw_double( m);
                 } catch ( double) {
@@ -655,83 +593,6 @@ void test_switch_in_cleanups() {
     CHECK( b_caught);
 }
 
-// with libstdc++ and libc++abi, each fiber has an exception state of its own
-void test_uncaught_exceptions_unwinding() {
-    struct scope_test {
-        int &i_;
-        scope_test( int &i) :
-            i_(i) {
-        }
-        ~scope_test() {
-            i_ = std::uncaught_exceptions();
-        }
-    };
-    int i = 42;
-    int j = 42;
-    try {
-        scope_test outer( j);
-        ctx::fiber f{
-            [&i](ctx::fiber && f ) {
-                scope_test scope( i);
-                return std::move( f).resume();
-        }};
-        f = std::move(f).resume();
-        // ~fiber() unwinds the fiber while this exception is in flight
-        throw std::runtime_error("unwinding");
-    } catch ( std::runtime_error const&) {
-    }
-    // the fiber counts only its forced_unwind
-    CHECK_EQUAL( i, 1);
-    // the runtime_error is counted again after the fiber is destroyed
-    CHECK_EQUAL( j, 1);
-}
-
-// a fiber that switches while an exception unwinds it takes its exception state along
-// when another thread resumes it
-void test_uncaught_exceptions_other_thread() {
-    struct suspend_test {
-        ctx::fiber &f_;
-        int &before_;
-        int &after_;
-        suspend_test( ctx::fiber &f, int &before, int &after) :
-            f_(f), before_(before), after_(after) {
-        }
-        ~suspend_test() {
-            before_ = std::uncaught_exceptions();
-            f_ = std::move( f_).resume();
-            after_ = std::uncaught_exceptions();
-        }
-    };
-    int before = 42;
-    int after = 42;
-    int in_thread = 42;
-    bool caught = false;
-    ctx::fiber f{
-        [&before,&after,&caught](ctx::fiber && f ) {
-            try {
-                suspend_test suspend( f, before, after);
-                throw std::runtime_error("unwinding");
-            } catch ( std::runtime_error const&) {
-                caught = true;
-            }
-            return std::move( f);
-    }};
-    f = std::move(f).resume();
-    // the exception that unwinds the suspended fiber is not counted in this thread
-    CHECK_EQUAL( std::uncaught_exceptions(), 0);
-    std::thread t{ [&f,&in_thread]() {
-        f = std::move(f).resume();
-        in_thread = std::uncaught_exceptions();
-    }};
-    t.join();
-    CHECK( ! f);
-    CHECK_EQUAL( before, 1);
-    // counted in the exception state of the thread that resumed the fiber
-    CHECK_EQUAL( after, 1);
-    CHECK( caught);
-    CHECK_EQUAL( in_thread, 0);
-    CHECK_EQUAL( std::uncaught_exceptions(), 0);
-}
 #endif
 
 #if defined(BOOST_USE_SEGMENTED_STACKS)
@@ -787,16 +648,17 @@ struct segmented_frame {
 // that resumed it
 void test_segmented_stack() {
     split_stack const main_state = split_stack::get();
-    auto fn = []( int & sum, int n, ctx::stack_context const& sctx) {
-        return [&sum,n,&sctx]( ctx::fiber && m) {
-            // starts on the first segment of its stack, with its guard
+    auto fn = []( int & sum, int n, split_stack const& main_state) {
+        return [&sum,n,&main_state]( ctx::fiber_context && m) {
+            // starts on the first segment of a segmented stack of its own, with its guard
             split_stack const start = split_stack::get();
-            CHECK( start.segments == sctx.segments_ctx[ 0]);
-            CHECK( start.guard == sctx.segments_ctx[ 3]);
-            sum = segmented_recursion( n, [&m,&sctx]{
+            CHECK( start.segments != main_state.segments);
+            CHECK( nullptr != start.guard);
+            CHECK( start.guard != main_state.guard);
+            sum = segmented_recursion( n, [&m,&start]{
                 split_stack const state = split_stack::get();
-                CHECK( state.segments == sctx.segments_ctx[ 0]);
-                CHECK( state.current != sctx.segments_ctx[ 0]);
+                CHECK( state.segments == start.segments);
+                CHECK( state.current != start.current);
                 m = std::move( m).resume();
                 CHECK( split_stack::get() == state);
                 // grows on from the segment it was suspended on
@@ -805,15 +667,10 @@ void test_segmented_stack() {
             return std::move( m);
         };
     };
-    ctx::segmented_stack salloc( 16 * 1024);
-    ctx::stack_context sctx1 = salloc.allocate();
-    ctx::stack_context sctx2 = salloc.allocate();
     int sum1 = 0;
     int sum2 = 0;
-    ctx::fiber f1{ std::allocator_arg, ctx::preallocated( sctx1.sp, sctx1.size, sctx1), salloc,
-                   fn( sum1, 64, sctx1) };
-    ctx::fiber f2{ std::allocator_arg, ctx::preallocated( sctx2.sp, sctx2.size, sctx2), salloc,
-                   fn( sum2, 96, sctx2) };
+    ctx::fiber_context f1{ fn( sum1, 96, main_state) };
+    ctx::fiber_context f2{ fn( sum2, 128, main_state) };
     f1 = std::move( f1).resume();
     CHECK( split_stack::get() == main_state);
     f2 = std::move( f2).resume();
@@ -822,8 +679,8 @@ void test_segmented_stack() {
     f2 = std::move( f2).resume();
     CHECK( ! f1);
     CHECK( ! f2);
-    CHECK_EQUAL( sum1, 64 * 65 / 2);
-    CHECK_EQUAL( sum2, 96 * 97 / 2);
+    CHECK_EQUAL( sum1, 96 * 97 / 2);
+    CHECK_EQUAL( sum2, 128 * 129 / 2);
     CHECK( split_stack::get() == main_state);
 }
 
@@ -833,14 +690,14 @@ void test_segmented_stack_resume_with() {
     split_stack const main_state = split_stack::get();
     void * segments = nullptr;
     int sum = 0;
-    ctx::fiber f{ std::allocator_arg, ctx::segmented_stack( 16 * 1024),
-        [&segments]( ctx::fiber && m) {
+    ctx::fiber_context f{
+        [&segments]( ctx::fiber_context && m) {
             segments = split_stack::get().segments;
             m = std::move( m).resume();
             return std::move( m);
         }};
     f = std::move( f).resume();
-    f = std::move( f).resume_with( [&segments,&sum]( ctx::fiber && m) {
+    f = std::move( f).resume_with( [&segments,&sum]( ctx::fiber_context && m) {
         CHECK( split_stack::get().segments == segments);
         sum = segmented_recursion( 64, []{});
         return std::move( m);
@@ -851,26 +708,13 @@ void test_segmented_stack_resume_with() {
     CHECK( split_stack::get() == main_state);
 }
 
-// a fiber suspended on a later segment of its stack is unwound, and an exception
-// crosses segments
-void test_segmented_stack_unwind() {
+// an exception crosses segments
+void test_segmented_stack_exception() {
     split_stack const main_state = split_stack::get();
     segmented_frames = 0;
-    {
-        ctx::fiber f{ std::allocator_arg, ctx::segmented_stack( 16 * 1024),
-            []( ctx::fiber && m) {
-                segmented_recursion( 64, [&m]{ m = std::move( m).resume(); });
-                return std::move( m);
-            }};
-        f = std::move( f).resume();
-        CHECK( f);
-    }
-    CHECK_EQUAL( segmented_frames, 65);
-    CHECK( split_stack::get() == main_state);
-    segmented_frames = 0;
     bool caught = false;
-    ctx::fiber{ std::allocator_arg, ctx::segmented_stack( 16 * 1024),
-        [&caught]( ctx::fiber && m) {
+    ctx::fiber_context{
+        [&caught]( ctx::fiber_context && m) {
             try {
                 segmented_recursion( 64, []{ throw std::runtime_error( "bottom"); });
             } catch ( std::runtime_error const&) {
@@ -883,23 +727,25 @@ void test_segmented_stack_unwind() {
     CHECK( split_stack::get() == main_state);
 }
 
-// a fiber suspended on a later segment of its stack is finished by another thread
+// a prepared fiber is resumed by another thread, which owns it then; suspended on a later
+// segment of its stack it is finished by that thread
 void test_segmented_stack_other_thread() {
     int sum = 0;
-    ctx::fiber f{ std::allocator_arg, ctx::segmented_stack( 16 * 1024),
-        [&sum]( ctx::fiber && m) {
+    ctx::fiber_context f{
+        [&sum]( ctx::fiber_context && m) {
             sum = segmented_recursion( 64, [&m]{
                 split_stack const state = split_stack::get();
                 m = std::move( m).resume();
                 CHECK( split_stack::get() == state);
-                // resumed by the other thread, grows on in that thread
+                // grows on from the segment it was suspended on
                 CHECK_EQUAL( segmented_recursion( 32, []{}), 32 * 33 / 2);
             });
             return std::move( m);
         }};
-    f = std::move( f).resume();
     std::thread t{ [&f]() {
         split_stack const thread_state = split_stack::get();
+        f = std::move( f).resume();
+        CHECK( split_stack::get() == thread_state);
         f = std::move( f).resume();
         CHECK( split_stack::get() == thread_state);
     }};
@@ -908,17 +754,20 @@ void test_segmented_stack_other_thread() {
     CHECK_EQUAL( sum, 64 * 65 / 2);
 }
 
-// a fiber with another stack allocator runs without the stack checks of -fsplit-stack:
-// its stack does not grow
+// a fiber on a stack passed to the constructor runs without the stack checks of
+// -fsplit-stack: its stack does not grow
 void test_segmented_stack_fixedsize() {
     split_stack const main_state = split_stack::get();
     int sentinel = 0;
     void * guard = & sentinel;
-    ctx::fiber{ std::allocator_arg, ctx::fixedsize_stack(),
-        [&guard]( ctx::fiber && m) {
+    std::size_t const size = 256 * 1024;
+    ctx::fiber_context{
+        [&guard]( ctx::fiber_context && m) {
             guard = split_stack::get().guard;
             return std::move( m);
-        }}.resume();
+        },
+        std::span< std::byte >{ static_cast< std::byte * >( std::malloc( size) ), size },
+        []( std::span< std::byte > stack) noexcept { std::free( stack.data() ); } }.resume();
     CHECK( nullptr == guard);
     CHECK( split_stack::get() == main_state);
 }
@@ -931,10 +780,9 @@ int main()
     test_exception();
     test_fp();
     test_stacked();
-    test_prealloc();
+    test_stack_ctor();
     test_ontop();
     test_ontop_move_only();
-    test_compare();
     test_ontop_exception();
     test_termination1();
     test_termination2();
@@ -943,19 +791,15 @@ int main()
 #ifdef _WIN32
     test_bug12215();
 #endif
-    test_goodcatch();
-    test_badcatch();
     test_uncaught_exceptions();
     test_throwing_copy();
 #if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
     test_switch_in_cleanups();
-    test_uncaught_exceptions_unwinding();
-    test_uncaught_exceptions_other_thread();
 #endif
 #if defined(BOOST_USE_SEGMENTED_STACKS)
     test_segmented_stack();
     test_segmented_stack_resume_with();
-    test_segmented_stack_unwind();
+    test_segmented_stack_exception();
     test_segmented_stack_other_thread();
     test_segmented_stack_fixedsize();
 #endif
