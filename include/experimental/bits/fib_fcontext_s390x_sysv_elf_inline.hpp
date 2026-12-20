@@ -42,8 +42,8 @@
 // ontop_fcontext() resumes like jump_fcontext() and passes `fn` along in r4. The resumed
 // context calls `fn` itself directly behind its asm statement and returns the result in
 // place of the transfer_t it was resumed with. `fn` thus runs on the target stack as an
-// ordinary call from compiler generated code: an exception it throws (resume_with(),
-// forced_unwind of ~fiber()) unwinds through the call frames of the target, and the asm
+// ordinary call from compiler generated code: an exception it throws (resume_with())
+// unwinds through the call frames of the target, and the asm
 // statements need no unwind information. A debugger or profiler that interrupts the
 // context inside the few instructions of the asm statement can not unwind it.
 

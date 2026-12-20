@@ -69,9 +69,9 @@ extern "C" __cxa_eh_globals * __cxa_get_globals();
 // the switch: it saves the state of the fiber that is suspended and leaves an
 // empty state to the fiber that is resumed. So when the suspended fiber is
 // resumed, or unwound by an exception that a function executed on top of it
-// throws (forced_unwind, resume_with()), the state holds only what happened
-// since; the destructor adds the saved state to it. While the state is empty,
-// both only test it.
+// throws (resume_with()), the state holds only what happened since; the
+// destructor adds the saved state to it. While the state is empty, both only
+// test it.
 class manage_exception_state {
 public:
     manage_exception_state() noexcept :
