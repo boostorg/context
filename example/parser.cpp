@@ -11,7 +11,7 @@
 #include <iostream>
 #include <sstream>
 
-#include <experimental/bits/fib_fiber.hpp>
+#include <experimental/fiber_context>
 
 namespace ctx = std::experimental;
 
@@ -97,7 +97,7 @@ int main() {
         char c;
         bool done = false;
         // execute parser in new execution context
-        ctx::fiber source{[&is,&c,&done](ctx::fiber && sink){
+        ctx::fiber_context source{[&is,&c,&done](ctx::fiber_context && sink){
             // create parser with callback function
             Parser p( is,
                       [&sink,&c](char c_){

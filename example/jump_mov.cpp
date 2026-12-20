@@ -4,10 +4,12 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
+#include <cstddef>
 #include <cstdlib>
 #include <iostream>
+#include <span>
 
-#include <experimental/bits/fib_fiber.hpp>
+#include <experimental/fiber_context>
 
 namespace ctx = std::experimental;
 
@@ -40,15 +42,19 @@ public:
 
 int main() {
     moveable data{ 1 };
-    ctx::fiber f{ std::allocator_arg, ctx::fixedsize_stack{},
-                     [&data](ctx::fiber && f){
+    ctx::fixedsize_stack alloc;
+    ctx::stack_context sctx = alloc.allocate();
+    ctx::fiber_context f{
+                     [&data](ctx::fiber_context && f){
                         std::cout << "entered first time: " << data.value << std::endl;
                         data = std::move( moveable{ 3 });
                         f = std::move( f).resume();
                         std::cout << "entered second time: " << data.value << std::endl;
                         data = std::move( moveable{});
                         return std::move( f);
-                     }};
+                     },
+                     std::span< std::byte >{ static_cast< std::byte * >( sctx.sp) - sctx.size, sctx.size },
+                     [alloc,sctx]( std::span< std::byte >) mutable noexcept { alloc.deallocate( sctx); } };
     f = std::move( f).resume();
     std::cout << "returned first time: " << data.value << std::endl;
     data.value = 5;

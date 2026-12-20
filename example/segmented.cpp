@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <iostream>
 
-#include <experimental/bits/fib_fiber.hpp>
+#include <experimental/fiber_context>
 
 namespace ctx = std::experimental;
 
@@ -36,8 +36,8 @@ int main() {
     std::cout << "initial stack size = " << ctx::fixedsize_stack::traits_type::default_size() / 1024 << "kB" << std::endl;
     std::cout << "application might fail" << std::endl;
 #endif
-    ctx::fiber{
-        [count](ctx::fiber && f){
+    ctx::fiber_context{
+        [count](ctx::fiber_context && f){
             bar( count);
             return std::move( f);
         }}.resume();

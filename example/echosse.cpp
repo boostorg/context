@@ -9,7 +9,7 @@
 #include <iostream>
 #include <emmintrin.h>
 
-#include <experimental/bits/fib_fiber.hpp>
+#include <experimental/fiber_context>
 
 namespace ctx = std::experimental;
 
@@ -27,9 +27,10 @@ void echoSSE( int i) {
 
 int main( int argc, char * argv[]) {
     int i = 0;
-    ctx::fiber f{
-        [&i](ctx::fiber && f) {
-            for (;;) {
+    bool stop = false;
+    ctx::fiber_context f{
+        [&i,&stop](ctx::fiber_context && f) {
+            while ( ! stop) {
                 std::cout << i;
                 echoSSE( i);
                 std::cout << " ";
@@ -40,6 +41,8 @@ int main( int argc, char * argv[]) {
     for (; i < 11; ++i) {
         f = std::move( f).resume();
     }
+    stop = true;
+    f = std::move( f).resume();
     std::cout << "\nmain: done" << std::endl;
     return EXIT_SUCCESS;
 }

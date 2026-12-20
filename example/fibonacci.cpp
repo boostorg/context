@@ -7,17 +7,18 @@
 #include <cstdlib>
 #include <iostream>
 
-#include <experimental/bits/fib_fiber.hpp>
+#include <experimental/fiber_context>
 
 namespace ctx = std::experimental;
 
 int main() {
     int a;
-    ctx::fiber f{
-        [&a](ctx::fiber && f){
+    bool stop = false;
+    ctx::fiber_context f{
+        [&a,&stop](ctx::fiber_context && f){
             a=0;
             int b=1;
-            for(;;){
+            while ( ! stop){
                 f = std::move( f).resume();
                 int next=a+b;
                 a=b;
@@ -30,6 +31,8 @@ int main() {
         std::cout << a << " ";
     }
     std::cout << std::endl;
+    stop = true;
+    f = std::move( f).resume();
     std::cout << "main: done" << std::endl;
     return EXIT_SUCCESS;
 }

@@ -7,11 +7,11 @@
 #include <cstdlib>
 #include <iostream>
 
-#include <experimental/bits/fib_fiber.hpp>
+#include <experimental/fiber_context>
 
 namespace ctx = std::experimental;
 
-ctx::fiber f1( ctx::fiber && f) {
+ctx::fiber_context f1( ctx::fiber_context && f) {
     std::cout << "f1: entered first time" << std::endl;
     f = std::move( f).resume();
     std::cout << "f1: entered second time" << std::endl;
@@ -19,7 +19,7 @@ ctx::fiber f1( ctx::fiber && f) {
 }
 
 int main() {
-    ctx::fiber f{ f1 };
+    ctx::fiber_context f{ f1 };
     f = std::move( f).resume();
     std::cout << "f1: returned first time" << std::endl;
     f = std::move( f).resume();

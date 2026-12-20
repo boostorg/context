@@ -7,13 +7,13 @@
 #include <cstdlib>
 #include <iostream>
 
-#include <experimental/bits/fib_fiber.hpp>
+#include <experimental/fiber_context>
 
 namespace ctx = std::experimental;
 
 int main() {
-    ctx::fiber f1, f2, f3;
-    f3 = ctx::fiber{[&](ctx::fiber && f)->ctx::fiber{
+    ctx::fiber_context f1, f2, f3;
+    f3 = ctx::fiber_context{[&](ctx::fiber_context && f)->ctx::fiber_context{
         f2 = std::move( f);
         for (;;) {
             std::cout << "f3\n";
@@ -21,7 +21,7 @@ int main() {
         }
         return {};
     }};
-    f2 = ctx::fiber{[&](ctx::fiber && f)->ctx::fiber{
+    f2 = ctx::fiber_context{[&](ctx::fiber_context && f)->ctx::fiber_context{
         f1 = std::move( f);
         for (;;) {
             std::cout << "f2\n";
@@ -29,7 +29,7 @@ int main() {
         }
         return {};
     }};
-    f1 = ctx::fiber{[&](ctx::fiber && /*main*/)->ctx::fiber{
+    f1 = ctx::fiber_context{[&](ctx::fiber_context && /*main*/)->ctx::fiber_context{
         for (;;) {
             std::cout << "f1\n";
             f3 = std::move( f2).resume();
