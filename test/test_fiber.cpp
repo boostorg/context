@@ -193,16 +193,15 @@ void test_stacked() {
 
 void test_stack_ctor() {
     value1 = 0;
-    ctx::fixedsize_stack alloc;
-    ctx::stack_context sctx = alloc.allocate();
+    std::size_t const size = 128 * 1024;
     int i = 7;
     ctx::fiber_context f{
         [&i]( ctx::fiber_context && f) {
             value1 = i;
             return std::move( f);
         },
-        std::span< std::byte >{ static_cast< std::byte * >( sctx.sp) - sctx.size, sctx.size },
-        [alloc,sctx]( std::span< std::byte >) mutable noexcept { alloc.deallocate( sctx); } };
+        std::span< std::byte >{ static_cast< std::byte * >( std::malloc( size) ), size },
+        []( std::span< std::byte > stack) noexcept { std::free( stack.data() ); } };
     f = std::move( f).resume();
     CHECK_EQUAL( 7, value1);
     CHECK( ! f);

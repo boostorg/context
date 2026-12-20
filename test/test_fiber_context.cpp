@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <functional>
 #include <latch>
@@ -26,6 +27,11 @@
 #include "check.hpp"
 
 #include <experimental/fiber_context>
+
+#if defined(__linux__)
+# include <cstdio>
+# include <unistd.h>
+#endif
 
 namespace ctx = std::experimental;
 
@@ -497,6 +503,60 @@ void test_default_stack_length() {
     CHECK( bad_alloc);
 }
 
+#if defined(__linux__)
+// size of the address space of the process in bytes; 0 if it can not be read
+std::size_t address_space() {
+    std::size_t pages = 0;
+    if ( std::FILE * const f = std::fopen( "/proc/self/statm", "r") ) {
+        if ( 1 != std::fscanf( f, "%zu", & pages) ) {
+            pages = 0;
+        }
+        std::fclose( f);
+    }
+    return pages * static_cast< std::size_t >( ::sysconf( _SC_PAGESIZE) );
+}
+
+char * volatile frame_sink = nullptr;
+
+// Every frame keeps 4 KiB on the stack. Returns the number of frames that were not
+// overwritten: n + 1.
+[[gnu::noinline]] int frames( int n) {
+    char buf[ 4 * 1024];
+    std::memset( buf, n, sizeof( buf) );
+    frame_sink = buf;
+    int const below = 0 < n ? frames( n - 1) : 0;
+    frame_sink = nullptr;
+    char const c = static_cast< char >( n);
+    return below + ( c == buf[ 0] && c == buf[ sizeof( buf) - 1] ? 1 : 0);
+}
+
+// C16: the stack that the constructor without a stack allocates is released when the
+// fiber ends, a segmented stack with all its segments: the address space does not grow
+// with the number of fibers that ended (2048 stacks that are not released take 256 MiB)
+void test_default_stack_release() {
+    auto const run = [] {
+        ctx::fiber_context f{ []( ctx::fiber_context && caller) {
+#if defined(BOOST_USE_SEGMENTED_STACKS)
+            // 256 KiB: the stack grows beyond its first segment
+            CHECK_EQUAL( 65, frames( 64) );
+#else
+            CHECK_EQUAL( 17, frames( 16) );
+#endif
+            return std::move( caller);
+        }};
+        f = std::move( f).resume();
+        CHECK( f.empty() );
+    };
+    run();
+    std::size_t const before = address_space();
+    CHECK( 0 != before);
+    for ( int i = 0; i < 2048; ++i) {
+        run();
+    }
+    CHECK( address_space() < before + 64 * 1024 * 1024);
+}
+#endif
+
 // an entry function whose copy constructor throws
 struct throwing_copy {
     throwing_copy() = default;
@@ -778,6 +838,9 @@ int main() {
     test_reentrant_resume_with();
     test_stack_ctor();
     test_default_stack_length();
+#if defined(__linux__)
+    test_default_stack_release();
+#endif
     test_throwing_copy();
     test_can_resume();
 #if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)

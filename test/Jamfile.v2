@@ -108,6 +108,27 @@ test-suite minimal :
     $(thread-requires)
     : test_fiber_context_space ]
 
+# segmented stacks: the constructors, the release of the stack and the exception paths
+[ run test_fiber_context.cpp :
+    : :
+    $(only-when-fcontext-is-supported)
+    $(only-when-segmented-stack-is-available)
+    $(thread-requires)
+    : test_fiber_context_segmented ]
+
+# a fiber that overflows a stack passed to the constructor faults below that stack, also
+# with segmented stacks
+[ run test_fiber_context_overflow.cpp :
+    : :
+    $(only-when-fcontext-is-supported)
+    : test_fiber_context_overflow ]
+
+[ run test_fiber_context_overflow.cpp :
+    : :
+    $(only-when-fcontext-is-supported)
+    $(only-when-segmented-stack-is-available)
+    : test_fiber_context_overflow_segmented ]
+
 [ compile test_fiber_context_compile_fail.cpp
     : $(only-when-fcontext-is-supported)
     : test_fiber_context_compile_pass ]
