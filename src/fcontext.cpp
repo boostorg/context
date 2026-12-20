@@ -14,7 +14,7 @@
 #if ( defined(__x86_64__) && ! ( defined(__APPLE__) && defined(__MACH__) ) ) || \
     ( defined(__i386__) && defined(__ELF__) )
 
-#include <cstdlib>
+#include <system_error>
 
 namespace std {
 namespace experimental {
@@ -24,9 +24,9 @@ namespace detail {
 // =full are accepted so that compilers that enable CET by default still compile, but if
 // the shadow stack is enabled at run time the first return across a switch would fault
 // far from the cause (glibc tunable glibc.cpu.x86_shstk=on, ld -z shstk, a /CETCOMPAT
-// image on Windows); make_fcontext() aborts instead. RDSSP is a NOP, which leaves the
-// operand zero, unless the shadow stack is enabled.
-static void reject_cet_shadow_stack() noexcept {
+// image on Windows); make_fcontext() throws std::system_error instead. RDSSP is a NOP,
+// which leaves the operand zero, unless the shadow stack is enabled.
+static void reject_cet_shadow_stack() {
 # if defined(__x86_64__)
     unsigned long long ssp = 0;
     __asm__ __volatile__( "rdsspq %0" : "+r"( ssp) );
@@ -35,7 +35,8 @@ static void reject_cet_shadow_stack() noexcept {
     __asm__ __volatile__( "rdsspd %0" : "+r"( ssp) );
 # endif
     if ( 0 != ssp) {
-        std::abort();
+        throw std::system_error{ std::make_error_code( std::errc::resource_unavailable_try_again),
+                                 "fiber_context: the CET shadow stack is enabled" };
     }
 }
 

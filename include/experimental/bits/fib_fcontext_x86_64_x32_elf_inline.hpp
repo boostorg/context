@@ -65,7 +65,8 @@
 // The switch does not maintain the shadow stack of CET. -fcf-protection=return and =full
 // are accepted so that compilers that enable CET by default still compile; endbr64 is
 // emitted for IBT when __CET__ & 1 (-fcf-protection=branch is supported as well). If the
-// shadow stack is enabled at run time, make_fcontext() aborts before a context is used.
+// shadow stack is enabled at run time, make_fcontext() throws std::system_error before
+// a context is used.
 
 // bytes between the stack-pointer of a suspended context and its context-data
 #define BOOST_CONTEXT_INLINE_FRAME_SIZE 0xa0
