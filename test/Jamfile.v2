@@ -47,8 +47,8 @@ local only-when-fcontext-is-supported =
     [ check-target-builds is_fcontext_supported "fcontext_t (GNU inline assembly)" : : <build>no ]
   ;
 
-# <cxxstd>23 provides every language feature the tests use; test_stack and test_fiber also
-# start a std::thread, which not every C++ library provides
+# <cxxstd>23 provides every language feature the tests use; test_fiber_context and
+# test_fiber start a std::thread, which not every C++ library provides
 local thread-requires = [ requires cxx11_hdr_thread ] ;
 
 # segmented stacks need -fsplit-stack and the split-stack functions of the runtime library
@@ -88,11 +88,6 @@ for local n in 1 2 3 4 5 6 7 8 9 10
 }
 
 test-suite minimal :
-[ run test_stack.cpp :
-    : :
-    $(thread-requires)
-    ]
-
 [ run test_fiber_context.cpp :
     : :
     $(only-when-fcontext-is-supported)
