@@ -184,10 +184,8 @@ add_library(boost_context
 
 add_library(Boost::context ALIAS boost_context)
 
-# the library is compiled as C++23 (-std=c++23); code that includes the headers needs
-# C++20 ([[likely]], [[unlikely]])
-target_compile_features(boost_context PUBLIC cxx_std_20)
-target_compile_features(boost_context PRIVATE cxx_std_23)
+# the library and the code that includes its headers are compiled as C++23 (-std=c++23)
+target_compile_features(boost_context PUBLIC cxx_std_23)
 set_target_properties(boost_context PROPERTIES CXX_EXTENSIONS OFF)
 
 target_include_directories(boost_context PUBLIC include)
