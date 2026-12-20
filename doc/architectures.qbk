@@ -7,218 +7,43 @@
 
 [section:architectures Architectures]
 
-__boost_context__, using [link implementation ['fcontext_t]], supports following
-architectures:
+The context switch is written for each combination of architecture, ABI and
+binary format in the table. GCC and Clang are supported where the table does not
+name a compiler.
 
-[table Supported architectures (<ABI|binary format>)
-    [[Architecture]  [LINUX (UNIX)]   [Windows]  [MacOS X]      [iOS]]
-    [[alpha]         [SYSV|ELF]       [-]        [-]            [-]]
-    [[arm (aarch32)] [AAPCS|ELF]      [-]        [-]            [-]]
-    [[arm (aarch64)] [AAPCS|ELF]      [AAPCS|PE] [AAPCS|MACH-O] [AAPCS|MACH-O]]
-    [[i386]          [SYSV|ELF]       [MS|PE]    [-]            [-]]
-    [[loongarch64]   [SYSV|ELF]       [-]        [-]            [-]]
-    [[mips]          [O32|N64|ELF]    [-]        [-]            [-]]
-    [[ppc32]         [SYSV|ELF|XCOFF] [-]        [SYSV|MACH-O]  [-]]
-    [[ppc64]         [SYSV|ELF|XCOFF] [-]        [SYSV|MACH-O]  [-]]
-    [[riscv64]       [SYSV|ELF]       [-]        [-]            [-]]
-    [[s390x]         [SYSV|ELF]       [-]        [-]            [-]]
-    [[sparc64]       [SYSV|ELF]       [-]        [-]            [-]]
-    [[x86_64]        [SYSV,X32|ELF]   [MS|PE]    [SYSV|MACH-O]  [-]  ]
+[table Supported targets
+    [[Architecture] [ABI] [Binary format] [b2 properties] [Notes]]
+    [[x86_64] [SysV] [ELF] [`architecture=x86 address-model=64`] []]
+    [[x86_64] [x32] [ELF] [`architecture=x86 address-model=32 abi=x32`
+        `"cxxflags=-mx32 -march=x86-64" "linkflags=-mx32 -march=x86-64"`] []]
+    [[x86_64] [SysV] [Mach-O] [`target-os=darwin architecture=x86 address-model=64`] []]
+    [[x86_64] [MS] [PE] [`target-os=windows architecture=x86 address-model=64`,
+        Cygwin: `target-os=cygwin`] [Windows (GCC of MinGW-w64, Clang) and Cygwin]]
+    [[i386] [SysV] [ELF] [`architecture=x86 address-model=32`] []]
+    [[i386] [MS] [PE] [`target-os=windows architecture=x86 address-model=32`] [Windows (GCC of MinGW-w64, Clang)]]
+    [[arm64] [AAPCS] [ELF] [`architecture=arm address-model=64`] [ILP32 is not supported]]
+    [[arm64] [AAPCS] [Mach-O] [`target-os=darwin architecture=arm address-model=64`] [Clang only]]
+    [[arm64] [AAPCS] [PE] [`target-os=windows architecture=arm address-model=64`] [Clang only (llvm-mingw)]]
+    [[arm64 + x86_64] [universal] [Mach-O] [`target-os=darwin architecture=arm+x86`] [Clang only]]
+    [[arm] [AAPCS] [ELF] [`architecture=arm address-model=32`] [ARMv5 or later; ARM or
+        Thumb-2 code; hard- or soft-float ABI]]
+    [[mips32] [O32] [ELF] [`architecture=mips address-model=32`] [not MIPS16 or microMIPS]]
+    [[mips64] [N64] [ELF] [`architecture=mips address-model=64`] [not MIPS16 or microMIPS]]
+    [[ppc32] [SysV] [ELF] [`architecture=power address-model=32`] []]
+    [[ppc64] [SysV] [ELF] [`architecture=power address-model=64`] [ELFv1 and ELFv2]]
+    [[ppc32, ppc64] [SysV] [XCOFF] [`target-os=aix architecture=power address-model=32` or `64`]
+        [AIX; also IBM Open XL]]
+    [[ppc32, ppc64] [SysV] [Mach-O] [`target-os=darwin architecture=power address-model=32` or `64`]
+        [GCC only; untested, b2 stops a ppc64 build]]
+    [[riscv64] [SysV] [ELF] [`architecture=riscv address-model=64`] []]
+    [[s390x] [SysV] [ELF] [`architecture=s390x address-model=64`] []]
+    [[sparc64] [SysV] [ELF] [`architecture=sparc address-model=64 instruction-set=v9`] []]
+    [[loongarch64] [SysV] [ELF] [`architecture=loongarch address-model=64`] []]
+    [[alpha] [SysV] [ELF] [`architecture=alpha address-model=64`] [GCC only]]
 ]
 
-The [link implementation ['fcontext_t]] implementation emits the context switch
-as GNU inline assembly at the call site and requires GCC 10 or newer or Clang
-12 or newer (alpha: GCC only; loongarch64: GCC 12 or newer or Clang 17 or newer;
-sparc64: Clang 15 or newer); `make_fcontext()` remains in the library. The switch
-covers x86_64 (LP64 and x32), i386, arm/arm64 AAPCS, riscv64, s390x, sparc64,
-alpha (GCC only) and loongarch64 on SysV ELF; mips32 (O32) and mips64 (N64) on
-ELF, not in MIPS16 or microMIPS mode; ppc32 and ppc64 on SysV ELF, AIX XCOFF
-(GCC 10 or newer or Clang 12 or newer, including Open XL) and Darwin Mach-O
-(GCC only, untested); x86_64, arm64 (Clang only) and the arm+x86 universal build
-on Apple Mach-O; x86_64 and i386 MS ABI and arm64 AAPCS (Clang only) on Windows
-PE; and x86_64 MS ABI on Cygwin PE. The ppc32+ppc64 universal Mach-O build,
-i386 and arm32 Mach-O, arm32 PE and MSVC `cl` are not supported. CET shadow
-stacks (x86) are not supported: the switch does not maintain the shadow stack.
-x86 code compiled with `-fcf-protection=return` or `=full` is accepted (so
-compilers that enable CET by default still compile; `endbr64`/`endbr32` is
-emitted for IBT), and `make_fcontext()` aborts the process if the shadow stack
-is enabled at run time. Zicfiss shadow stacks (riscv64) are rejected at compile
-time (`-fcf-protection=return` or `=full`; `-fcf-protection=branch` is
-supported). arm64 ILP32 (`-mabi=ilp32`) and the shadow call stack
-(`-fsanitize=shadow-call-stack`) are rejected; with
-`-mbranch-protection=standard` the Guarded Control Stack must stay disabled at
-run time.
-
-[section:crosscompiling Cross compiling]
-
-Cross compiling the library requires to specify the build properties
-<architecture>, <address-model>, <binary-format> and <abi> at b2 command line.
-
-[endsect]
-
-[section:fcontext_b2 Building fcontext_t with b2]
-
-The switches of [link implementation ['fcontext_t]] are emitted from the
-headers included by `boost/context/detail/fcontext.hpp`.
-A native build needs only the toolset:
-
-[pre
-b2 toolset=gcc --with-context
-]
-
-b2 deduces `architecture` and `address-model` from the compiler and derives
-`abi` and `binary-format` from `target-os`. The library, its tests, examples and
-benchmarks are compiled only with GCC and Clang, that is with the toolsets
-`gcc`, `clang` (including `clang-win`) and `darwin` (Apple Clang); with any
-other toolset b2 builds none of them. They are compiled with `cxxstd=23`
-(`-std=c++23`, GCC 11 or newer, Clang 17 or newer); the switch in the headers
-needs GCC 10 or newer or Clang 12 or newer, unless the table below says
-otherwise.
-`segmented-stacks=on` compiles with `-fsplit-stack` (GCC on Linux, Clang) and
-defines `BOOST_USE_SEGMENTED_STACKS` for [link segmented ['segmented stacks]].
-
-A cross build names the cross compiler in a toolset of `user-config.jam` and
-selects the target with the properties of the table:
-
-[pre
-using gcc : riscv64 : riscv64-linux-gnu-g++ ;
-
-b2 toolset=gcc-riscv64 target-os=linux architecture=riscv address-model=64 --with-context
-]
-
-[table b2 properties and compiler options of the fcontext_t targets
-    [[Target] [b2 properties] [Compiler] [Compiler options]]
-    [[x86_64 SysV ELF] [`architecture=x86 address-model=64`] [GCC, Clang]
-        [`-fcf-protection=branch` is supported; `-fcf-protection=return` and
-        `-fcf-protection=full` compile too, but the switch does not maintain the
-        CET shadow stack and `make_fcontext()` aborts at run time if it is
-        enabled]]
-    [[x86_64 x32 ELF] [`architecture=x86 address-model=32 abi=x32`
-        `"cxxflags=-mx32 -march=x86-64"` `"linkflags=-mx32 -march=x86-64"`] [GCC, Clang]
-        [b2 passes `-m32 -march=i686` for `address-model=32`; the later
-        `-mx32 -march=x86-64` override them. CET as for x86_64]]
-    [[i386 SysV ELF] [`architecture=x86 address-model=32`] [GCC, Clang]
-        [CET as for x86_64]]
-    [[arm64 AAPCS ELF] [`architecture=arm address-model=64`] [GCC, Clang]
-        [`-mbranch-protection=standard` is supported; ILP32 (`-mabi=ilp32`) and the
-        shadow call stack (`-fsanitize=shadow-call-stack`) are rejected; the Guarded
-        Control Stack must stay disabled at run time]]
-    [[arm AAPCS ELF] [`architecture=arm address-model=32`] [GCC, Clang]
-        [ARMv5 or later, ARM (`-marm`) or Thumb-2 code, hard-float or soft-float ABI;
-        Thumb-1 is rejected]]
-    [[mips32 O32 ELF] [`architecture=mips address-model=32` (`abi=o32`)] [GCC, Clang]
-        [the compiler has to generate O32 code (`-mabi=32`); `-mips16` and
-        `-mmicromips` are rejected]]
-    [[mips64 N64 ELF] [`architecture=mips address-model=64` (`abi=n64`)] [GCC, Clang]
-        [the compiler has to generate N64 code (`-mabi=64`); `-mips16` and
-        `-mmicromips` are rejected]]
-    [[ppc32 SysV ELF] [`architecture=power address-model=32`] [GCC, Clang] [-]]
-    [[ppc64 SysV ELF (ELFv1, ELFv2)] [`architecture=power address-model=64`]
-        [GCC, Clang] [-]]
-    [[riscv64 SysV ELF] [`architecture=riscv address-model=64`] [GCC, Clang]
-        [`-fcf-protection=branch` is supported, `-fcf-protection=return` and
-        `-fcf-protection=full` (Zicfiss shadow stack) are rejected]]
-    [[s390x SysV ELF] [`architecture=s390x address-model=64`] [GCC, Clang]
-        [31-bit code (`address-model=32`) is rejected]]
-    [[sparc64 SysV ELF] [`architecture=sparc address-model=64 instruction-set=v9`]
-        [GCC, Clang 15 or newer]
-        [without `instruction-set` b2 passes `-mcpu=v7`, which Clang rejects]]
-    [[alpha SysV ELF] [`architecture=alpha address-model=64`] [GCC only] [-]]
-    [[loongarch64 SysV ELF] [`architecture=loongarch address-model=64`]
-        [GCC 12 or newer, Clang 17 or newer] [-]]
-    [[x86_64 SysV Mach-O] [`target-os=darwin architecture=x86 address-model=64`]
-        [GCC, Clang] [-]]
-    [[arm64 AAPCS Mach-O] [`target-os=darwin architecture=arm address-model=64`]
-        [Clang only] [-]]
-    [[arm+x86 universal Mach-O] [`target-os=darwin architecture=arm+x86`]
-        [Clang only] [-]]
-    [[ppc32 SysV Mach-O] [`target-os=darwin architecture=power address-model=32`]
-        [GCC only] [untested]]
-    [[ppc64 SysV Mach-O] [`target-os=darwin architecture=power address-model=64`]
-        [GCC only] [untested: `build/Jamfile.v2` adds `untested.cpp`, which stops the
-        build]]
-    [[ppc32 SysV XCOFF (AIX)] [`target-os=aix architecture=power address-model=32`]
-        [GCC, Clang, Open XL]
-        [with `-mabi=vec-extabi` (Clang, Open XL) the switch also clobbers
-        `v20`-`v31`]]
-    [[ppc64 SysV XCOFF (AIX)] [`target-os=aix architecture=power address-model=64`]
-        [GCC, Clang, Open XL] [as for ppc32 XCOFF]]
-    [[x86_64 MS PE (Windows)] [`target-os=windows architecture=x86 address-model=64`]
-        [GCC (MinGW-w64), Clang] [-]]
-    [[x86_64 MS PE (Cygwin)] [`target-os=cygwin architecture=x86 address-model=64`]
-        [GCC, Clang] [-]]
-    [[i386 MS PE (Windows)] [`target-os=windows architecture=x86 address-model=32`]
-        [GCC (MinGW-w64), Clang] [-]]
-    [[arm64 AAPCS PE (Windows)] [`target-os=windows architecture=arm address-model=64`]
-        [Clang only, for example llvm-mingw] [-]]
-]
-
-The flags that enable ISA extensions on x86 (`-mavx512f`, `-mapxf`, ...) change
-the registers that the switch declares clobbered; see
-[link context.requirements Requirements].
-
-For a Clang cross build, give the target triple in `user-config.jam`, for
-example `using clang : armhf : clang++ : <triple>armv7a-linux-gnueabihf ;`.
-Otherwise b2 adds a `--target` of its own for `architecture=arm` and
-`architecture=x86` (`arm-pc-linux`, `arm64-pc-linux`, `i386-pc-linux`,
-`x86_64-pc-linux`) after the one given in `<compileflags>`. A compiler driver
-with a built-in target, such as `aarch64-w64-mingw32-clang++` of llvm-mingw,
-takes `<triple>none`.
-
-The test suite builds its fcontext_t variants (`test_fiber_asm`, their
-`_debug` and `_space` variants, `test_fcontext_regs_tsx`, `test_inline_asm` and
-`test_inline_asm_compile_fail` in the test suites `minimal` and `fc`) only if
-the compiler passes the platform probe `is_fcontext_supported`; otherwise b2
-skips them and reports `fcontext_t (GNU inline assembly) : no`.
-`test_fiber_segmented` runs `test_fiber.cpp` with `segmented-stacks=on` if
-additionally the probe `is_segmented_stack_supported` links and the C++ library
-is libstdc++. Cross-built tests run through a launcher:
-
-[pre
-b2 toolset=gcc-riscv64 target-os=linux architecture=riscv address-model=64 "testing.launcher=qemu-riscv64 -L /usr/riscv64-linux-gnu" libs/context/test//minimal libs/context/test//fc
-]
-
-[endsect]
-
-[section:tsx Intel TSX]
-
-b2 property `htm=tsx` defines `BOOST_USE_TSX` for the library and for every
-target that b2 builds with the property; code built without b2 has to define
-`BOOST_USE_TSX` itself, the CMake build has no option for it. It is meant for
-code that switches contexts inside a transaction of Intel's restricted
-transactional memory (RTM): the TSX spinlocks of Boost.Fiber begin a transaction
-before `fiber::resume_with()` and end it in the function that `resume_with()`
-runs on the resumed fiber. A switch that executes an instruction that aborts a
-transaction makes every such transaction fail. The Intel SDM lists x87 and MMX
-instructions and `vzeroupper` among the instructions that may always abort a
-transaction; on a Broadwell Xeon `fldcw` and `vzeroupper` do, `fldcw` even where
-it loads the value that the x87 control word already has.
-
-With `BOOST_USE_TSX` the x86 switches of fcontext_t therefore neither save nor
-load MXCSR and the x87 control word: the contexts of a thread share them, and a
-rounding mode set with `fesetround()` in one context applies to every context
-the thread switches to. In translation units compiled for AVX the switch also
-leaves out the `vzeroupper` it executes otherwise, and with GCC it declares
-`xmm0`-`xmm15` (i386: `xmm0`-`xmm7`)
-as 128-bit outputs instead of clobbering them: GCC treats a clobbered vector
-register as written in its full width and would insert a `vzeroupper` behind the
-switch from `-O2` on, before the next call or return, for example before the
-call of the function passed to `ontop_fcontext()`. Legacy SSE code of the
-resumed context may then run slower if AVX code of the function that switched
-left the upper halves of the YMM registers dirty. `BOOST_USE_TSX` has no effect
-on other architectures.
-
-The switch is compiled into every translation unit that switches contexts, so
-`BOOST_USE_TSX` has to be defined for all of them or for none: a switch compiled
-without it would load MXCSR and the x87 control word of the resumed context from
-memory that a switch compiled with it has not written.
-
-The test suite `fc` builds `test_fcontext_regs_tsx` with `htm=tsx`. It checks
-that values kept in registers survive a switch, that the contexts share MXCSR
-and the x87 control word and, on processors with RTM, that transactions which
-switch contexts commit. The absence of `vzeroupper` is checked only by a build
-for AVX, for example with `cxxflags=-mavx2`.
-
-[endsect]
+Not supported: MSVC `cl`, i386 and arm Mach-O, arm PE, the ppc32 + ppc64
+universal Mach-O build, MIPS N32, 31-bit s390 and Thumb-1. Control-flow
+protection is described in [link fiber_context.features Behaviour and configuration].
 
 [endsect]

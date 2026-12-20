@@ -15,8 +15,11 @@ boostbook context
     :
         context.qbk
     :
-        # Path for links to Boost:
+        # root of the source tree, for the style sheet and the navigation icons:
         <xsl:param>boost.root=../../../..
+        # no logo and no navigation bar above the pages:
+        <xsl:param>nav.layout=none
+        <xsl:param>boost.image.src=
         # HTML options first:
         # How far down we chunk nested sections, basically all of them:
         <xsl:param>chunk.section.depth=3

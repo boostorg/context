@@ -7,38 +7,85 @@
 
 [section:overview Overview]
 
-__boost_context__ is a foundational library that provides a sort of cooperative
-multitasking on a single thread. By providing an abstraction of the current
-execution state in the current thread, including the stack (with local
-variables) and stack pointer, all registers and CPU flags, and the instruction
-pointer, a execution context represents a specific point in the application's
-execution path. This is useful for building higher-level abstractions, like
-__coroutines__, __coop_threads__ or an equivalent to
-[@http://msdn.microsoft.com/en-us/library/9k7k7cf0%28v=vs.80%29.aspx C# keyword __yield__]
-in C++.
+This library implements `std::experimental::fiber_context` as specified by
+[@https://wg21.link/p0876 P0876R24, ['fiber_context - fibers without scheduler]]:
+stackful context switching for C++23. The class is declared in the header
+`<experimental/fiber_context>`, and everything is in the namespace
+`std::experimental`. The context switch is GNU inline assembly that GCC and Clang
+emit where a fiber is resumed.
 
-A __fib__ provides the means to suspend the current execution path and to
-transfer execution control, thereby permitting another fiber to run on the
-current thread. This stateful transfer mechanism enables a fiber to suspend
-execution from within nested functions and, later, to resume from where it was
-suspended. While the execution path represented by a __fib__ only runs on a
-single thread, it can be migrated to another thread at any given time.
+[heading Fibers in P0876]
 
-A [@http://en.wikipedia.org/wiki/Context_switch context switch] between threads
-requires system calls (involving the OS kernel), which can cost more than
-thousand CPU cycles on x86 CPUs. By contrast, transferring control between
-fibers requires only few CPU cycles because it does not involve system calls as
-it is done within a single thread.
+A ['fiber] is a flow of control with a stack of its own. A thread executes one
+fiber at a time, its ['running fiber]. Every thread starts with a
+['default fiber], which runs `main()` or the function the thread was started
+with. Constructing a `fiber_context` with an entry function creates an
+['explicit fiber]: it is ['prepared] and starts when it is resumed for the first
+time.
 
-All functions and classes are contained in the namespace __context_ns__.
+A `fiber_context` is a move-only handle. It represents a prepared or a suspended
+fiber, or nothing; then it is ['empty]. Exactly one `fiber_context` represents a
+prepared or suspended fiber, and none represents the running fiber.
 
-[note This library requires C++20; the library itself is compiled as C++23.]
+* `std::move( f).resume()` suspends the running fiber and resumes the fiber that
+  `f` represents; `f` is empty afterwards. The resumed fiber receives a
+  `fiber_context` that represents the suspended fiber: as the argument of its
+  entry function when it starts, otherwise as the result of the `resume()` call
+  it waits in.
+* `std::move( f).resume_with( fn)` resumes the fiber in the same way, but the
+  resumed fiber first calls `fn` with that `fiber_context` and continues with the
+  `fiber_context` that `fn` returns.
+* A fiber ends by returning a `fiber_context` from its entry function. The fiber
+  that this object represents is resumed and receives an empty `fiber_context`,
+  and the stack of the ended fiber is released.
+* A fiber belongs to the thread that resumes it first. `can_resume()` tells
+  whether the calling thread may resume it; resuming it on another thread is
+  undefined behaviour.
+* `std::terminate()` is called if a non-empty `fiber_context` is destroyed or
+  assigned to, and if an entry function returns an empty `fiber_context` or exits
+  with an exception. A fiber has to run to its end; it cannot be cancelled.
+* Each fiber has its own exception state: `std::uncaught_exceptions()` and the
+  currently handled exception are those of the running fiber (see
+  [link fiber_context.features Behaviour and configuration]).
 
-[note On supported SysV ELF, MIPS O32/N64 ELF, AIX XCOFF, Apple Mach-O and
-Windows/Cygwin PE targets with GCC 10 or newer or Clang 12 or newer, the default
-[link implementation ['fcontext_t]] implementation emits the context switch as
-GNU inline assembly at the call site, while `make_fcontext()` remains in the
-library; see [link context.architectures Architectures] for the detailed target
-list.]
+There is no scheduler: the code decides which fiber runs next by resuming it.
+
+[heading Example]
+
+A generator: the fiber computes Fibonacci numbers and hands each of them to
+`main()`.
+
+    #include <experimental/fiber_context>
+    #include <iostream>
+
+    namespace ctx = std::experimental;
+
+    int main() {
+        int value = 0;
+        ctx::fiber_context generator{ [&value]( ctx::fiber_context && caller) {
+            int a = 0, b = 1;
+            for ( int i = 0; i < 10; ++i) {
+                value = a;
+                caller = std::move( caller).resume(); // suspends the generator
+                int next = a + b;
+                a = b;
+                b = next;
+            }
+            return std::move( caller); // ends the generator, resumes main()
+        } };
+        while ( ( generator = std::move( generator).resume() ) ) {
+            std::cout << value << ' ';
+        }
+        std::cout << '\n';
+    }
+
+The output is `0 1 1 2 3 5 8 13 21 34`. `resume()` empties the object it is
+called on, so it is rvalue-qualified, and its result is assigned back. When the
+entry function returns `caller`, `main()` is resumed with an empty
+`fiber_context`, and the loop ends.
+
+The directory `example` contains more programs: `parser.cpp` inverts the control
+flow of a recursive descent parser, `ontop.cpp` and `throw.cpp` use
+`resume_with()`, and `jump_mov.cpp` runs a fiber on a stack of its own.
 
 [endsect]

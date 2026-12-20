@@ -1,21 +1,77 @@
-boost.context
+fiber_context
 =============
 
-boost.context is a foundational library that provides a sort of cooperative multitasking on a single thread.
-By providing an abstraction of the current execution state in the current thread, including the stack (with
-local variables) and stack pointer, all registers and CPU flags, and the instruction pointer, a execution_context
-instance represents a specific point in the application's execution path. This is useful for building
-higher-level abstractions, like coroutines, cooperative threads (userland threads) or an equivalent to
-C# keyword yield in C++.
+`std::experimental::fiber_context` of [P0876R24](https://wg21.link/p0876), "fiber_context - fibers
+without scheduler": stackful context switching for C++23 with GCC and Clang.
 
-A fiber provides the means to suspend the current execution path and to transfer execution control,
-thereby permitting another fiber to run on the current thread. This state full transfer mechanism
-enables a fiber to suspend execution from within nested functions and, later, to resume from where it
-was suspended. While the execution path represented by a fiber only runs on a single thread, it can be
-migrated to another thread at any given time.
+A fiber is a flow of control with a stack of its own. A `fiber_context` represents a fiber that
+is prepared or suspended; `std::move( f).resume()` suspends the running fiber and resumes `f`,
+which receives a `fiber_context` that represents the suspended fiber. There is no scheduler: the
+code decides which fiber runs next by resuming it.
 
-A context switch between threads requires system calls (involving the OS kernel), which can cost more than
-thousand CPU cycles on x86 CPUs. By contrast, transferring control among fibers requires only fewer than
-hundred CPU cycles because it does not involve system calls as it is done within a single thread.
+```cpp
+#include <experimental/fiber_context>
+#include <iostream>
 
-boost.context requires C++20; the library itself is compiled as C++23.
+namespace ctx = std::experimental;
+
+int main() {
+    int value = 0;
+    ctx::fiber_context generator{ [&value]( ctx::fiber_context && caller) {
+        int a = 0, b = 1;
+        for ( int i = 0; i < 10; ++i) {
+            value = a;
+            caller = std::move( caller).resume(); // suspends the generator
+            int next = a + b;
+            a = b;
+            b = next;
+        }
+        return std::move( caller); // ends the generator, resumes main()
+    } };
+    while ( ( generator = std::move( generator).resume() ) ) {
+        std::cout << value << ' ';
+    }
+    std::cout << '\n'; // 0 1 1 2 3 5 8 13 21 34
+}
+```
+
+Features
+--------
+
+* The class of P0876R24, `[fiber.context.class]`: `resume()`, `resume_with()`, `can_resume()`,
+  `empty()`, `swap()`, and constructors that take an entry function and optionally a stack
+  (`std::span<std::byte>`) with a deleter.
+* The context switch is GNU inline assembly at every place a fiber is resumed: the compiler saves
+  only the registers that are live there. A generator delivers a value in about 18 to 19 ns on an
+  Intel Xeon E5-2620 v4 (`performance/fibonacci.cpp`).
+* Every fiber has its own exception state (libstdc++, libc++abi) and, on x86, ppc32 and s390x,
+  its own floating-point control settings.
+* The default stack is a 128 KiB `fixedsize_stack`, or a `segmented_stack` that grows on demand
+  when built with `segmented-stacks=on` (`BOOST_USE_SEGMENTED_STACKS`).
+* x86_64 (also x32), i386, arm, arm64, mips32, mips64, ppc32, ppc64, riscv64, s390x, sparc64,
+  loongarch64 and alpha, on ELF, Mach-O, PE and XCOFF.
+
+Requirements
+------------
+
+GCC 12 or Clang 17 or newer, C++23 (`-std=c++23`). No dependency besides the C++ standard
+library.
+
+Building
+--------
+
+CMake: `cmake -S . -B build && cmake --build build`, then link the target `Boost::context`.
+
+b2 (in a Boost source tree, with this library in `libs/context`): `b2 toolset=gcc boost_context`;
+the tests: `b2 toolset=gcc test//minimal test//fc`.
+
+Documentation
+-------------
+
+The documentation is in `doc/` (QuickBook); `b2` in `doc/` generates HTML in `doc/html/`.
+
+License
+-------
+
+Distributed under the Boost Software License, Version 1.0 (see `LICENSE_1_0.txt` or
+http://www.boost.org/LICENSE_1_0.txt).

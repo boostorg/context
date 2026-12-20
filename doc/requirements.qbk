@@ -5,148 +5,82 @@
           http://www.boost.org/LICENSE_1_0.txt
 ]
 
-[section:requirements Requirements]
+[section:requirements Requirements and building]
 
-__boost_context__ must be built for the particular compiler(s) and CPU
-architecture(s) being targeted.
-Using [link implementation ['fcontext_t]], __boost_context__ emits the context
-switch as GNU inline assembly at the call site (in the headers) and requires
-GCC 10 or newer or Clang 12 or newer; `make_fcontext()` is compiled into the
-library. The library, its tests, examples and benchmarks are compiled as C++23
-(`-std=c++23`), which needs GCC 11 or newer or Clang 17 or newer; code that
-includes the headers needs C++20 or newer.
+[heading Requirements]
 
-[important Please note that `address-model=64` must be given to bjam command
-line on 64bit Windows for 64bit build; otherwise 32bit code will be generated.]
+* GCC 12 or newer, or Clang 17 or newer, with libstdc++ 12 or libc++ 15 or newer.
+  The context switch is GNU inline assembly, so compilers without it, such as
+  MSVC `cl`, are not supported.
+* C++23: the library and all code that includes its headers are compiled with
+  `-std=c++23`.
+* No dependency besides the C++ standard library. The headers contain the
+  context switch; the compiled library `boost_context` prepares new fibers and
+  implements `stack_traits`.
 
-[important For cross-compiling the lib you must specify certain additional
-properties at bjam command line: `target-os`, `abi`, `binary-format`,
-`architecture` and `address-model`.]
+[heading Building with CMake]
 
-With GCC and Clang `fiber::resume()` and `fiber::resume_with()` are always
-inlined into their caller, so a function whose `target` attribute (with GCC also
-`#pragma GCC target`) disables an ISA feature that its translation unit enables,
-for example `__attribute__((target("general-regs-only")))` or
-`__attribute__((target("no-sse2")))` on x86, cannot call them (the compiler
-rejects the call) and has to call a function without that attribute which is
-not inlined (`__attribute__((noinline))`) and resumes there.
-
-[heading fcontext_t]
-Using [link implementation ['fcontext_t]], `jump_fcontext()` and
-`ontop_fcontext()` are emitted as GNU inline assembly at the call site, while
-`make_fcontext()` remains in the library. This implementation requires GCC 10
-or newer or Clang 12 or newer (loongarch64: GCC 12 or newer, Clang 17 or
-newer; sparc64: Clang 15 or newer) and supports x86_64 (LP64 and x32), i386,
-arm/arm64 AAPCS, riscv64, s390x, sparc64, alpha (GCC only) and loongarch64 on
-SysV ELF; mips32 (O32) and mips64 (N64) on ELF, not in MIPS16 or microMIPS
-mode; ppc32 and ppc64 on SysV ELF, AIX XCOFF (GCC 10 or newer or Clang 12 or
-newer, including Open XL) and Darwin Mach-O (GCC only, untested); x86_64,
-arm64 (Clang only) and the arm+x86 universal build on Apple Mach-O; x86_64 and
-i386 MS ABI and arm64 AAPCS (Clang only) on Windows PE; and x86_64 MS ABI on
-Cygwin PE. The ppc32+ppc64 universal Mach-O build, i386 and arm32 Mach-O, arm32
-PE and MSVC `cl` are not supported. The b2 properties and compiler options of
-each target are listed in
-[link context.architectures.fcontext_b2 Building fcontext_t with b2].
-
-CET shadow stacks are not supported: the switch does not maintain the shadow
-stack. x86 code compiled with `-fcf-protection=return` or `-fcf-protection=full`
-is accepted (endbr64/endbr32 is emitted for IBT, and distro compilers that
-enable CET by default still compile), and `make_fcontext()` aborts the process
-if the shadow stack is enabled at run time (x86_64, and i386 on ELF). Nor are
-Zicfiss shadow stacks: riscv64 code compiled with `-fcf-protection=return` or
-`-fcf-protection=full` for Zicfiss is rejected at compile time.
-[link segmented ['Segmented stacks]] (`BOOST_USE_SEGMENTED_STACKS`) need
-`-fsplit-stack` and the split-stack functions of libgcc: on Linux GCC on x86 (i386,
-x86_64, x32), ppc64 and s390x, Clang only on x86 (for ppc64 and s390x Clang emits no
-split-stack prologue, which the library rejects with an `#error`).
-
-On x86 the inlined switch declares the registers of ISA extensions as clobbered
-(APX `r16`-`r31`, AVX-512 `xmm16`-`xmm31` and `k0`-`k7`, MMX, and SSE on i386).
-GCC accepts such a clobber only if the flags of the translation unit enable the
-extension (`-mapxf`, `-mavx512f`, `-march=...`; GCC defines no macro for
-`-mapx-features=egpr` alone, which is therefore not supported). With GCC, a
-function whose `target` attribute or `#pragma GCC target` enables further
-registers must not switch contexts itself (`jump_fcontext()`,
-`ontop_fcontext()`, `fiber::resume()`, ...): the switch may be inlined into
-it, and values it keeps in those registers would not be preserved.
-Such a function has to call a function without that attribute which is not
-inlined (`__attribute__((noinline))`) and switches there. Clang lists these
-registers unconditionally (APX `r16`-`r31` from Clang 19 on).
-
-On riscv64 the inlined switch declares the vector registers `v0`-`v31` as
-clobbered whenever the compiler knows them (GCC 13 or newer, Clang 14 or newer),
-not only in translation units compiled with the V extension, so a function with
-`__attribute__((target("arch=+v")))` may switch contexts itself (GCC 14 refuses
-to inline the switch into such a function).
-
-On s390x the inlined switch declares the vector registers `v16`-`v31` as
-clobbered in every function, not only in translation units compiled for the
-vector facility, so that with Clang a function with
-`__attribute__((target("arch=z13")))` may switch contexts itself. GCC refuses to
-inline the switch into such a function in a translation unit compiled without
-the vector facility; compile that translation unit with `-march=z13` or later
-instead. Clang ignores the floating-point registers in the clobber list under
-`-msoft-float`: a function compiled that way that switches contexts does not
-preserve `f8`-`f15` for callers that use hardware floating point.
-
-On MIPS the checks for MIPS16 and microMIPS see only the mode of the translation
-unit. A function with the `mips16` or `micromips` attribute must not switch
-contexts itself (`jump_fcontext()`, `ontop_fcontext()`, `fiber::resume()`):
-GCC refuses to inline the switch into such a function, but
-Clang can inline it and then assembles it as microMIPS code that resumes at a
-wrong address. Such a function has to call a function without that attribute
-which is not inlined (`__attribute__((noinline))`) and switches there. With GCC
-the assembler verifies the size of the switch, so an assembler option that
-inserts instructions into it (`-Wa,-mfix-loongson2f-jump`) stops the build with
-an error.
-
-Code that includes the headers needs C++20 or newer (the headers use the
-attributes `[[likely]]` and `[[unlikely]]`, `std::invoke`, `std::exchange` and,
-in `pooled_fixedsize_stack`, `std::pmr::unsynchronized_pool_resource`); a
-compiler that defaults to an older standard needs `-std=c++20`. The library
-itself is compiled as C++23 and uses no other Boost library. The fcontext_t
-implementation requires the GCC or Clang versions listed above.
-
-[section:cmake CMake build options]
-
-The CMake build uses cache variables that correspond to the b2 properties:
-
-[table CMake cache variables
-    [[Variable] [Values] [Meaning]]
-    [
-        [`BOOST_CONTEXT_ARCHITECTURE`]
-        [`alpha`, `arm`, `arm64`, `loongarch64`, `mips32`, `mips64`, `ppc32`,
-        `ppc64`, `riscv64`, `s390x`, `sparc64`, `i386`, `x86_64`, `combined`]
-        [target architecture; deduced from `CMAKE_SYSTEM_PROCESSOR` and the
-        pointer size when not set]
-    ]
-    [
-        [`BOOST_CONTEXT_BINARY_FORMAT`]
-        [`elf`, `mach-o`, `pe`, `xcoff`]
-        [binary format]
-    ]
-    [
-        [`BOOST_CONTEXT_ABI`]
-        [`aapcs`, `eabi`, `ms`, `n32`, `n64`, `o32`, `o64`, `sysv`, `x32`]
-        [calling convention]
-    ]
+[pre
+cmake -S . -B build
+cmake --build build
 ]
 
-The defaults are deduced from the platform and compiler. A cross build sets
-`BOOST_CONTEXT_ARCHITECTURE`, `BOOST_CONTEXT_BINARY_FORMAT` and
-`BOOST_CONTEXT_ABI` explicitly. CMake stops with an error for a compiler other
-than GCC or Clang, and it validates the selected target and compiler
-combination. The CMake build needs CMake 3.20
-or newer: it compiles the library target with the compile feature `cxx_std_23`
-and without compiler extensions, and targets that link to `Boost::context` get
-the compile feature `cxx_std_20`.
+builds the static library, `-DBUILD_SHARED_LIBS=ON` the shared one. A project that
+adds the directory with `add_subdirectory()` links the target `Boost::context`,
+which provides the include directory, the compile feature `cxx_std_23` and the
+macros for the kind of library.
 
-The remaining build options have no CMake cache variable and have to be defined
-for the library and its consumers manually, for example through `CMAKE_CXX_FLAGS`
-or `target_compile_definitions`: `BOOST_USE_SEGMENTED_STACKS` (together with
-`-fsplit-stack`), `BOOST_USE_VALGRIND`, `BOOST_USE_TSX` and
-`BOOST_CONTEXT_TLS_STACK_PROTECTOR`.
+CMake deduces the target from the compiler. A cross build sets the cache
+variables `BOOST_CONTEXT_ARCHITECTURE` (for example `arm64`), `BOOST_CONTEXT_ABI`
+(`aapcs`) and `BOOST_CONTEXT_BINARY_FORMAT` (`elf`), with the values listed in
+[link fiber_context.architectures Architectures]. Unsupported targets and compilers
+other than GCC and Clang stop the configuration with an error. The macros of
+[link fiber_context.features Behaviour and configuration] have no cache variable:
+define them for the library and for the code that uses it, for segmented stacks
+together with `-fsplit-stack`.
 
-[endsect]
+[heading Building with b2]
+
+The b2 build files (B2 5.2 or newer) use the build checks of the Predef library
+and therefore need a Boost source tree, with this library in `libs/context`:
+
+[pre
+cd libs/context
+b2 toolset=gcc boost_context
+b2 toolset=gcc test//minimal test//fc
+]
+
+The library and the tests are built only with the toolsets `gcc`, `clang` (also
+`clang-win`) and `darwin`. The properties `segmented-stacks=on`, `valgrind=on` and `htm=tsx`
+define `BOOST_USE_SEGMENTED_STACKS` (and compile with `-fsplit-stack`),
+`BOOST_USE_VALGRIND` and `BOOST_USE_TSX`. A cross build names the compiler in
+`user-config.jam` and selects the target with `target-os`, `architecture`,
+`address-model` and, where the table in
+[link fiber_context.architectures Architectures] says so, further properties; tests
+run through a launcher:
+
+[pre
+using gcc : riscv64 : riscv64-linux-gnu-g++ ;
+
+b2 toolset=gcc-riscv64 target-os=linux architecture=riscv address-model=64 "testing.launcher=qemu-riscv64 -L /usr/riscv64-linux-gnu" test//minimal
+]
+
+A Clang cross compiler needs its target triple, for example
+`using clang : armhf : clang++ : <triple>armv7a-linux-gnueabihf ;`.
+
+[heading Restrictions]
+
+* `resume()` and `resume_with()` are always inlined, and the switch declares as
+  clobbered the registers that the translation unit knows. A function whose
+  `target` attribute or `#pragma GCC target` changes the available registers or
+  the instruction set (for example `target("avx512f")` or
+  `target("general-regs-only")` on x86, `mips16` or `micromips` on MIPS) must not
+  resume a fiber itself: it calls a function without that attribute that is not
+  inlined (`[[gnu::noinline]]`) and resumes the fiber there.
+* x86 with GCC: `-mapx-features=egpr` alone is not supported, use `-mapxf`.
+* s390x with Clang: a function compiled with `-msoft-float` that resumes a fiber
+  does not preserve `f8`-`f15` for callers that use hardware floating point.
+* MIPS with GCC: an assembler option that inserts instructions into the switch,
+  such as `-Wa,-mfix-loongson2f-jump`, stops the build.
 
 [endsect]

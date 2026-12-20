@@ -5,405 +5,131 @@
           http://www.boost.org/LICENSE_1_0.txt
 ]
 
-[#stack]
-[section:stack Stack allocation]
+[section:stack Stacks]
 
-The memory used by the stack is allocated/deallocated via a __stack_allocator__
-which is required to model a __stack_allocator_concept__.
+Every explicit fiber runs on a stack of its own. Its constructor places the copy
+of the entry function and the state of the fiber at the top of that stack.
 
+[heading The default stack]
 
-[heading __stack_allocator_concept__]
-A __stack_allocator__ must satisfy the __stack_allocator_concept__ requirements
-shown in the following table, in which `a` is an object of a
-__stack_allocator__ type, `sctx` is a `stack_context`, and `size` is a `std::size_t`:
+`fiber_context( F && entry)` allocates the stack with `default_stack`:
+
+* `fixedsize_stack`, a stack of 128 KiB (`stack_traits::default_size()`);
+* `segmented_stack`, a stack that grows on demand, if the library and the code
+  that includes its headers are compiled with `BOOST_USE_SEGMENTED_STACKS` (b2:
+  `segmented-stacks=on`); see
+  [link fiber_context.features Behaviour and configuration].
+
+If the copy of the entry function does not fit on the default stack with 8 KiB
+left for the fiber, the constructor throws `std::bad_alloc`; pass a larger stack
+to the stack constructor instead.
+
+[heading A stack of your own]
+
+`fiber_context( F && entry, span< byte > stack, D && deleter)` runs the fiber on
+`stack` and invokes `deleter` with `stack` when the fiber ends. The deleter
+releases the memory, or does nothing for memory that lives on:
+
+    alignas( 64) static std::byte memory[ 64 * 1024];
+
+    ctx::fiber_context f{ entry, std::span< std::byte >{ memory },
+                          []( std::span< std::byte >) noexcept {} };
+
+A stack shorter than the minimum length is rejected with `std::length_error`
+(see [link fiber_context.fiber_context Class fiber_context]); a fiber that overflows
+its stack has undefined behaviour. A stack from `fixedsize_stack` is passed like
+this:
+
+    ctx::fixedsize_stack salloc{ 256 * 1024 };
+    ctx::stack_context sctx = salloc.allocate();
+    ctx::fiber_context f{
+        entry,
+        std::span< std::byte >{ static_cast< std::byte * >( sctx.sp) - sctx.size, sctx.size },
+        [salloc, sctx]( std::span< std::byte >) mutable noexcept { salloc.deallocate( sctx); } };
+
+A stack passed this way does not grow, also not with `BOOST_USE_SEGMENTED_STACKS`.
+
+[heading fixedsize_stack]
+
+    #include <experimental/bits/fib_fixedsize_stack.hpp>
+
+    template< typename traitsT >
+    class basic_fixedsize_stack {
+    public:
+        typedef traitsT traits_type;
+
+        basic_fixedsize_stack( std::size_t size = traits_type::default_size()) noexcept;
+
+        stack_context allocate();
+        void deallocate( stack_context & sctx) noexcept;
+    };
+
+    typedef basic_fixedsize_stack< stack_traits > fixedsize_stack;
+
+`allocate()` takes `size` bytes from `std::malloc()` (on OpenBSD from `mmap()`
+with `MAP_STACK`, which that system requires for stacks) and throws
+`std::bad_alloc` if there is no memory; `deallocate()` releases a stack that
+`allocate()` returned.
+
+[heading segmented_stack]
+
+    #include <experimental/bits/fib_segmented_stack.hpp>
+
+    template< typename traitsT >
+    class basic_segmented_stack {
+    public:
+        typedef traitsT traits_type;
+
+        basic_segmented_stack( std::size_t size = traits_type::default_size()) noexcept;
+
+        stack_context allocate();
+        void deallocate( stack_context & sctx) noexcept;
+    };
+
+    typedef basic_segmented_stack< stack_traits > segmented_stack;
+
+The header declares `segmented_stack` only with `BOOST_USE_SEGMENTED_STACKS`.
+`allocate()` takes the first segment, of at least `size` bytes, from libgcc's
+split-stack runtime, which adds segments when the fiber needs them;
+`deallocate()` releases all segments.
+
+[heading stack_context and stack_traits]
+
+    #include <experimental/bits/fib_stack_context.hpp>
+
+    struct stack_context {
+        std::size_t         size{ 0 };
+        void            *   sp{ nullptr };
+        // with BOOST_USE_SEGMENTED_STACKS: segments_ctx, the segments of a segmented_stack
+        // with BOOST_USE_VALGRIND: valgrind_stack_id, the id of the registered stack
+    };
+
+`sp` is the highest address of the stack, and the stack is the memory from
+`sp - size` up to `sp`: the stacks of all supported architectures grow downwards.
+
+    #include <experimental/bits/fib_stack_traits.hpp>
+
+    struct stack_traits {
+        static bool is_unbounded() noexcept;
+        static std::size_t page_size() noexcept;
+        static std::size_t default_size() noexcept;
+        static std::size_t minimum_size() noexcept;
+        static std::size_t maximum_size() noexcept;
+    };
 
 [table
-    [[expression][return type][notes]]
-    [
-        [`a(size)`]
-        []
-        [creates a stack allocator]
-    ]
-    [
-        [`a.allocate()`]
-        [`stack_context`]
-        [creates a stack]
-    ]
-    [
-        [`a.deallocate( sctx)`]
-        [`void`]
-        [deallocates the stack created by `a.allocate()`]
-    ]
+    [[Member] [Returns]]
+    [[`is_unbounded()`] [`true` if the system sets no limit for the size of a stack
+        (POSIX: the hard limit of `RLIMIT_STACK` is infinite; always on Windows)]]
+    [[`page_size()`] [the page size]]
+    [[`default_size()`] [128 KiB]]
+    [[`minimum_size()`] [POSIX: `MINSIGSTKSZ` (with glibc 2.34 or later a call of
+        `sysconf( _SC_SIGSTKSZ)`); Windows: 8 KiB (64-bit), 4 KiB (32-bit)]]
+    [[`maximum_size()`] [POSIX: the hard limit of `RLIMIT_STACK`; requires
+        `! is_unbounded()` (checked with `assert`)]]
 ]
 
-[important The implementation of `allocate()` might include logic to protect
-against exceeding the context's available stack size rather than leaving it as
-undefined behaviour.]
-
-[important Calling `deallocate()` with a `stack_context` not set by `allocate()`
-results in undefined behaviour.]
-
-[note Depending on the architecture `allocate()` stores an address from the
-top of the stack (growing downwards) or the bottom of the stack (growing
-upwards).]
-
-
-[section:protected_fixedsize Class ['protected_fixedsize_stack]]
-
-__boost_context__ provides the class __protected_fixedsize__ which models
-the __stack_allocator_concept__.
-It appends a guard page at the end of each stack to protect against exceeding
-the stack. If the guard page is accessed (read or write operation) a
-segmentation fault/access violation is generated by the operating system.
-If the guard page can not be set up, `allocate()` releases the memory and
-throws `std::bad_alloc`.
-
-[important Using __protected_fixedsize__ is expensive. That is, launching a
-new coroutine with a new stack is expensive; the allocated stack is just as
-efficient to use as any other stack.]
-
-[note The appended `guard page` is [*not] mapped to physical memory, only
-virtual addresses are used.]
-
-        #include <boost/context/protected_fixedsize_stack.hpp>
-
-        template< typename traitsT >
-        class basic_protected_fixedsize_stack {
-        public:
-            typedef traitsT  traits_type;
-
-            basic_protected_fixedsize_stack(std::size_t size = traits_type::default_size()) noexcept;
-
-            stack_context allocate();
-
-            void deallocate( stack_context &) noexcept;
-        };
-
-        typedef basic_protected_fixedsize_stack< stack_traits > protected_fixedsize_stack;
-
-[heading `stack_context allocate()`]
-[variablelist
-[[Preconditions:] [`traits_type::minimum_size() <= size` and
-`( traits_type::is_unbounded() || traits_type::maximum_size() >= size)`.]]
-[[Effects:] [Allocates memory of at least `size` Bytes and stores a pointer
-to the stack and its actual size in `sctx`. Depending
-on the architecture (the stack grows downwards/upwards) the stored address is
-the highest/lowest address of the stack.]]
-]
-
-[heading `void deallocate( stack_context & sctx)`]
-[variablelist
-[[Preconditions:] [`sctx.sp` is valid, `traits_type::minimum_size() <= sctx.size` and
-`( traits_type::is_unbounded() || traits_type::maximum_size() >= sctx.size)`.]]
-[[Effects:] [Deallocates the stack space.]]
-]
-
-[endsect]
-
-
-[section:pooled_fixedsize Class ['pooled_fixedsize_stack]]
-
-__boost_context__ provides the class __pooled_fixedsize__ which models
-the __stack_allocator_concept__.
-In contrast to __protected_fixedsize__ it does not append a guard page at the
-end of each stack. The memory is managed by a
-`std::pmr::unsynchronized_pool_resource`.
-The copies of a __pooled_fixedsize__ share one pool, and each context keeps a
-copy of its allocator; `allocate()` and `deallocate()` lock the pool, so that a
-context may be created in one thread and end in another.
-
-        #include <boost/context/pooled_fixedsize_stack.hpp>
-
-        template< typename traitsT >
-        class basic_pooled_fixedsize_stack {
-        public:
-            typedef traitsT  traits_type;
-
-            basic_pooled_fixedsize_stack(std::size_t stack_size = traits_type::default_size(), std::size_t max_size = 0);
-
-            stack_context allocate();
-
-            void deallocate( stack_context &) noexcept;
-        };
-
-        typedef basic_pooled_fixedsize_stack< stack_traits > pooled_fixedsize_stack;
-
-[heading `basic_pooled_fixedsize_stack(std::size_t stack_size, std::size_t max_size)`]
-[variablelist
-[[Preconditions:] [`traits_type::is_unbounded() || ( traits_type::maximum_size() >= stack_size)`.]]
-[[Effects:] [Creates the pool for stacks of `stack_size` Bytes. Argument `max_size`
-is the maximal number of stacks the pool requests from the system at a time
-(`std::pmr::pool_options::max_blocks_per_chunk`); with zero the standard library
-chooses it. The pool returns its memory to the system when the last copy of the
-allocator is destroyed. Stacks larger than the largest block the pool resource
-keeps (4 MiB with libstdc++) are allocated and freed one by one.]]
-]
-
-[heading `stack_context allocate()`]
-[variablelist
-[[Preconditions:] [`traits_type::is_unbounded() || ( traits_type::maximum_size() >= stack_size)`.]]
-[[Effects:] [Allocates memory of at least `stack_size` Bytes and stores a pointer to
-the stack and its actual size in `sctx`. Depending on the architecture (the
-stack grows downwards/upwards) the stored address is the highest/lowest
-address of the stack.]]
-]
-
-[heading `void deallocate( stack_context & sctx)`]
-[variablelist
-[[Preconditions:] [`sctx.sp` is valid,
-`traits_type::is_unbounded() || ( traits_type::maximum_size() >= sctx.size)`.]]
-[[Effects:] [Deallocates the stack space.]]
-]
-
-[endsect]
-
-
-[section:fixedsize Class ['fixedsize_stack]]
-
-__boost_context__ provides the class __fixedsize__ which models
-the __stack_allocator_concept__.
-In contrast to __protected_fixedsize__ it does not append a guard page at the
-end of each stack. The memory is simply managed by `std::malloc()` and
-`std::free()`.
-
-        #include <boost/context/fixedsize_stack.hpp>
-
-        template< typename traitsT >
-        class basic_fixedsize_stack {
-        public:
-            typedef traitsT  traits_type;
-
-            basic_fixedsize_stack(std::size_t size = traits_type::default_size()) noexcept;
-
-            stack_context allocate();
-
-            void deallocate( stack_context &) noexcept;
-        };
-
-        typedef basic_fixedsize_stack< stack_traits > fixedsize_stack;
-
-Unless segmented stacks are enabled (`BOOST_USE_SEGMENTED_STACKS`), `default_stack` is a synonym for `fixedsize_stack`.
-
-[heading `stack_context allocate()`]
-[variablelist
-[[Preconditions:] [`traits_type::minimum_size() <= size` and
-`( traits_type::is_unbounded() || traits_type::maximum_size() >= size)`.]]
-[[Effects:] [Allocates memory of at least `size` Bytes and stores a pointer to
-the stack and its actual size in `sctx`. Depending on the architecture (the
-stack grows downwards/upwards) the stored address is the highest/lowest
-address of the stack.]]
-]
-
-[heading `void deallocate( stack_context & sctx)`]
-[variablelist
-[[Preconditions:] [`sctx.sp` is valid, `traits_type::minimum_size() <= sctx.size` and
-`( traits_type::is_unbounded() || traits_type::maximum_size() >= sctx.size)`.]]
-[[Effects:] [Deallocates the stack space.]]
-]
-
-[endsect]
-
-
-[#segmented]
-[section:segmented Class ['segmented_stack]]
-
-__boost_context__ supports usage of a __segmented__, e. g. the size of
-the stack grows on demand. The coroutine is created with a minimal stack size
-and will be increased as required.
-Class __segmented__ models the __stack_allocator_concept__.
-In contrast to __protected_fixedsize__ and __fixedsize__ it creates a
-stack which grows on demand.
-
-[note Segmented stacks need `-fsplit-stack` and the split-stack functions of libgcc:
-on Linux GCC on x86, ppc64 and s390x, Clang only on x86. In order to use a
-__segmented_stack__ __boost_context__ must be built with property `segmented-stacks`,
-e.g. [*toolset=gcc segmented-stacks=on], which compiles with `-fsplit-stack` and
-defines `BOOST_USE_SEGMENTED_STACKS`.]
-
-With `BOOST_USE_SEGMENTED_STACKS` a fiber switch also switches the split-stack
-context of libgcc: the stack segments and the guard that the prologue of a function
-compiled with `-fsplit-stack` compares the stack pointer with (two calls into
-libgcc per switch). So a fiber on a __segmented_stack__ grows its stack wherever it
-was suspended, resumed or unwound, also in another thread.
-`BOOST_USE_SEGMENTED_STACKS` has to be defined for every translation unit that
-switches contexts. The stack of a fiber with another stack allocator does not
-grow. Functions compiled without `-fsplit-stack`, for instance in the C and C++
-runtime libraries, do not check the stack: they run in the space left in the
-current segment (the gold linker can give such calls a larger stack).
-
-        #include <boost/context/segmented_stack.hpp>
-
-        template< typename traitsT >
-        class basic_segmented_stack {
-        public:
-            typedef traitsT  traits_type;
-
-            basic_segmented_stack(std::size_t size = traits_type::default_size()) noexcept;
-
-            stack_context allocate();
-
-            void deallocate( stack_context &) noexcept;
-        };
-
-        typedef basic_segmented_stack< stack_traits > segmented_stack;
-
-When the library is built with `BOOST_USE_SEGMENTED_STACKS`, `default_stack` is a synonym for `segmented_stack`.
-
-[heading `stack_context allocate()`]
-[variablelist
-[[Preconditions:] [`traits_type::minimum_size() <= size` and
-`( traits_type::is_unbounded() || traits_type::maximum_size() >= size)`.]]
-[[Effects:] [Allocates memory of at least `size` Bytes and stores a pointer to
-the stack and its actual size in `sctx`. Depending on the architecture (the
-stack grows downwards/upwards) the stored address is the highest/lowest
-address of the stack.]]
-]
-
-[heading `void deallocate( stack_context & sctx)`]
-[variablelist
-[[Preconditions:] [`sctx.sp` is valid, `traits_type::minimum_size() <= sctx.size` and
-`( traits_type::is_unbounded() || traits_type::maximum_size() >= sctx.size)`.]]
-[[Effects:] [Deallocates the stack space.]]
-]
-
-[note If the library is compiled for segmented stacks, __segmented_stack__ is the
-default stack allocator.]
-
-[endsect]
-
-
-[section:stack_traits Class ['stack_traits]]
-
-['stack_traits] models a __stack_traits__ providing a way to access certain
-properties defined by the environment. Stack allocators use __stack_traits__ to
-allocate stacks.
-
-        #include <boost/context/stack_traits.hpp>
-
-        struct stack_traits {
-            static bool is_unbounded() noexcept;
-
-            static std::size_t page_size() noexcept;
-
-            static std::size_t default_size() noexcept;
-
-            static std::size_t minimum_size() noexcept;
-
-            static std::size_t maximum_size() noexcept;
-        }
-
-
-[heading `static bool is_unbounded()`]
-[variablelist
-[[Returns:] [Returns `true` if the environment defines no limit for the size of
-a stack.]]
-[[Throws:] [Nothing.]]
-]
-
-[heading `static std::size_t page_size()`]
-[variablelist
-[[Returns:] [Returns the page size in bytes.]]
-[[Throws:] [Nothing.]]
-]
-
-[heading `static std::size_t default_size()`]
-[variablelist
-[[Returns:] [Returns the default stack size, `128 kB` (`128 * 1024` bytes).]]
-[[Throws:] [Nothing.]]
-]
-
-[heading `static std::size_t minimum_size()`]
-[variablelist
-[[Returns:] [Returns the minimum size in bytes of stack defined by the
-environment (Win32 4kB/Win64 8kB, defined by rlimit on POSIX).]]
-[[Throws:] [Nothing.]]
-]
-
-[heading `static std::size_t maximum_size()`]
-[variablelist
-[[Preconditions:] [`is_unbounded()` returns `false`.]]
-[[Returns:] [Returns the maximum size in bytes of stack defined by the
-environment.]]
-[[Throws:] [Nothing.]]
-]
-
-
-[endsect]
-
-
-[section:stack_context Class ['stack_context]]
-
-__boost_context__ provides the class __stack_context__ which will contain
-the stack pointer and the size of the stack.
-In case of a __segmented__, __stack_context__ contains some extra control
-structures.
-
-        #include <boost/context/stack_context.hpp>
-
-        struct stack_context {
-        #if defined(BOOST_USE_SEGMENTED_STACKS)
-            typedef void *  segments_context[BOOST_CONTEXT_SEGMENTS];
-        #endif
-            std::size_t     size;
-            void        *   sp;
-        #if defined(BOOST_USE_SEGMENTED_STACKS)
-            segments_context segments_ctx;
-        #endif
-        #if defined(BOOST_USE_VALGRIND)
-            unsigned        valgrind_stack_id;
-        #endif
-        };
-
-[heading `void * sp`]
-[variablelist
-[[Value:] [Pointer to the beginning of the stack.]]
-]
-
-[heading `std::size_t size`]
-[variablelist
-[[Value:] [Actual size of the stack.]]
-]
-
-[heading `segments_context segments_ctx`]
-[variablelist
-[[Value:] [Control structure for segmented stacks; present only when `BOOST_USE_SEGMENTED_STACKS` is defined.]]
-]
-
-[heading `unsigned valgrind_stack_id`]
-[variablelist
-[[Value:] [Registration identifier for valgrind; present only when `BOOST_USE_VALGRIND` is defined.]]
-]
-
-[endsect]
-
-
-[section:valgrind Support for valgrind]
-
-Running programs that switch stacks under valgrind causes problems.
-Property (b2 command-line) `valgrind=on` let valgrind treat the memory regions
-as stack space which suppresses the errors. Users must define `BOOST_USE_VALGRIND`
-before including any Boost.Context headers when linking against Boost binaries
-compiled with `valgrind=on`.
-
-[endsect]
-
-
-[section:sanitizers Support for sanitizers]
-
-Sanitizers (GCC/Clang) are confused by the stack switches: fcontext_t does not
-annotate them (for example with `__sanitizer_start_switch_fiber()`), so
-AddressSanitizer may report false positives for code that runs on the stack of
-a fiber.
-
-[endsect]
-
-
-[section:stack_protect Support for stack protection]
-
-Compiler switch `-fstack-protector` changes the default context switching logic.
-Users must define `BOOST_CONTEXT_TLS_STACK_PROTECTOR` before including any
-Boost.Context headers if stack protection is enabled.
-
-[endsect]
+The stack allocators do not check `size` against these limits, and
+`fiber_context` does not call `minimum_size()`: its minimum length is a constant.
 
 [endsect]

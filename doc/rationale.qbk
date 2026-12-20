@@ -5,280 +5,60 @@
           http://www.boost.org/LICENSE_1_0.txt
 ]
 
-[section:rationale Rationale]
+[section:rationale Implementation]
 
-[heading Inline assembly]
+[heading The switch]
 
-The [link implementation ['fcontext_t]] implementation emits the context switch
-as a GNU inline assembly statement at the call site, so it requires GCC 10 or
-newer or Clang 12 or newer; compilers without GNU inline assembly are not
-supported. `make_fcontext()` stays in the library.
-
-[heading Context-aware context switching]
-
-The [link implementation ['fcontext_t]] implementation applies the
-context-aware context switching (CACS) technique described in
+The switch applies the context-aware context switching of
 [@https://photonlibos.github.io/blog/stackful-coroutine-made-fast 'Stackful
-Coroutine Made Fast'] (Photon libOS): the switch is an asm statement at the call
-site that declares every register it does not restore as clobbered, so the
-compiler saves only the registers live at that site instead of a fixed set on
-every switch, and each call site has its own indirect jump for the branch
-predictor.
+Coroutine Made Fast'] (Photon libOS): it is a GNU inline assembly statement in
+every function that resumes a fiber, and it declares every register it does not
+restore as clobbered. The compiler saves only the registers that are live at that
+place, and every place has its own indirect jump for the branch predictor. Unlike
+that design every fiber has a stack of its own, and the function passed to
+`resume_with()` is called as an ordinary C++ function behind the asm statement,
+so that its exceptions unwind normally.
 
-__boost_context__ departs from that design where its API requires it: each context
-keeps its own stack; the function passed to `ontop_fcontext()` is called as an
-ordinary C++ call after the asm statement so that exceptions such as
-`forced_unwind` unwind normally; `make_fcontext()` stays in the library; and the
-asm statement preserves beyond the calling convention: the frame pointer, the
-x87 control word and the control bits of MXCSR, the TLS stack guard (ELF, with
-`BOOST_CONTEXT_TLS_STACK_PROTECTOR`) and, on Windows, the stack and fiber fields
-of the thread environment block and (i386) the SEH exception list. On MIPS the
-asm statement additionally restores the global pointer $28, so it can resume a
-context that runs code of another shared object. On alpha it restores the global
-pointer $29 for the same reason; GCC does not accept $29 as clobbered. On arm,
-arm64, MIPS, riscv64 and loongarch64 it also restores the register Clang uses as
-base pointer in functions with variable-sized objects (r6, x19, $23, s1,
-$s8): a register reserved that way can not be declared clobbered. On s390x it
-restores r11, r12 and r13: GCC does not accept the frame pointer r11 or, in
-position-independent code, the GOT pointer r12 as clobbered, and it may address
-its literal pool through r13.
+The asm statement restores what the compiler cannot treat as clobbered: the frame
+pointer; the global pointer on MIPS ($28) and alpha ($29); the register Clang uses
+as base pointer in functions with variable-sized objects (r6 on arm, x19 on arm64,
+$23 on MIPS, s1 on riscv64, $s8 on loongarch64); r11-r13 on s390x; on Windows the
+stack and fiber fields of the thread environment block and, on i386, the SEH
+exception list. On alpha it also saves the callee-saved registers itself, because
+GCC moves clobbered registers into exception landing pads ahead of the code that
+computes the global pointer there.
 
-On alpha the asm statement also saves and restores the callee-saved registers
-$9-$14 and $f2-$f9 instead of declaring them clobbered. Declared
-clobbered, they make GCC (13 to 17) move values between registers and the stack
-at the start of exception landing pads, ahead of the instructions that compute
-the global pointer there, so that catch handlers and cleanups run with a wrong
-global pointer. The alpha switch leaves the floating-point control register
-(FPCR) alone: the contexts of a thread share its rounding mode and trap
-settings.
+The callee-saved registers among the clobbers are saved in the prologue of the
+function that contains the switch, once per call of that function (on x86_64 SysV
+`rbx` and `r12`-`r15`). The `preserve_none` calling convention (Clang on x86_64
+and arm64, GCC 16 on x86 and arm64) avoids this for functions that are not
+inlined; the library does not use it.
 
-The sparc64 switch leaves the
-floating-point state register `%fsr` alone, although the SPARC ABI preserves its
-rounding direction, trap enable and nonstandard mode fields across calls: the
-contexts of a thread share these settings, and a rounding direction set with
-`fesetround()` in one context applies to every context the thread switches to.
+[heading Floating-point control registers]
 
-The riscv64 switch leaves the
-floating-point control and status register `fcsr` alone, which the RISC-V ABI
-gives thread storage duration: the contexts of a thread share the rounding mode
-and the accrued exception flags. GCC 14 and later set the rounding mode for a
-vector intrinsic with an explicit rounding mode (`__riscv_*_rm`) and restore the
-dynamic rounding mode only before calls and returns, not before the inline
-switch: a context that switches after such an intrinsic lets the context it
-resumes run with that static rounding mode; Clang restores it right behind each
-of these intrinsics.
+The x86 switch saves the x87 control word and the control bits of MXCSR on every
+switch, but loads them only where those of the resumed fiber differ: the loads
+are expensive also when the value does not change, and the fibers of a thread
+usually share them. On a Broadwell Xeon this makes a switch on x86_64 about 6.5
+to 7 instead of 8 to 8.5 cycles. The exception flags of MXCSR are not restored,
+as after a call. ppc32 with hardware floating point compares the control bits of
+the FPSCR in the same way and, where they differ, loads the whole FPSCR of the
+resumed fiber.
+s390x loads `fpc` on every switch.
 
-The loongarch64 switch leaves the
-floating-point control and status register `fcsr0` alone: the contexts of a
-thread share its rounding mode, exception enables and exception flags, and a
-rounding direction set with `fesetround()` in one context applies to every
-context the thread switches to.
+[heading The state of a fiber]
 
-The s390x switch saves and restores the
-floating-point control register `fpc`, which the register table of the s390x ELF
-ABI does not cover: each context has its own rounding mode, exception masks and
-exception flags, and a context created by `make_fcontext()` starts with the
-`fpc` of the thread that created it.
+A `fiber_context` holds a pointer to the state of the fiber it represents, which
+lives on the stack of that fiber: for a prepared fiber at the top of the stack,
+next to the copy of the entry function and the deleter; for a suspended fiber in
+the frame of the `resume()` or `resume_with()` call it waits in. The state holds
+the stack pointer of the fiber and its owning thread, identified by the address
+of the thread's exception globals (`__cxa_get_globals()`), which the switch
+fetches anyway to give every fiber its own exception state.
 
-The x86 switches keep the x87 control
-word and the control bits of MXCSR per context, and the ppc32 switches with hard
-floating point the control bits of the FPSCR (RN, NI and the exception enables
-VE-XE). Loading these registers is expensive even where the value does not
-change, and the contexts of a thread usually share them, so the switch
-saves them on every switch but loads each value of the resumed context only
-where it differs from the value just saved for the suspended context. The loads
-sit behind the jump of the switch, so that no branch is taken
-where the values match, and each context still keeps its own settings. On a
-Broadwell Xeon this makes a switch in a ping-pong benchmark 1.5 to 2 cycles
-faster on x86_64 and i386 (x86_64: about 6.5 to 7 instead of 8 to 8.5 cycles).
-On ppc32 every FPSCR instruction waits for the floating-point instructions before
-it, and the MPC7400 and MPC7450 serialize `mtfsf`; there the effect has not been
-measured. The s390x switch loads the `fpc` unconditionally: according to the
-processor models in LLVM, reading the `fpc` into a register for the comparison
-costs as much as loading it. Built with [link context.architectures.tsx
-`htm=tsx`], the x86 switches neither save nor load MXCSR and the x87 control
-word.
-
-The exception flags of MXCSR (bits 0-5) are sticky, and the calling conventions
-treat them as caller-saved. The x86 switch does not restore them: as after a
-call, the resumed context gets the flags of the suspended context, and where the
-control bits differ, the switch loads them together with these flags. A load
-that changes the flags is the expensive one. On the Broadwell Xeon a ping-pong
-between a context that has computed an inexact result and one that has not took
-165 to 180 cycles per switch on x86_64 (i386: 100 to 170) while the switch
-compared and loaded all of MXCSR, and takes 6.5 cycles now (i386: 8 to 8.5). A
-switch between contexts with different control bits takes about 10 cycles.
-
-The ppc32 switch compares only the control bits of the FPSCR as well, which the
-ABI preserves across calls, while it treats the status and exception bits as
-volatile: they change with most floating-point instructions, so that contexts
-that compute rarely had the same FPSCR. Where the control bits match, the
-resumed context gets the status and exception bits of the suspended context, as
-after a call. Where they differ, the switch loads the whole FPSCR of the resumed
-context: a `mtfsf` that sets an
-exception enable bit whose exception bit is set raises that exception (FEX) in a
-thread that runs with floating-point exceptions enabled, so enabling exceptions
-of the resumed context on top of exception bits of another context is not safe.
-
-The callee-saved registers among those the asm statement declares as clobbered
-are saved in the prologue and restored in the epilogue of the function that
-contains the switch, whether they are live or not, for example rbx and r12-r15
-on x86_64 SysV, in addition rsi, rdi and XMM6-XMM15 with the Microsoft x64 ABI,
-and x20-x28 and d8-d15 on arm64. A function that switches several times per
-call, for example in a loop, saves them once per call; a function that switches
-once per call saves about as many as a call-based switch would.
-
-The `preserve_none` calling convention proposed by the same work makes the
-general-purpose registers that the switch declares as clobbered caller-saved,
-depending on the compiler also the floating-point and vector registers, so that
-a function that has it no longer saves them in its prologue and each of its
-callers saves only what is live across the call. The library does not use it;
-users may apply it to their own functions that contain a switch and are not
-inlined. Clang supports it on x86_64 and arm64, GCC 16 and later on x86 and
-arm64; the other architectures have no such
-calling convention. In-stack generators and stack-address randomization are not
-part of this implementation.
-
-[heading fcontext_t]
-
-__boost_context__ provides the low level API fcontext_t which is
-implemented in GNU inline assembly to provide context swapping operations.
-fcontext_t is the part to port to new platforms.
-
-[note Context switches do not preserve the signal mask on UNIX systems.]
-
-__fcontext__ is an opaque pointer.
-
-When a context-function that `make_fcontext()` has set up returns, the process
-ends with `_exit(0)`: the trampoline of the new context makes the code that does
-this the return address of the context-function. `fiber` never gets there: its
-context-function switches to another context instead of returning. On mips64
-(N64) earlier versions of fcontext_t kept the global pointer that this code
-needs below the stack-pointer the context-function starts with, where frames of
-the context-function could overwrite it, so that the process could crash
-instead of ending. With the library built by Clang as position-independent code
-for MIPS (O32 and N64), programs that use it did not link at all: Clang's
-assembler turned the address of this code into a relocation for calling an
-external function, and GNU ld crashed on it. A context-function that returns has
-been tested on the ELF targets and on x86 Windows; on Mach-O, AIX XCOFF and
-Windows on arm and arm64 this is untested.
-
-`ontop_fcontext()` may also resume a context that `make_fcontext()` has created
-and that has not run yet:
-the function passed to `ontop_fcontext()` runs on the stack of that context, and
-then the context-function is entered with the `transfer_t` that this function
-returns, as a context that waits in `jump_fcontext()` receives it. `fiber`
-never does this, because it runs a new context up to its first
-`jump_fcontext()` when creating it. In earlier versions of fcontext_t this
-did not work on most architectures: the function returned into the code that
-ends the process without running the context-function, the context-function got
-a wrong `transfer_t`, or the process crashed.
-Resuming such a context has been tested on the ELF targets and on x86 Windows;
-on Mach-O, AIX XCOFF and Windows on arm64 it is untested.
-
-With the Microsoft x64 calling convention (x86_64 Windows and Cygwin) a
-`transfer_t` is returned in memory that the caller provides, and a `transfer_t`
-argument is passed as the address of a copy that the caller makes. The switch
-resumes the target context, which then calls the function passed to
-`ontop_fcontext()` as an ordinary C++ call from compiler-generated code; the
-`transfer_t` argument and the returned `transfer_t` are separate objects, so the
-function never reads its result as its argument. An exception the function
-throws, such as `forced_unwind`, unwinds through the call frames of the resumed
-context. Earlier versions passed the function the same memory for its argument
-and its result: a function that stores its result before it reads its argument,
-as code compiled by Clang may, read its own result. The function that `fiber`
-passes to `ontop_fcontext()` reads its argument first and was not affected.
-
-On ppc64 SysV ELF (ELFv1 and ELFv2) `jump_fcontext()` and `ontop_fcontext()`
-preserve the floating-point registers `f14`-`f31` and the vector registers
-`v20`-`v31`, which the ABI makes callee-saved. Earlier versions of fcontext_t
-saved at most `v31`, so that a `double` or a vector that the compiler kept in
-one of the other registers across a switch could come back changed, also in a
-`fiber`. This has been tested on ppc64 (ELFv1) and ppc64le
-(ELFv2) Linux with GCC and Clang. On ppc64 AIX XCOFF and Mach-O the switch
-declares the floating-point registers and, where the ABI does not make them
-callee-saved (XCOFF with `-mabi=vec-extabi`, Mach-O), the vector registers
-`v20`-`v31` clobbered, so the compiler spills the live values around the switch.
-
-On ppc64 ELFv1 `make_fcontext()` also reserves the 16 bytes of the parameter save
-area where a context-function may keep its `transfer_t` argument, as code
-compiled by GCC does without optimization or when the function takes the address
-of its argument. The versions of fcontext_t in Boost 1.88 to 1.93 left these
-bytes out, so that such a context-function wrote 16 bytes above the top of the
-stack passed to `make_fcontext()`. `fiber` was not affected:
-it leaves 64 bytes between that top and its control structure.
-
-On i386 SysV ELF the calling convention of Linux returns a `transfer_t` through
-a hidden pointer that the caller passes, while FreeBSD, OpenBSD and DragonFly
-return it in `EAX:EDX`, as code compiled with `-freg-struct-return` does.
-Earlier versions of fcontext_t always expected the hidden pointer, so that on
-these systems `jump_fcontext()` took its second argument for the context to
-resume. The fcontext_t implementation uses the compiler's convention: the
-compiler calls the inlined switch and handles the returned `transfer_t` itself,
-so it follows either convention without a macro. The
-register variant has been tested on i386 Linux with GCC and Clang and
-`-freg-struct-return`; on FreeBSD, OpenBSD and DragonFly it is untested.
-
-
-
-[section Other APIs ]
-
-[heading setjmp()/longjmp()]
-
-C99 defines `setjmp()`/`longjmp()` to provide non-local jumps but it does not
-require that ['longjmp()] preserves the current stack frame. Therefore, jumping
-into a function which was exited via a call to ['longjmp()] is undefined
-[footnote ISO/IEC 9899:1999, 2005, 7.13.2.1:2].
-
-
-[endsect]
-
-
-[section x86 and floating-point env]
-
-[heading i386]
-
-"The FpCsr and the MxCsr register must be saved and restored before any call or return
-by any procedure that needs to modify them ..."
-[footnote 'Calling Conventions', Agner Fog].
-
-
-[heading x86_64]
-
-[heading Windows]
-
-MxCsr - "A callee that modifies any of the non-volatile fields within MxCsr must restore
-them before returning to its caller. Furthermore, a caller that has modified any
-of these fields must restore them to their standard values before invoking a callee ..."
-[footnote [@http://http://msdn.microsoft.com/en-us/library/yxty7t75.aspx MSDN article
-'MxCsr']].
-
-FpCsr - "A callee that modifies any of the fields within FpCsr must restore them before
-returning to its caller. Furthermore, a caller that has modified any of these
-fields must restore them to their standard values before invoking a callee ..."
-[footnote [@http://http://msdn.microsoft.com/en-us/library/ms235300.aspx MSDN article
-'FpCsr']].
-
-"The MMX and floating-point stack registers (MM0-MM7/ST0-ST7) are preserved across
-context switches. There is no explicit calling convention for these registers."
-[footnote [@http://msdn.microsoft.com/en-us/library/a32tsf7t%28VS.80%29.aspx MSDN article
-'Legacy Floating-Point Support']].
-
-"The 64-bit Microsoft compiler does not use ST(0)-ST(7)/MM0-MM7".
-[footnote 'Calling Conventions', Agner Fog].
-
-"XMM6-XMM15 must be preserved"
-[footnote [@http://msdn.microsoft.com/en-us/library/9z1stfyw%28v=vs.100%29.aspx MSDN
-article 'Register Usage']]
-
-[heading SysV]
-
-"The control bits of the MxCsr register are callee-saved (preserved across calls),
-while the status bits are caller-saved (not preserved). The x87 status word register is
-caller-saved, whereas the x87 control word (FpCsr) is callee-saved."
-[footnote SysV ABI AMD64 Architecture Processor Supplement Draft Version 0.99.4, 3.2.1].
-
-[endsect]
-
+The constructor switches to the new fiber once, and the fiber switches back right
+away: it is prepared. When a fiber ends, it resumes its successor with a function
+that runs on top of the successor, destroys the copy of the entry function and
+releases the stack, because a fiber cannot release the stack it runs on.
 
 [endsect]

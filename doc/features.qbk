@@ -1,0 +1,139 @@
+[/
+          Copyright Oliver Kowalke 2026.
+ Distributed under the Boost Software License, Version 1.0.
+    (See accompanying file LICENSE_1_0.txt or copy at
+          http://www.boost.org/LICENSE_1_0.txt
+]
+
+[section:features Behaviour and configuration]
+
+[heading Ending a fiber]
+
+A fiber ends when its entry function returns a `fiber_context`: the fiber that
+this object represents, the ['successor], is resumed and receives an empty
+`fiber_context`. Before the successor continues, the copy of the entry function
+is destroyed and the stack is released (a stack of your own is handed to its
+deleter); this runs on the stack of the successor.
+
+`std::terminate()` is called if
+
+* a non-empty `fiber_context` is destroyed,
+* a non-empty `fiber_context` is the target of a move assignment,
+* an entry function returns an empty `fiber_context`,
+* an entry function exits with an exception.
+
+There is no cancellation: a suspended fiber is never unwound, and the objects on
+its stack are destroyed only when it is resumed and its entry function returns.
+To end a fiber early, resume it with a request to return: a flag that it checks
+(`example/fibonacci.cpp`), or `resume_with()` with a function that throws an
+exception, which the fiber catches in its entry function (see below).
+
+[heading Threads]
+
+A prepared fiber has no owning thread and can be resumed by any thread. The
+thread that resumes it first owns it from then on, and only this thread may
+resume it again: `can_resume()` tells, and `resume()` and `resume_with()` check
+it with `assert`. A `fiber_context` itself may be moved between threads. A thread
+is identified by the address of its exception globals in the C++ runtime
+(libstdc++, libc++abi) or of a `thread_local` object, so modules that each link
+a C++ runtime of their own see different identities for the same thread, and
+`can_resume()` returns `false` across them.
+
+[heading Exceptions]
+
+With libstdc++ and libc++abi (also libcxxrt) every fiber has its own exception
+state: `std::uncaught_exceptions()`, the currently handled exception and, with
+the ARM EHABI, the exceptions whose cleanups are running. A fiber may be
+suspended while it handles an exception or in a destructor that runs during
+stack unwinding, and be resumed after other fibers have thrown and caught
+exceptions. With the Microsoft C++ ABI (clang-cl) the fibers of a thread share
+the exception state of the thread.
+
+An exception does not pass from one fiber to another: one that leaves an entry
+function terminates the program. Pass it on with `std::exception_ptr`, or throw
+it in another fiber with `resume_with()`:
+
+    struct my_exception : std::runtime_error {
+        ctx::fiber_context f;
+        my_exception( ctx::fiber_context && f_, std::string const& what) :
+            std::runtime_error{ what }, f{ std::move( f_) } {
+        }
+    };
+
+    ctx::fiber_context f{ []( ctx::fiber_context && f) -> ctx::fiber_context {
+        try {
+            f = std::move( f).resume();
+        } catch ( my_exception & ex) {
+            std::cout << "my_exception: " << ex.what() << '\n';
+            return std::move( ex.f);
+        }
+        return {};
+    } };
+    f = std::move( f).resume();
+    f = std::move( f).resume_with( []( ctx::fiber_context && f) -> ctx::fiber_context {
+        throw my_exception{ std::move( f), "abc" };
+    } );
+
+The function passed to `resume_with()` throws on the stack of `f`, so the
+exception leaves the `resume()` that `f` waits in. The handler returns the
+`fiber_context` of `main()`: `f` ends, and `main()` receives an empty
+`fiber_context`. The output is `my_exception: abc`.
+
+[heading Segmented stacks]
+
+With `BOOST_USE_SEGMENTED_STACKS`, `segmented_stack` is the default stack: the
+stack of a fiber starts small and grows in segments when needed. The b2 option
+`segmented-stacks=on` defines the macro and compiles with `-fsplit-stack`; other
+builds have to do both for the library and for all code that includes its
+headers. Segmented stacks need the split-stack runtime of libgcc: GCC on Linux
+for x86 (i386, x86_64, x32), ppc64 and s390x, Clang only for x86 (`#error`
+otherwise). Every switch also switches the split-stack context of libgcc (two
+calls into libgcc), so a fiber can grow its stack wherever it runs.
+
+[heading Floating-point environment and signals]
+
+On x86 every fiber keeps its own x87 control word and the control bits of MXCSR
+(rounding mode and exception masks); the switch loads those of the resumed fiber
+only where they differ from the current ones. ppc32 with hardware floating point
+keeps the control bits of the FPSCR per fiber, and s390x the `fpc` register. On
+all other architectures the fibers of a thread share the floating-point control
+register: a rounding mode set with `fesetround()` applies to every fiber of the
+thread. The switch does not change the signal mask either; it belongs to the
+thread.
+
+[heading Control-flow protection]
+
+* x86: `-fcf-protection=branch` (indirect branch tracking) is supported; the
+  switch contains `endbr64` or `endbr32`. The CET shadow stack is not: code
+  compiled with `-fcf-protection=return` or `=full` builds, but if the shadow
+  stack is enabled at run time, the constructors of `fiber_context` throw
+  `std::system_error` with `errc::resource_unavailable_try_again` (x86_64 on ELF
+  and Windows, x32 and i386 on ELF).
+* arm64: `-mbranch-protection=standard` (BTI and pointer authentication) is
+  supported. The Guarded Control Stack has to stay disabled at run time; the
+  shadow call stack (`-fsanitize=shadow-call-stack`) and ILP32 (`-mabi=ilp32`)
+  are rejected at compile time.
+* riscv64: `-fcf-protection=branch` is supported; the Zicfiss shadow stack
+  (`-fcf-protection=return` or `=full`) is rejected at compile time.
+
+[heading Tools]
+
+* valgrind: with `BOOST_USE_VALGRIND` (b2: `valgrind=on`) `fixedsize_stack`
+  registers its stacks with valgrind, which then accepts the stack switches.
+  Register a stack passed to the stack constructor yourself
+  (`VALGRIND_STACK_REGISTER()`). The macro changes `stack_context`.
+* Sanitizers: the switch does not tell AddressSanitizer about the stack switches
+  (`__sanitizer_start_switch_fiber()`), so it may report false positives for code
+  that runs on a fiber.
+* Stack protector: on x86 ELF, with `BOOST_CONTEXT_TLS_STACK_PROTECTOR` every
+  fiber keeps its own stack-protector guard of the TLS block; a new fiber starts
+  with that of the thread that created it.
+* Intel TSX: with `BOOST_USE_TSX` (b2: `htm=tsx`) the x86 switch can run inside an
+  RTM transaction. It neither saves nor loads MXCSR and the x87 control word,
+  which the fibers of a thread then share, and it leaves out `vzeroupper` in code
+  compiled for AVX.
+
+These macros change the switch or `stack_context`: define them for the library
+and for all code that includes its headers, or for none of it.
+
+[endsect]

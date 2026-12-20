@@ -1,0 +1,248 @@
+[/
+          Copyright Oliver Kowalke 2016.
+ Distributed under the Boost Software License, Version 1.0.
+    (See accompanying file LICENSE_1_0.txt or copy at
+          http://www.boost.org/LICENSE_1_0.txt
+]
+
+[section:fiber_context Class fiber_context]
+
+    #include <experimental/fiber_context>
+
+    namespace std::experimental {
+
+    class fiber_context {
+    public:
+        // constructors, move and assignment
+        fiber_context() noexcept;
+
+        template< class F >
+        explicit fiber_context( F && entry);
+
+        template< class F, class D >
+        fiber_context( F && entry, span< byte > stack, D && deleter);
+
+        ~fiber_context();
+
+        fiber_context( fiber_context && other) noexcept;
+        fiber_context & operator=( fiber_context && other) noexcept;
+
+        // members
+        fiber_context resume() &&;
+
+        template< class Fn >
+        fiber_context resume_with( Fn && fn) &&;
+
+        bool can_resume() const noexcept;
+
+        explicit operator bool() const noexcept;
+        bool empty() const noexcept;
+
+        void swap( fiber_context & other) noexcept;
+
+        // specialized algorithms
+        friend void swap( fiber_context & lhs, fiber_context & rhs) noexcept;
+    };
+
+    }
+
+These are exactly the members of `[fiber.context.class]` in P0876R24; the class
+cannot be copied, and an object holds one pointer. An ['entry function] is an
+object of a type `F` for which `decay_t<F>` is constructible from `F` and
+invocable with `fiber_context &&`, and the call returns a `fiber_context`
+(`invoke_result_t<decay_t<F>, fiber_context &&> &&` denotes
+`fiber_context &&`). The class checks these mandates with `static_assert`.
+
+[heading Default constructor]
+
+    fiber_context() noexcept;
+
+[variablelist
+[[Postconditions:] [`empty()` is `true`.]]
+]
+
+[heading Constructor with an entry function]
+
+    template< class F >
+    explicit fiber_context( F && entry);
+
+[variablelist
+[[Constraints:] [`remove_cvref_t<F>` is not `fiber_context`.]]
+[[Mandates:] [`entry` is an entry function.]]
+[[Effects:] [Allocates a stack with `default_stack` (see
+[link fiber_context.stack Stacks]) and prepares a fiber on it. A copy of `entry` of
+type `decay_t<F>`, initialized with `std::forward<F>( entry)`, is placed at the
+top of that stack. When the fiber is resumed for the first time, it calls this
+copy with a `fiber_context` that represents the previous fiber. The prepared
+fiber has no owning thread.]]
+[[Postconditions:] [`empty()` is `false`.]]
+[[Throws:] [`std::bad_alloc` if no stack can be allocated or the default stack is
+shorter than the minimum length (see below); `std::system_error`
+with `errc::resource_unavailable_try_again` if the fiber cannot be prepared (the
+CET shadow stack is enabled, see
+[link fiber_context.features Behaviour and configuration]); any exception of the
+initialization of the copy of `entry`. The stack is released before the
+exception leaves the constructor.]]
+]
+
+[heading Constructor with a stack]
+
+    template< class F, class D >
+    fiber_context( F && entry, span< byte > stack, D && deleter);
+
+[variablelist
+[[Mandates:] [`entry` is an entry function; `decay_t<D>` is constructible from
+`D` and invocable with `span<byte>`.]]
+[[Preconditions:] [`decay_t<D>` meets the ['Cpp17MoveConstructible]
+requirements, and invoking `deleter` with `stack` does not throw.]]
+[[Effects:] [As the constructor above, but the fiber runs on `stack`, which the
+caller provides. Copies of `entry` and `deleter` are placed at the top of
+`stack`. When the fiber ends, the copy of `entry` is destroyed, then the copy of
+`deleter` is invoked with `stack` and destroyed.]]
+[[Postconditions:] [`empty()` is `false`.]]
+[[Throws:] [`std::length_error` if `stack.size()` is less than the minimum
+length; `std::system_error` as above; any exception of the initialization of the
+copies. If the constructor throws, the stack still belongs to the caller:
+`deleter` has been neither invoked nor moved from, unless the initialization of
+its copy threw.]]
+]
+
+[heading Minimum stack length]
+
+Both constructors place the copy of `entry` and the state of the fiber at the top
+of the stack, the stack constructor also the copies of `deleter` and `stack`. A
+stack has to hold this data, up to 255 bytes to align it to 256 bytes, a gap of 64
+bytes and 8 KiB for the fiber, so the default stack of 128 KiB takes an entry
+function of up to about 119 KiB. `stack.data()` needs no particular alignment, so
+`std::invalid_argument` is never thrown. An entry function or deleter whose type
+is aligned to more than 256 bytes is rejected at compile time.
+
+[heading Destructor]
+
+    ~fiber_context();
+
+[variablelist
+[[Effects:] [If `empty()` is `false`, `std::terminate()` is called.]]
+]
+
+[heading Move constructor and move assignment]
+
+    fiber_context( fiber_context && other) noexcept;
+    fiber_context & operator=( fiber_context && other) noexcept;
+
+[variablelist
+[[Effects:] [`*this` takes over the fiber that `other` represents, and `other`
+becomes empty. The assignment first calls `std::terminate()` if `*this` is not
+empty.]]
+[[Returns:] [`*this` (assignment).]]
+]
+
+[heading resume_with()]
+
+    template< class Fn >
+    fiber_context resume_with( Fn && fn) &&;
+
+[variablelist
+[[Mandates:] [`decay_t<Fn>` is invocable with `fiber_context &&`, and the call
+returns a `fiber_context`.]]
+[[Preconditions:] [`can_resume()` is `true` (checked with `assert`).]]
+[[Effects:] [Makes `*this` empty, suspends the running fiber and resumes the
+fiber that `*this` represented on the calling thread, which becomes its owning
+thread. The resumed fiber first evaluates
+`invoke( std::forward<Fn>( fn), std::move( caller))`, where `caller` represents
+the calling fiber, which is now suspended. Then it continues with the
+`fiber_context` that `fn` returned: as the result of the `resume()` or
+`resume_with()` call it waits in or, if it was prepared, as the argument of its
+entry function. `fn` is not copied: it is called by reference while the calling
+fiber is suspended.]]
+[[Returns:] [When the calling fiber is resumed: an empty `fiber_context` if the
+fiber that resumed it ended by returning a `fiber_context` that represented the
+calling fiber; the result of the function that fiber passed, if it called
+`resume_with()`; otherwise a `fiber_context` that represents that fiber.]]
+[[Throws:] [Nothing before the calling fiber is suspended. If the fiber that
+resumes the calling fiber passes a function to `resume_with()`, an exception of
+that function leaves this call.]]
+[[Remarks:] [`fn` may resume other fibers itself (`resume_with()` may be
+reentered recursively). If `fn` exits with an exception in a fiber that was
+prepared, `std::terminate()` is called.]]
+]
+
+[heading resume()]
+
+    fiber_context resume() &&;
+
+[variablelist
+[[Effects:] [Equivalent to `return std::move( *this).resume_with( std::identity{});`]]
+]
+
+[heading can_resume()]
+
+    bool can_resume() const noexcept;
+
+[variablelist
+[[Returns:] [`false` if `empty()` is `true`; `true` if the fiber is prepared (it
+has no owning thread); otherwise whether the calling thread is the owning thread
+of the fiber.]]
+]
+
+[heading operator bool() and empty()]
+
+    explicit operator bool() const noexcept;
+    bool empty() const noexcept;
+
+[variablelist
+[[Returns:] [`empty()`: `true` if `*this` represents no fiber.
+`operator bool()`: `! empty()`.]]
+]
+
+[heading swap()]
+
+    void swap( fiber_context & other) noexcept;
+    friend void swap( fiber_context & lhs, fiber_context & rhs) noexcept;
+
+[variablelist
+[[Effects:] [Exchanges the fibers that the two objects represent.]]
+]
+
+[heading Example: running a function on top of a fiber]
+
+    int data = 0;
+    ctx::fiber_context f{ [&data]( ctx::fiber_context && f) {
+        std::cout << "f1: entered first time: " << data << '\n';
+        data += 1;
+        f = std::move( f).resume();
+        std::cout << "f1: entered second time: " << data << '\n';
+        data += 1;
+        f = std::move( f).resume();
+        std::cout << "f1: entered third time: " << data << '\n';
+        return std::move( f);
+    } };
+    f = std::move( f).resume();
+    std::cout << "f1: returned first time: " << data << '\n';
+    data += 1;
+    f = std::move( f).resume();
+    std::cout << "f1: returned second time: " << data << '\n';
+    data += 1;
+    f = std::move( f).resume_with( [&data]( ctx::fiber_context && f) {
+        std::cout << "f2: entered: " << data << '\n';
+        data = -1;
+        return std::move( f);
+    } );
+    std::cout << "f1: returned third time\n";
+
+The output:
+
+[pre
+f1: entered first time: 0
+f1: returned first time: 1
+f1: entered second time: 2
+f1: returned second time: 3
+f2: entered: 4
+f1: entered third time: -1
+f1: returned third time
+]
+
+The lambda passed to `resume_with()` runs on the stack of `f`, before `f`
+returns from its second `resume()`.
+
+[endsect]
