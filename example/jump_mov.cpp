@@ -42,8 +42,7 @@ public:
 
 int main() {
     moveable data{ 1 };
-    ctx::fixedsize_stack alloc;
-    ctx::stack_context sctx = alloc.allocate();
+    std::size_t const size = 128 * 1024;
     ctx::fiber_context f{
                      [&data](ctx::fiber_context && f){
                         std::cout << "entered first time: " << data.value << std::endl;
@@ -53,8 +52,8 @@ int main() {
                         data = std::move( moveable{});
                         return std::move( f);
                      },
-                     std::span< std::byte >{ static_cast< std::byte * >( sctx.sp) - sctx.size, sctx.size },
-                     [alloc,sctx]( std::span< std::byte >) mutable noexcept { alloc.deallocate( sctx); } };
+                     std::span< std::byte >{ static_cast< std::byte * >( std::malloc( size) ), size },
+                     []( std::span< std::byte > stack) noexcept { std::free( stack.data() ); } };
     f = std::move( f).resume();
     std::cout << "returned first time: " << data.value << std::endl;
     data.value = 5;
