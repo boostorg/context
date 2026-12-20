@@ -63,11 +63,63 @@ local only-when-segmented-stack-is-available =
     [ check-target-builds is_libstdcxx "is libstdc++" : : <build>no ]
   ;
 
+# std::terminate: a non-empty fiber_context is destroyed or assigned to, an entry function
+# returns an empty fiber_context or throws
+local fiber-context-terminate-tests ;
+for local kind in destroy assign self empty throw
+{
+    fiber-context-terminate-tests +=
+        [ run test_fiber_context_terminate.cpp
+          : $(kind)
+          :
+          : $(only-when-fcontext-is-supported)
+          : test_fiber_context_terminate_$(kind) ] ;
+}
+
+# ill-formed uses of fiber_context
+local fiber-context-compile-fail-tests ;
+for local n in 1 2 3 4 5 6 7 8 9 10
+{
+    fiber-context-compile-fail-tests +=
+        [ compile-fail test_fiber_context_compile_fail.cpp
+          : <define>BOOST_CONTEXT_TEST_CASE=$(n)
+            $(only-when-fcontext-is-supported)
+          : test_fiber_context_compile_fail_$(n) ] ;
+}
+
 test-suite minimal :
 [ run test_stack.cpp :
     : :
     $(thread-requires)
     ]
+
+[ run test_fiber_context.cpp :
+    : :
+    $(only-when-fcontext-is-supported)
+    $(thread-requires)
+    : test_fiber_context ]
+
+[ run test_fiber_context.cpp :
+    : :
+    <variant>debug
+    $(only-when-fcontext-is-supported)
+    $(thread-requires)
+    : test_fiber_context_debug ]
+
+[ run test_fiber_context.cpp :
+    : :
+    <optimization>space
+    $(only-when-fcontext-is-supported)
+    $(thread-requires)
+    : test_fiber_context_space ]
+
+[ compile test_fiber_context_compile_fail.cpp
+    : $(only-when-fcontext-is-supported)
+    : test_fiber_context_compile_pass ]
+
+$(fiber-context-terminate-tests)
+
+$(fiber-context-compile-fail-tests)
 
 [ run test_fiber.cpp :
     : :

@@ -1,0 +1,746 @@
+
+//          Copyright Oliver Kowalke 2026.
+// Distributed under the Boost Software License, Version 1.0.
+//    (See accompanying file LICENSE_1_0.txt or copy at
+//          http://www.boost.org/LICENSE_1_0.txt)
+
+// std::experimental::fiber_context against P0876R24 [fiber.context]
+
+#include <cstddef>
+#include <cstdlib>
+#include <exception>
+#include <functional>
+#include <latch>
+#include <memory>
+#include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+#include "check.hpp"
+
+#include <experimental/fiber_context>
+
+namespace ctx = std::experimental;
+
+// C1: the members of [fiber.context.class]
+
+using entry_pointer = ctx::fiber_context (*)( ctx::fiber_context &&);
+using deleter_pointer = void (*)( std::span< std::byte >);
+
+template< typename T >
+concept resumable_lvalue = requires ( T & t) { t.resume(); };
+
+static_assert( std::is_nothrow_default_constructible_v< ctx::fiber_context >);
+static_assert( ! std::is_copy_constructible_v< ctx::fiber_context >);
+static_assert( ! std::is_copy_assignable_v< ctx::fiber_context >);
+static_assert( ! std::is_constructible_v< ctx::fiber_context, ctx::fiber_context & >);
+static_assert( std::is_nothrow_move_constructible_v< ctx::fiber_context >);
+static_assert( std::is_nothrow_move_assignable_v< ctx::fiber_context >);
+static_assert( std::is_nothrow_swappable_v< ctx::fiber_context >);
+// explicit fiber_context( F && entry)
+static_assert( std::is_constructible_v< ctx::fiber_context, entry_pointer >);
+static_assert( ! std::is_convertible_v< entry_pointer, ctx::fiber_context >);
+static_assert( std::is_constructible_v< ctx::fiber_context, entry_pointer, std::span< std::byte >, deleter_pointer >);
+// explicit operator bool
+static_assert( ! std::is_convertible_v< ctx::fiber_context, bool >);
+// resume() && and resume_with() &&
+static_assert( std::is_same_v< decltype( std::declval< ctx::fiber_context >().resume() ), ctx::fiber_context >);
+static_assert( std::is_same_v< decltype( std::declval< ctx::fiber_context >().resume_with( std::identity{}) ),
+                               ctx::fiber_context >);
+static_assert( ! resumable_lvalue< ctx::fiber_context >);
+static_assert( noexcept( std::declval< ctx::fiber_context const& >().can_resume() ) );
+static_assert( noexcept( std::declval< ctx::fiber_context const& >().empty() ) );
+static_assert( noexcept( static_cast< bool >( std::declval< ctx::fiber_context const& >() ) ) );
+static_assert( noexcept( std::declval< ctx::fiber_context & >().swap( std::declval< ctx::fiber_context & >() ) ) );
+// the state is one pointer
+static_assert( sizeof( ctx::fiber_context) == sizeof( void *) );
+
+std::string trace;
+
+ctx::fiber_context topfunc( ctx::fiber_context && caller) {
+    trace += "topfunc ";
+    return std::move( caller);
+}
+
+ctx::fiber_context injected( ctx::fiber_context && caller) {
+    trace += "injected ";
+    return std::move( caller);
+}
+
+// C2: an empty and a prepared fiber_context
+void test_empty() {
+    ctx::fiber_context e;
+    CHECK( e.empty() );
+    CHECK( ! e);
+    CHECK( ! e.can_resume() );
+    ctx::fiber_context f{ topfunc };
+    CHECK( ! f.empty() );
+    CHECK( f);
+    CHECK( f.can_resume() );
+    f = std::move( f).resume();
+    CHECK( f.empty() );
+}
+
+// C3: move construction and move assignment empty the source, swap exchanges the states
+void test_move_swap() {
+    ctx::fiber_context f{ topfunc };
+    ctx::fiber_context g{ std::move( f) };
+    CHECK( f.empty() );
+    CHECK( ! g.empty() );
+    ctx::fiber_context h;
+    h = std::move( g);
+    CHECK( g.empty() );
+    CHECK( ! h.empty() );
+    h = std::move( h).resume();
+    CHECK( h.empty() );
+
+    std::string out;
+    ctx::fiber_context a{ [&out]( ctx::fiber_context && caller) {
+        out += "a";
+        return std::move( caller);
+    }};
+    ctx::fiber_context b{ [&out]( ctx::fiber_context && caller) {
+        out += "b";
+        return std::move( caller);
+    }};
+    a.swap( b);
+    a = std::move( a).resume();
+    CHECK_EQUAL( out, std::string{ "b" });
+    CHECK( a.empty() );
+    swap( a, b);
+    CHECK( ! a.empty() );
+    CHECK( b.empty() );
+    a = std::move( a).resume();
+    CHECK_EQUAL( out, std::string{ "ba" });
+    CHECK( a.empty() );
+}
+
+// C4: the entry function runs when the fiber is resumed the first time and receives the
+// fiber that resumed it; resume() empties *this
+void test_entry() {
+    int i = 0;
+    bool caller_empty = true;
+    bool self_empty = false;
+    ctx::fiber_context f;
+    f = ctx::fiber_context{ [&]( ctx::fiber_context && caller) {
+        caller_empty = caller.empty();
+        // no fiber_context represents the running fiber
+        self_empty = f.empty();
+        i = 1;
+        caller = std::move( caller).resume();
+        i = 2;
+        return std::move( caller);
+    }};
+    CHECK_EQUAL( 0, i);
+    f = std::move( f).resume();
+    CHECK_EQUAL( 1, i);
+    CHECK( ! caller_empty);
+    CHECK( self_empty);
+    CHECK( ! f.empty() );
+    f = std::move( f).resume();
+    CHECK_EQUAL( 2, i);
+    CHECK( f.empty() );
+}
+
+// C5: a fiber that terminates by returning a fiber other than its caller resumes it, and
+// the successor receives an empty fiber_context (P0876, terminating_fiber_complex)
+void test_successor() {
+    std::string out;
+    ctx::fiber_context m;
+    bool f1_parameter_empty = false;
+    ctx::fiber_context f1{ [&]( ctx::fiber_context && f) {
+        out += "f1 ";
+        f1_parameter_empty = f.empty();
+        return std::move( m);
+    }};
+    ctx::fiber_context f2{ [&]( ctx::fiber_context && f) {
+        out += "f2 ";
+        m = std::move( f);
+        return std::move( f1);
+    }};
+    ctx::fiber_context r = std::move( f2).resume();
+    out += "main";
+    CHECK( r.empty() );
+    CHECK( f1_parameter_empty);
+    CHECK_EQUAL( out, std::string{ "f2 f1 main" });
+}
+
+// C6: resume_with() injects a function into a suspended fiber (P0876, inject function into
+// suspended fiber)
+void test_resume_with() {
+    std::ostringstream os;
+    int data = 0;
+    ctx::fiber_context f{ [&]( ctx::fiber_context && m) {
+        os << "f1: entered first time: " << data << "\n";
+        data += 1;
+        m = std::move( m).resume();
+        os << "f1: entered second time: " << data << "\n";
+        data += 1;
+        m = std::move( m).resume();
+        os << "f1: entered third time: " << data << "\n";
+        return std::move( m);
+    }};
+    f = std::move( f).resume();
+    os << "f1: returned first time: " << data << "\n";
+    data += 1;
+    f = std::move( f).resume();
+    os << "f1: returned second time: " << data << "\n";
+    data += 1;
+    f = std::move( f).resume_with( [&]( ctx::fiber_context && m) {
+        os << "f2: entered: " << data << "\n";
+        data = -1;
+        return std::move( m);
+    });
+    os << "f1: returned third time\n";
+    CHECK( f.empty() );
+    CHECK_EQUAL( os.str(), std::string{
+            "f1: entered first time: 0\n"
+            "f1: returned first time: 1\n"
+            "f1: entered second time: 2\n"
+            "f1: returned second time: 3\n"
+            "f2: entered: 4\n"
+            "f1: entered third time: -1\n"
+            "f1: returned third time\n" });
+}
+
+struct non_movable {
+    int &   calls;
+
+    explicit non_movable( int & calls_) :
+        calls( calls_) {
+    }
+
+    non_movable( non_movable const&) = delete;
+    non_movable( non_movable &&) = delete;
+
+    ctx::fiber_context operator()( ctx::fiber_context && caller) {
+        ++calls;
+        return std::move( caller);
+    }
+};
+
+struct move_only {
+    std::unique_ptr< int >  p;
+    int                 &   value;
+    int                 &   moves;
+
+    move_only( int v, int & value_, int & moves_) :
+        p{ new int{ v } },
+        value( value_),
+        moves( moves_) {
+    }
+
+    move_only( move_only && other) noexcept :
+        p{ std::move( other.p) },
+        value( other.value),
+        moves( other.moves) {
+        ++moves;
+    }
+
+    ctx::fiber_context operator()( ctx::fiber_context && caller) {
+        value = * p;
+        return std::move( caller);
+    }
+};
+
+// C7: resume_with() invokes std::forward< Fn >( fn) itself: neither copied nor moved
+void test_resume_with_callables() {
+    ctx::fiber_context f{ []( ctx::fiber_context && caller) {
+        for ( int i = 0; i < 5; ++i) {
+            caller = std::move( caller).resume();
+        }
+        return std::move( caller);
+    }};
+    f = std::move( f).resume();
+    // a function object that can not be moved, passed as lvalue
+    int calls = 0;
+    non_movable nm{ calls };
+    f = std::move( f).resume_with( nm);
+    CHECK_EQUAL( 1, calls);
+    // a move-only function object, passed as rvalue
+    int value = 0;
+    int moves = 0;
+    f = std::move( f).resume_with( move_only{ 7, value, moves });
+    CHECK_EQUAL( 7, value);
+    CHECK_EQUAL( 0, moves);
+    // a function
+    trace.clear();
+    f = std::move( f).resume_with( injected);
+    CHECK_EQUAL( trace, std::string{ "injected " });
+    // resume() is equivalent to resume_with( identity() )
+    f = std::move( f).resume_with( std::identity{});
+    CHECK( ! f.empty() );
+    f = std::move( f).resume();
+    CHECK( f.empty() );
+}
+
+// C8: resume_with() on a prepared fiber: the result of the function is passed to the entry
+// function (P0876, initial_resume_with)
+void test_initial_resume_with() {
+    trace.clear();
+    ctx::fiber_context f( topfunc);
+    ctx::fiber_context r = std::move( f).resume_with( injected);
+    CHECK( r.empty() );
+    CHECK_EQUAL( trace, std::string{ "injected topfunc " });
+
+    // the function returns an empty fiber_context: the entry function receives it
+    bool parameter_empty = false;
+    ctx::fiber_context m;
+    ctx::fiber_context g{ [&]( ctx::fiber_context && caller) {
+        parameter_empty = caller.empty();
+        return std::move( m);
+    }};
+    r = std::move( g).resume_with( [&m]( ctx::fiber_context && caller) {
+        m = std::move( caller);
+        return ctx::fiber_context{};
+    });
+    CHECK( parameter_empty);
+    CHECK( r.empty() );
+}
+
+struct my_exception : public std::runtime_error {
+    ctx::fiber_context  f;
+
+    my_exception( ctx::fiber_context && f_, char const * what) :
+        std::runtime_error( what),
+        f{ std::move( f_) } {
+    }
+};
+
+// C9: an exception thrown by the function passed to resume_with() is thrown by the call of
+// resume() that the resumed fiber is suspended in
+void test_resume_with_exception() {
+    std::string what;
+    ctx::fiber_context f{ [&what]( ctx::fiber_context && caller) {
+        try {
+            caller = std::move( caller).resume();
+        } catch ( my_exception & ex) {
+            what = ex.what();
+            return std::move( ex.f);
+        }
+        return std::move( caller);
+    }};
+    f = std::move( f).resume();
+    f = std::move( f).resume_with( []( ctx::fiber_context && caller) -> ctx::fiber_context {
+        throw my_exception{ std::move( caller), "abc" };
+    });
+    CHECK( f.empty() );
+    CHECK_EQUAL( what, std::string{ "abc" });
+}
+
+// C10: resume_with() may be reentered: a function running on top of one fiber resumes
+// another fiber with a function of its own; the function may return a third fiber
+void test_reentrant_resume_with() {
+    {
+        std::string out;
+        ctx::fiber_context b{ [&out]( ctx::fiber_context && m) {
+            out += "b1 ";
+            m = std::move( m).resume();
+            out += "b2 ";
+            return std::move( m);
+        }};
+        ctx::fiber_context c{ [&out]( ctx::fiber_context && m) {
+            out += "c1 ";
+            m = std::move( m).resume();
+            out += "c2 ";
+            return std::move( m);
+        }};
+        b = std::move( b).resume();
+        c = std::move( c).resume();
+        CHECK_EQUAL( out, std::string{ "b1 c1 " });
+        b = std::move( b).resume_with( [&]( ctx::fiber_context && m) {
+            out += "fn-b ";
+            c = std::move( c).resume_with( [&out]( ctx::fiber_context && n) {
+                out += "fn-c ";
+                return std::move( n);
+            });
+            // c terminated and resumed b, on top of which this function still runs
+            CHECK( c.empty() );
+            out += "fn-b-end ";
+            return std::move( m);
+        });
+        CHECK( b.empty() );
+        CHECK_EQUAL( out, std::string{ "b1 c1 fn-b fn-c c2 fn-b-end b2 " });
+    }
+    {
+        std::string out;
+        ctx::fiber_context main_fiber;
+        ctx::fiber_context d{ [&]( ctx::fiber_context && m) {
+            // m is e, which the function passed to resume_with() returned
+            out += m.empty() ? "d:empty " : "d:fiber ";
+            m = std::move( m).resume();
+            out += "d2 ";
+            CHECK( m.empty() );
+            return std::move( main_fiber);
+        }};
+        ctx::fiber_context e{ [&out]( ctx::fiber_context && m) {
+            out += "e1 ";
+            return std::move( m);
+        }};
+        ctx::fiber_context r = std::move( d).resume_with( [&]( ctx::fiber_context && m) {
+            main_fiber = std::move( m);
+            return std::move( e);
+        });
+        CHECK( r.empty() );
+        CHECK_EQUAL( out, std::string{ "d:fiber e1 d2 " });
+    }
+}
+
+int deleter_calls = 0;
+int entry_destroyed_before_deleter = 0;
+
+// an entry function that records whether it was destroyed before the deleter ran
+struct tracked_entry {
+    bool    owner{ true };
+
+    tracked_entry() = default;
+
+    tracked_entry( tracked_entry && other) noexcept :
+        owner( std::exchange( other.owner, false) ) {
+    }
+
+    ~tracked_entry() {
+        if ( owner) {
+            entry_destroyed_before_deleter = 0 == deleter_calls ? 1 : -1;
+        }
+    }
+
+    ctx::fiber_context operator()( ctx::fiber_context && caller) {
+        return std::move( caller);
+    }
+};
+
+// C11: the stack constructor; the deleter is invoked once with the stack, after entry_copy
+// was destroyed; a stack that is too short throws std::length_error
+void test_stack_ctor() {
+    std::size_t const size = 64 * 1024;
+    std::span< std::byte > const stack{ static_cast< std::byte * >( std::malloc( size) ), size };
+    deleter_calls = 0;
+    entry_destroyed_before_deleter = 0;
+    std::span< std::byte > passed;
+    {
+        ctx::fiber_context f{ tracked_entry{}, stack, [&passed]( std::span< std::byte > s) noexcept {
+            ++deleter_calls;
+            passed = s;
+            std::free( s.data() );
+        }};
+        CHECK_EQUAL( 0, deleter_calls);
+        CHECK( f.can_resume() );
+        f = std::move( f).resume();
+        CHECK( f.empty() );
+    }
+    CHECK_EQUAL( 1, deleter_calls);
+    CHECK_EQUAL( 1, entry_destroyed_before_deleter);
+    CHECK( passed.data() == stack.data() );
+    CHECK_EQUAL( passed.size(), stack.size() );
+
+    std::span< std::byte > const short_stack{ static_cast< std::byte * >( std::malloc( size) ), size };
+    int calls = 0;
+    bool length_error = false;
+    try {
+        ctx::fiber_context f{ topfunc, short_stack.first( 64), [&calls]( std::span< std::byte >) noexcept {
+            ++calls;
+        }};
+        f = std::move( f).resume();
+    } catch ( std::length_error const&) {
+        length_error = true;
+    }
+    CHECK( length_error);
+    CHECK_EQUAL( 0, calls);
+    std::free( short_stack.data() );
+}
+
+// an entry function whose copy constructor throws
+struct throwing_copy {
+    throwing_copy() = default;
+
+    throwing_copy( throwing_copy const&) {
+        throw std::runtime_error{ "copy" };
+    }
+
+    ctx::fiber_context operator()( ctx::fiber_context && caller) {
+        return std::move( caller);
+    }
+};
+
+// a deleter that records calls and whether it was moved from
+struct flag_deleter {
+    int     *   calls;
+    bool        moved_from{ false };
+
+    explicit flag_deleter( int * calls_) :
+        calls( calls_) {
+    }
+
+    flag_deleter( flag_deleter && other) noexcept :
+        calls( other.calls) {
+        other.moved_from = true;
+    }
+
+    void operator()( std::span< std::byte >) noexcept {
+        ++ * calls;
+    }
+};
+
+// C12: both constructors pass on an exception of the initialization of entry_copy; the
+// stack constructor leaves the stack and the deleter to the caller
+void test_throwing_copy() {
+    throwing_copy fn;
+    bool thrown = false;
+    try {
+        ctx::fiber_context f{ fn };
+        f = std::move( f).resume();
+    } catch ( std::runtime_error const&) {
+        thrown = true;
+    }
+    CHECK( thrown);
+
+    std::size_t const size = 64 * 1024;
+    void * const mem = std::malloc( size);
+    int calls = 0;
+    flag_deleter d{ & calls };
+    thrown = false;
+    try {
+        ctx::fiber_context f{ fn, std::span< std::byte >{ static_cast< std::byte * >( mem), size }, std::move( d) };
+        f = std::move( f).resume();
+    } catch ( std::runtime_error const&) {
+        thrown = true;
+    }
+    CHECK( thrown);
+    CHECK_EQUAL( 0, calls);
+    CHECK( ! d.moved_from);
+    std::free( mem);
+}
+
+// C13: a prepared fiber has no owning thread; the thread that resumes it first owns it
+void test_can_resume() {
+    bool parameter_can_resume = false;
+    ctx::fiber_context f{ [&parameter_can_resume]( ctx::fiber_context && caller) {
+        // the default fiber of the thread that resumed this fiber
+        parameter_can_resume = caller.can_resume();
+        caller = std::move( caller).resume();
+        return std::move( caller);
+    }};
+    CHECK( f.can_resume() );
+    bool prepared_other_thread = false;
+    std::thread{ [&] { prepared_other_thread = f.can_resume(); } }.join();
+    CHECK( prepared_other_thread);
+    f = std::move( f).resume();
+    CHECK( parameter_can_resume);
+    CHECK( f.can_resume() );
+    bool suspended_other_thread = true;
+    std::thread{ [&] { suspended_other_thread = f.can_resume(); } }.join();
+    CHECK( ! suspended_other_thread);
+    f = std::move( f).resume();
+    CHECK( f.empty() );
+
+    // a prepared fiber is resumed first by a second thread, which owns it then
+    ctx::fiber_context g{ []( ctx::fiber_context && caller) {
+        caller = std::move( caller).resume();
+        return std::move( caller);
+    }};
+    bool second_thread = false;
+    bool first_thread = true;
+    std::latch suspended{ 1 };
+    std::latch checked{ 1 };
+    std::thread t{ [&] {
+        g = std::move( g).resume();
+        second_thread = g.can_resume();
+        suspended.count_down();
+        checked.wait();
+        g = std::move( g).resume();
+    }};
+    suspended.wait();
+    first_thread = g.can_resume();
+    checked.count_down();
+    t.join();
+    CHECK( second_thread);
+    CHECK( ! first_thread);
+    CHECK( g.empty() );
+}
+
+#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
+// C14: std::uncaught_exceptions() and the currently handled exception are those of the
+// running fiber (P0876, appendices A - C)
+
+std::string appendix_a;
+
+struct Excp {
+    char const * const  x;
+
+    Excp( char const * x_) :
+        x( x_) {
+    }
+
+    Excp( Excp const&) = default;
+
+    ~Excp() {
+        appendix_a += std::string{ "~" } + x + ";";
+    }
+};
+
+// Appendix A: the exception object of a handler is destroyed when that handler exits
+void test_appendix_a() {
+    appendix_a.clear();
+    ctx::fiber_context fiberB{ []( ctx::fiber_context && fiberA) {
+        try {
+            throw Excp( "lambda");
+        } catch ( Excp const& exc) {
+            fiberA = std::move( fiberA).resume();
+            appendix_a += std::string{ "9:" } + exc.x + ";";
+        }
+        return std::move( fiberA);
+    }};
+    try {
+        throw Excp( "main");
+    } catch ( Excp const&) {
+        fiberB = std::move( fiberB).resume();
+        appendix_a += "6;";
+    }
+    fiberB = std::move( fiberB).resume();
+    CHECK( fiberB.empty() );
+    CHECK_EQUAL( appendix_a, std::string{ "6;~main;9:lambda;~lambda;" });
+}
+
+struct Bad : public std::runtime_error {
+    Bad() :
+        std::runtime_error( "Bad") {
+    }
+};
+
+struct Worse : public std::runtime_error {
+    Worse() :
+        std::runtime_error( "Worse") {
+    }
+};
+
+// Appendix B: throw; rethrows the exception that the running fiber handles
+void test_appendix_b() {
+    ctx::fiber_context fiberB{ []( ctx::fiber_context && fiberA) {
+        try {
+            throw Worse();
+        } catch ( std::exception const&) {
+            fiberA = std::move( fiberA).resume();
+        }
+        return std::move( fiberA);
+    }};
+    std::string caught_what;
+    try {
+        try {
+            throw Bad();
+        } catch ( std::exception const&) {
+            fiberB = std::move( fiberB).resume();
+            throw;
+        }
+    } catch ( std::exception const& caught) {
+        caught_what = caught.what();
+    }
+    fiberB = std::move( fiberB).resume();
+    CHECK( fiberB.empty() );
+    CHECK_EQUAL( caught_what, std::string{ "Bad" });
+}
+
+// Appendix C: two fibers switch in destructors that run during unwinding and in catch blocks
+ctx::fiber_context other_fiber;
+std::vector< std::string > reports;
+
+void yield() {
+    std::move( other_fiber).resume_with( []( ctx::fiber_context && prev) {
+        other_fiber = std::move( prev);
+        return ctx::fiber_context{};
+    });
+}
+
+// the count of uncaught exceptions and what() of the currently handled exception
+void report( std::string const& name) {
+    std::ostringstream os;
+    os << name << ": " << std::uncaught_exceptions() << " ";
+    if ( std::exception_ptr exc = std::current_exception() ) {
+        try {
+            std::rethrow_exception( exc);
+        } catch ( std::exception const& err) {
+            os << err.what();
+        }
+    } else {
+        os << "nullptr";
+    }
+    reports.push_back( os.str() );
+}
+
+void hop( std::string const& name) {
+    report( name + " before");
+    yield();
+    report( name + " after");
+}
+
+struct destruct {
+    std::string     name;
+
+    ~destruct() {
+        hop( name + ": ~destruct()");
+    }
+};
+
+void testcode( std::string const& name) {
+    try {
+        destruct d{ name };
+        throw std::runtime_error{ name + " exception" };
+    } catch ( std::exception const&) {
+        hop( name + " catch block");
+    }
+}
+
+ctx::fiber_context fiber_fn( ctx::fiber_context &&) {
+    testcode( "fiber()");
+    return std::move( other_fiber);
+}
+
+void test_appendix_c() {
+    reports.clear();
+    other_fiber = ctx::fiber_context{ fiber_fn };
+    hop( "main()");
+    testcode( "main()");
+    CHECK( other_fiber.empty() );
+    std::vector< std::string > const expected{
+        "main() before: 0 nullptr",
+        "fiber(): ~destruct() before: 1 nullptr",
+        "main() after: 0 nullptr",
+        "main(): ~destruct() before: 1 nullptr",
+        "fiber(): ~destruct() after: 1 nullptr",
+        "fiber() catch block before: 0 fiber() exception",
+        "main(): ~destruct() after: 1 nullptr",
+        "main() catch block before: 0 main() exception",
+        "fiber() catch block after: 0 fiber() exception",
+        "main() catch block after: 0 main() exception" };
+    CHECK_EQUAL( reports.size(), expected.size() );
+    for ( std::size_t i = 0; i < reports.size() && i < expected.size(); ++i) {
+        CHECK_EQUAL( reports[ i], expected[ i]);
+    }
+}
+#endif
+
+int main() {
+    test_empty();
+    test_move_swap();
+    test_entry();
+    test_successor();
+    test_resume_with();
+    test_resume_with_callables();
+    test_initial_resume_with();
+    test_resume_with_exception();
+    test_reentrant_resume_with();
+    test_stack_ctor();
+    test_throwing_copy();
+    test_can_resume();
+#if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
+    test_appendix_a();
+    test_appendix_b();
+    test_appendix_c();
+#endif
+    return test::report_errors();
+}
