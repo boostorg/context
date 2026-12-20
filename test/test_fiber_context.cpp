@@ -311,34 +311,106 @@ void test_initial_resume_with() {
     CHECK( r.empty() );
 }
 
+// A thrown object must be copyable ([except.throw]), so an exception can not hold a
+// fiber_context: the function that throws leaves its caller in a variable.
 struct my_exception : public std::runtime_error {
-    ctx::fiber_context  f;
-
-    my_exception( ctx::fiber_context && f_, char const * what) :
-        std::runtime_error( what),
-        f{ std::move( f_) } {
-    }
+    using std::runtime_error::runtime_error;
 };
 
 // C9: an exception thrown by the function passed to resume_with() is thrown by the call of
 // resume() that the resumed fiber is suspended in
 void test_resume_with_exception() {
     std::string what;
-    ctx::fiber_context f{ [&what]( ctx::fiber_context && caller) {
+    ctx::fiber_context back;
+    ctx::fiber_context f{ [&what, &back]( ctx::fiber_context && caller) {
         try {
             caller = std::move( caller).resume();
         } catch ( my_exception & ex) {
             what = ex.what();
-            return std::move( ex.f);
+            return std::move( back);
         }
         return std::move( caller);
     }};
     f = std::move( f).resume();
-    f = std::move( f).resume_with( []( ctx::fiber_context && caller) -> ctx::fiber_context {
-        throw my_exception{ std::move( caller), "abc" };
+    f = std::move( f).resume_with( [&back]( ctx::fiber_context && caller) -> ctx::fiber_context {
+        back = std::move( caller);
+        throw my_exception{ "abc" };
     });
     CHECK( f.empty() );
+    CHECK( back.empty() );
     CHECK_EQUAL( what, std::string{ "abc" });
+}
+
+// thrown only to unwind a fiber
+struct unwind_fiber {};
+
+// logs its destruction and the number of uncaught exceptions at that point
+struct unwind_probe {
+    std::string &   log;
+    int             frame;
+
+    ~unwind_probe() {
+        log += "~" + std::to_string( frame) + ":" + std::to_string( std::uncaught_exceptions() ) + " ";
+    }
+};
+
+// frame n calls frame n - 1; frame 1 rethrows what it catches, frame 0 suspends the fiber
+[[gnu::noinline]] void unwind_frames( int n, ctx::fiber_context & caller, std::string & log) {
+    unwind_probe const probe{ log, n };
+    if ( 0 == n) {
+        caller = std::move( caller).resume();
+        log += "resumed ";
+    } else if ( 1 == n) {
+        try {
+            unwind_frames( n - 1, caller, log);
+        } catch ( ...) {
+            log += "rethrow ";
+            throw;
+        }
+    } else {
+        unwind_frames( n - 1, caller, log);
+    }
+}
+
+// C17: a suspended fiber is unwound explicitly (destroying its fiber_context calls
+// std::terminate): resume_with() with a function that throws on the stack of the fiber. The
+// exception destroys the objects of the frames of the fiber, innermost first, also through
+// a handler that rethrows it; the entry function catches it and returns the fiber that threw
+// it, so the fiber ends and its stack is released.
+void test_unwind_suspended() {
+    std::size_t const size = 64 * 1024;
+    std::span< std::byte > const stack{ static_cast< std::byte * >( std::malloc( size) ), size };
+    int calls = 0;
+    std::string log;
+    ctx::fiber_context back;
+    ctx::fiber_context f{
+        [&log, &back]( ctx::fiber_context && caller) -> ctx::fiber_context {
+            try {
+                unwind_frames( 2, caller, log);
+            } catch ( unwind_fiber const&) {
+                log += "caught:" + std::to_string( std::uncaught_exceptions() );
+                return std::move( back);
+            }
+            return std::move( caller);
+        },
+        stack,
+        [&calls]( std::span< std::byte > s) noexcept {
+            ++calls;
+            std::free( s.data() );
+        }};
+    f = std::move( f).resume();
+    CHECK( ! f.empty() );
+    CHECK( log.empty() );
+    // instead of destroying f
+    f = std::move( f).resume_with( [&back]( ctx::fiber_context && caller) -> ctx::fiber_context {
+        back = std::move( caller);
+        throw unwind_fiber{};
+    });
+    CHECK( f.empty() );
+    CHECK( back.empty() );
+    CHECK_EQUAL( log, std::string{ "~0:1 rethrow ~1:1 ~2:1 caught:0" });
+    CHECK_EQUAL( 1, calls);
+    CHECK_EQUAL( 0, std::uncaught_exceptions() );
 }
 
 // C10: resume_with() may be reentered: a function running on top of one fiber resumes
@@ -835,6 +907,7 @@ int main() {
     test_resume_with_callables();
     test_initial_resume_with();
     test_resume_with_exception();
+    test_unwind_suspended();
     test_reentrant_resume_with();
     test_stack_ctor();
     test_default_stack_length();

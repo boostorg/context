@@ -97,12 +97,9 @@ public:
     }
 };
 
+// a thrown object must be copyable, so the exception does not hold a fiber_context
 struct my_exception : public std::runtime_error {
-    ctx::fiber_context   f;
-    my_exception( ctx::fiber_context && f_, char const* what) :
-        std::runtime_error( what),
-        f{ std::move( f_) } {
-    }
+    using std::runtime_error::runtime_error;
 };
 
 void test_move() {
@@ -279,7 +276,8 @@ void test_ontop_exception() {
     value1 = 0;
     value2 = "";
     int uncaught = -1;
-    ctx::fiber_context f{ [&uncaught](ctx::fiber_context && f){
+    ctx::fiber_context back;
+    ctx::fiber_context f{ [&uncaught,&back](ctx::fiber_context && f){
             for (;;) {
                 value1 = 3;
                 try {
@@ -287,7 +285,7 @@ void test_ontop_exception() {
                 } catch ( my_exception & ex) {
                     value2 = ex.what();
                     uncaught = std::uncaught_exceptions();
-                    return std::move( ex.f);
+                    return std::move( back);
                 }
             }
             return std::move( f);
@@ -296,10 +294,12 @@ void test_ontop_exception() {
     CHECK_EQUAL( 3, value1);
     const char * what = "hello world";
     f = std::move( f).resume_with(
-       [what](ctx::fiber_context && f){
-            throw my_exception( std::move( f), what);
-            return std::move( f);
+       [what,&back](ctx::fiber_context && f) -> ctx::fiber_context {
+            back = std::move( f);
+            throw my_exception( what);
        });
+    CHECK( ! f);
+    CHECK( ! back);
     CHECK_EQUAL( 3, value1);
     CHECK_EQUAL( std::string( what), value2);
     CHECK_EQUAL( 0, uncaught);
