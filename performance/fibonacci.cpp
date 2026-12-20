@@ -13,7 +13,8 @@
 // that hands each value to a callback.
 //
 // Jamfile.v2 builds this file twice:
-//   fibonacci_fcontext    stackful: std::experimental::fiber, fcontext_t (GNU inline assembly)
+//   fibonacci_fcontext    stackful: std::experimental::fiber_context, fcontext_t (GNU inline
+//                         assembly)
 //   fibonacci_coroutine   stackless: a C++20 coroutine per recursion level
 //                         (FIBONACCI_CXX20_COROUTINE)
 
@@ -29,8 +30,9 @@
 # include <coroutine>
 # include <exception>
 #else
-# include <memory>
-# include <experimental/bits/fib_fiber.hpp>
+# include <cstddef>
+# include <span>
+# include <experimental/fiber_context>
 #endif
 
 // order-sensitive digest of the values; every implementation has to produce the same
@@ -198,27 +200,14 @@ static void solve_generator( int n, digest & d) {
 
 namespace ctx = std::experimental;
 
-static char const * const generator_name = "std::experimental::fiber, fcontext_t (stackful)";
+static char const * const generator_name = "std::experimental::fiber_context, fcontext_t (stackful)";
 
 // every generator runs on the same stack, as if a pool handed it out: allocating a stack
 // for each run would dominate the time of small n
-alignas( 64) static char stack_memory[ 64 * 1024];
-
-class reused_stack {
-public:
-    ctx::stack_context allocate() noexcept {
-        ctx::stack_context sctx;
-        sctx.size = sizeof( stack_memory);
-        sctx.sp = stack_memory + sizeof( stack_memory);
-        return sctx;
-    }
-
-    void deallocate( ctx::stack_context &) noexcept {
-    }
-};
+alignas( 64) static std::byte stack_memory[ 64 * 1024];
 
 // the recursion on the stack of the fiber; every leaf switches to the caller
-static void fibonacci_fiber( ctx::fiber & caller, int n, unsigned & value) {
+static void fibonacci_fiber( ctx::fiber_context & caller, int n, unsigned & value) {
     if ( n < 2) {
         value = static_cast< unsigned >( n);
         caller = std::move( caller).resume();
@@ -230,11 +219,12 @@ static void fibonacci_fiber( ctx::fiber & caller, int n, unsigned & value) {
 
 static void solve_generator( int n, digest & d) {
     unsigned value = 0;
-    ctx::fiber generator{ std::allocator_arg, reused_stack{},
-                          [n,&value]( ctx::fiber && caller) {
-                              fibonacci_fiber( caller, n, value);
-                              return std::move( caller);
-                          } };
+    ctx::fiber_context generator{ [n,&value]( ctx::fiber_context && caller) {
+                                      fibonacci_fiber( caller, n, value);
+                                      return std::move( caller);
+                                  },
+                                  std::span< std::byte >{ stack_memory },
+                                  []( std::span< std::byte >) noexcept {} };
     while ( ( generator = std::move( generator).resume() ) ) {
         d.add( value);
     }
