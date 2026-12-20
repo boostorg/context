@@ -19,127 +19,12 @@
 
 #include <experimental/bits/fib_disable_overload.hpp>
 #include <experimental/bits/fib_exception.hpp>
+#include <experimental/bits/fib_exception_state.hpp>
 #include <experimental/bits/fib_fcontext.hpp>
 #include <experimental/bits/fib_fixedsize_stack.hpp>
 #include <experimental/bits/fib_preallocated.hpp>
 #include <experimental/bits/fib_segmented_stack.hpp>
 #include <experimental/bits/fib_stack_context.hpp>
-
-// libstdc++ and libc++abi (also libcxxrt) keep the exception state of a thread in
-// __cxa_eh_globals; not with the Microsoft C++ ABI
-#if defined(__GLIBCPP__) || defined(__GLIBCXX__)
-# define BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
-#elif defined(_LIBCPP_VERSION) && ! defined(_LIBCPP_ABI_MICROSOFT) && ! defined(_MSC_VER) && defined(__has_include)
-# if __has_include(<cxxabi.h>)
-#  define BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
-# endif
-#endif
-
-// the ARM EHABI runtimes also keep the exceptions whose cleanups are running
-#if defined(__arm__) && defined(__ARM_EABI__) && ! defined(__USING_SJLJ_EXCEPTIONS__) && \
-    ! defined(__ARM_DWARF_EH__) && ! defined(__APPLE__)
-# define BOOST_CONTEXT_EH_GLOBALS_PROPAGATING
-#endif
-
-#if ! defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
-namespace std {
-namespace experimental {
-namespace detail {
-
-// manage_exception_state is a dummy struct unless we have specific support
-struct manage_exception_state {
-};
-
-} // namespace detail
-} // namespace experimental
-} // namespace std
-
-#else // libstdc++, libc++abi
-#include <cxxabi.h>
-
-namespace __cxxabiv1 {
-struct __cxa_eh_globals {
-    void *       caughtExceptions;
-    unsigned int uncaughtExceptions;
-#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
-    void *       propagatingExceptions;
-#endif
-};
-
-#if defined(_LIBCPP_VERSION)
-// libc++abi and libcxxrt export the function, but <cxxabi.h> of libc++abi does not declare it
-extern "C" __cxa_eh_globals * __cxa_get_globals();
-#endif
-
-// Gives every fiber an exception state of its own. The constructor runs before
-// the switch: it saves the state of the fiber that is suspended and leaves an
-// empty state to the fiber that is resumed. So when the suspended fiber is
-// resumed, or unwound by an exception that a function executed on top of it
-// throws (forced_unwind, resume_with()), the state holds only what happened
-// since; the destructor adds the saved state to it. While the state is empty,
-// both only test it.
-class manage_exception_state {
-public:
-    manage_exception_state() noexcept {
-        __cxa_eh_globals * globals = eh_globals();
-        exception_state_ = * globals;
-        if ( ! empty() ) [[unlikely]] {
-            globals->caughtExceptions = nullptr;
-            globals->uncaughtExceptions = 0;
-#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
-            globals->propagatingExceptions = nullptr;
-#endif
-        }
-    }
-
-    ~manage_exception_state() {
-        if ( ! empty() ) [[unlikely]] {
-            __cxa_eh_globals * globals = eh_globals();
-            globals->caughtExceptions = exception_state_.caughtExceptions;
-            globals->uncaughtExceptions += exception_state_.uncaughtExceptions;
-#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
-            // While an exception unwinds this fiber its own cleanup is on the list
-            // and can not be linked to the saved ones from here; a fiber that was
-            // suspended in a cleanup and is unwound keeps the current list.
-            if ( nullptr == globals->propagatingExceptions) {
-                globals->propagatingExceptions = exception_state_.propagatingExceptions;
-            }
-#endif
-        }
-    }
-
-private:
-    __cxa_eh_globals exception_state_;
-
-    bool empty() const noexcept {
-        return nullptr == exception_state_.caughtExceptions &&
-#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
-               nullptr == exception_state_.propagatingExceptions &&
-#endif
-               0 == exception_state_.uncaughtExceptions;
-    }
-
-    static __cxa_eh_globals * eh_globals() noexcept {
-        // __cxa_get_globals() is declared const, so the compiler may reuse its
-        // result after the switch, but the fiber may be resumed in another
-        // thread; a call through a volatile pointer is never reused
-        // (libc++abi does not declare it noexcept)
-        static __cxa_eh_globals * ( * const volatile get)() = & __cxa_get_globals;
-        return get();
-    }
-};
-} // namespace __cxxabiv1
-
-namespace std {
-namespace experimental {
-namespace detail {
-
-using __cxxabiv1::manage_exception_state;
-
-} // namespace detail
-} // namespace experimental
-} // namespace std
-#endif // BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
 
 namespace std {
 namespace experimental {
