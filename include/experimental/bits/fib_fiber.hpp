@@ -351,8 +351,6 @@ void swap( fiber & l, fiber & r) noexcept {
     l.swap( r);
 }
 
-typedef fiber fiber_context;
-
 }}
 
 #endif // BOOST_CONTEXT_FIBER_H

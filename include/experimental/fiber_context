@@ -1,0 +1,173 @@
+
+//          Copyright Oliver Kowalke 2026.
+// Distributed under the Boost Software License, Version 1.0.
+//    (See accompanying file LICENSE_1_0.txt or copy at
+//          http://www.boost.org/LICENSE_1_0.txt)
+
+// P0876R24, [fiber.context]: std::experimental::fiber_context
+
+#ifndef BOOST_CONTEXT_FIBER_CONTEXT_H
+#define BOOST_CONTEXT_FIBER_CONTEXT_H
+
+#include <cassert>
+#include <concepts>
+#include <cstddef>
+#include <exception>
+#include <functional>
+#include <memory>
+#include <span>
+#include <type_traits>
+#include <utility>
+
+#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fib_exception_state.hpp>
+#include <experimental/bits/fib_fcontext.hpp>
+#include <experimental/bits/fib_record.hpp>
+#include <experimental/bits/fib_state.hpp>
+
+namespace std {
+namespace experimental {
+
+class fiber_context {
+public:
+    // [fiber.context.cons], constructors, move and assignment
+    fiber_context() noexcept = default;
+
+    template< class F >
+        requires ( ! std::same_as< std::remove_cvref_t< F >, fiber_context > )
+    explicit fiber_context( F && entry) :
+        state_{ detail::create_fiber_context( std::forward< F >( entry) ) } {
+        static_assert( std::is_constructible_v< std::decay_t< F >, F >,
+                       "fiber_context: decay_t< F > is not constructible from F");
+        static_assert( detail::fiber_function< std::decay_t< F > >,
+                       "fiber_context: decay_t< F > is not invocable with fiber_context && or does not return fiber_context");
+    }
+
+    template< class F, class D >
+    fiber_context( F && entry, std::span< std::byte > stack, D && deleter) :
+        state_{ detail::create_fiber_context( std::forward< F >( entry), stack, std::forward< D >( deleter) ) } {
+        static_assert( std::is_constructible_v< std::decay_t< F >, F >,
+                       "fiber_context: decay_t< F > is not constructible from F");
+        static_assert( std::is_constructible_v< std::decay_t< D >, D >,
+                       "fiber_context: decay_t< D > is not constructible from D");
+        static_assert( detail::fiber_function< std::decay_t< F > >,
+                       "fiber_context: decay_t< F > is not invocable with fiber_context && or does not return fiber_context");
+        static_assert( std::is_invocable_v< std::decay_t< D >, std::span< std::byte > >,
+                       "fiber_context: decay_t< D > is not invocable with span< byte >");
+    }
+
+    ~fiber_context() {
+        if ( ! empty() ) [[unlikely]] {
+            std::terminate();
+        }
+    }
+
+    fiber_context( fiber_context && other) noexcept :
+        state_{ std::exchange( other.state_, nullptr) } {
+    }
+
+    fiber_context & operator=( fiber_context && other) noexcept {
+        if ( ! empty() ) [[unlikely]] {
+            std::terminate();
+        }
+        state_ = std::exchange( other.state_, nullptr);
+        return * this;
+    }
+
+    // [fiber.context.mem], members
+    [[gnu::always_inline]] inline fiber_context resume() && {
+        assert( can_resume() );
+        detail::manage_exception_state exstate;
+        detail::fiber_state self;
+        self.owner = exstate.thread();
+        return synthesize( detail::fiber_context_switch(
+                    std::exchange( state_, nullptr)->fctx, & self, nullptr) );
+    }
+
+    template< class Fn >
+    [[gnu::always_inline]] inline fiber_context resume_with( Fn && fn) && {
+        static_assert( detail::fiber_function< std::decay_t< Fn > >,
+                       "fiber_context: decay_t< Fn > is not invocable with fiber_context && or does not return fiber_context");
+        assert( can_resume() );
+        detail::manage_exception_state exstate;
+        detail::fiber_resume_state< Fn > self;
+        self.owner = exstate.thread();
+        self.fn = std::addressof( fn);
+        return synthesize( detail::fiber_context_switch(
+                    std::exchange( state_, nullptr)->fctx, & self, & detail::fiber_context_ontop< Fn >) );
+    }
+
+    bool can_resume() const noexcept {
+        return nullptr != state_ &&
+               ( nullptr == state_->owner || detail::manage_exception_state::this_thread() == state_->owner);
+    }
+
+    explicit operator bool() const noexcept {
+        return ! empty();
+    }
+
+    bool empty() const noexcept {
+        return nullptr == state_;
+    }
+
+    void swap( fiber_context & other) noexcept {
+        std::swap( state_, other.state_);
+    }
+
+    // [fiber.context.special], specialized algorithms
+    friend void swap( fiber_context & lhs, fiber_context & rhs) noexcept {
+        lhs.swap( rhs);
+    }
+
+private:
+    template< typename Rec >
+    friend void detail::fiber_context_entry( detail::transfer_t) noexcept;
+
+    template< typename Fn >
+    friend detail::transfer_t detail::fiber_context_ontop( detail::transfer_t);
+
+    detail::fiber_state *   state_{ nullptr };
+
+    // the synthesized fiber_context that represents the fiber with this state
+    static fiber_context synthesize( detail::fiber_state * state) noexcept {
+        fiber_context f;
+        f.state_ = state;
+        return f;
+    }
+};
+
+namespace detail {
+
+template< typename Rec >
+void fiber_context_entry( transfer_t t) noexcept {
+    Rec * const rec = static_cast< Rec * >( static_cast< fiber_state * >( t.data) );
+    // back to the constructor of fiber_context: the fiber is prepared
+    fiber_state * const previous = fiber_context_switch( t.fctx, nullptr, nullptr);
+    // resumed for the first time: invoke( entry_copy, std::move( before) )
+    fiber_context successor = std::invoke( rec->entry, fiber_context::synthesize( previous) );
+    if ( successor.empty() ) [[unlikely]] {
+        std::terminate();
+    }
+    assert( successor.can_resume() );
+    // The successor destroys entry_copy and releases the stack. This fiber is not resumed
+    // again and switches without its split-stack context.
+    ontop_fcontext( std::exchange( successor.state_, nullptr)->fctx,
+                    static_cast< fiber_state * >( rec), & fiber_context_exit< Rec >);
+    std::unreachable();
+}
+
+// invoke( std::forward< Fn >( fn), std::move( caller) ): `fn` is the argument of the
+// resume_with() call the calling fiber is suspended in
+template< typename Fn >
+transfer_t fiber_context_ontop( transfer_t t) {
+    auto * const caller = static_cast< fiber_resume_state< Fn > * >( static_cast< fiber_state * >( t.data) );
+    fiber_context returned = std::invoke( std::forward< Fn >( * caller->fn),
+                                          fiber_context::synthesize( caller) );
+    return { nullptr, std::exchange( returned.state_, nullptr) };
+}
+
+} // namespace detail
+
+}}
+
+#endif // BOOST_CONTEXT_FIBER_CONTEXT_H

@@ -1,0 +1,100 @@
+
+//          Copyright Oliver Kowalke 2026.
+// Distributed under the Boost Software License, Version 1.0.
+//    (See accompanying file LICENSE_1_0.txt or copy at
+//          http://www.boost.org/LICENSE_1_0.txt)
+
+#ifndef BOOST_CONTEXT_DETAIL_FIBER_STATE_H
+#define BOOST_CONTEXT_DETAIL_FIBER_STATE_H
+
+#include <concepts>
+#include <type_traits>
+
+#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fib_fcontext.hpp>
+#include <experimental/bits/fib_segmented_stack.hpp>
+#include <experimental/bits/fib_stack_context.hpp>
+
+namespace std {
+namespace experimental {
+
+class fiber_context;
+
+namespace detail {
+
+// What a fiber_context holds: one object for every prepared or suspended fiber. For a
+// prepared fiber it is the head of the record at the top of the stack of the fiber, for a
+// suspended fiber it is in the frame of the resume() or resume_with() call the fiber is
+// suspended in.
+struct fiber_state {
+    // where the fiber is resumed; for a suspended fiber the fiber that is resumed writes it
+    fcontext_t      fctx;
+    // identifies the owning thread; nullptr: prepared, no owning thread
+    void const *    owner;
+};
+
+// the state of a fiber suspended in resume_with( Fn && fn): the fiber that is resumed
+// invokes `fn`
+template< typename Fn >
+struct fiber_resume_state : fiber_state {
+    std::remove_reference_t< Fn > *     fn;
+};
+
+// Mandates of an entry function and of a function passed to resume_with():
+// is_invocable_v< F, fiber_context && > is true and
+// invoke_result_t< F, fiber_context && > && denotes fiber_context &&
+template< typename F >
+concept fiber_function =
+    std::is_invocable_v< F, fiber_context && > &&
+    std::same_as< std::invoke_result_t< F, fiber_context && > &&, fiber_context && >;
+
+// The fiber context switch. Suspends the running fiber, which `from` represents until it is
+// resumed (nullptr: it is not resumed again), resumes the fiber suspended at `to` and has
+// it call `fn`. Returns, when the suspended fiber is resumed, the state of the previous
+// fiber: nullptr if the previous fiber terminated or the function it passed to
+// resume_with() returned an empty fiber_context.
+//
+// A fiber context switch also switches the split-stack context of libgcc: the stack
+// segments and the guard that the prologue of a function compiled with -fsplit-stack
+// compares the stack pointer with. A fiber keeps its split-stack context on its stack while
+// it is suspended and installs it again when it is resumed, before `fn` runs on top of it.
+[[gnu::always_inline]] inline
+fiber_state * fiber_context_switch( fcontext_t const to, fiber_state * const from, transfer_t (* fn)( transfer_t) ) {
+    void * vp = from;
+#if defined(BOOST_USE_SEGMENTED_STACKS)
+    void * ss[ BOOST_CONTEXT_SEGMENTS];
+    __splitstack_getcontext( ss);
+#endif
+    void * const fctx = inline_switch( to, vp, fn);
+#if defined(BOOST_USE_SEGMENTED_STACKS)
+    __splitstack_setcontext( ss);
+#endif
+    fiber_state * previous = static_cast< fiber_state * >( vp);
+    if ( nullptr != previous) [[likely]] {
+        previous->fctx = fctx;
+    }
+    if ( nullptr != fn) [[unlikely]] {
+        previous = static_cast< fiber_state * >( fn( transfer_t{ fctx, previous }).data);
+    }
+    return previous;
+}
+
+// Enters a new context, which takes its record in fiber_context_entry() and switches back.
+// fiber_context_entry() has to run in the split-stack context of the new stack.
+[[gnu::always_inline]] inline
+fcontext_t fiber_context_start( fcontext_t const fctx, fiber_state * const record, [[maybe_unused]] stack_context & sctx) {
+#if defined(BOOST_USE_SEGMENTED_STACKS)
+    void * ss[ BOOST_CONTEXT_SEGMENTS];
+    __splitstack_getcontext( ss);
+    __splitstack_setcontext( sctx.segments_ctx);
+#endif
+    fcontext_t const started = jump_fcontext( fctx, record).fctx;
+#if defined(BOOST_USE_SEGMENTED_STACKS)
+    __splitstack_setcontext( ss);
+#endif
+    return started;
+}
+
+}}}
+
+#endif // BOOST_CONTEXT_DETAIL_FIBER_STATE_H
