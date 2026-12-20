@@ -7,35 +7,34 @@
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
-#include <string>
+#include <utility>
 
 #include <experimental/fiber_context>
 
 namespace ctx = std::experimental;
 
+// a thrown object must be copyable, so the exception does not hold a fiber_context
 struct my_exception : public std::runtime_error {
-    ctx::fiber_context    f;
-    my_exception( ctx::fiber_context && f_, std::string const& what) :
-        std::runtime_error{ what },
-        f{ std::move( f_) } {
-    }
+    using std::runtime_error::runtime_error;
 };
 
 int main() {
-    ctx::fiber_context f{[](ctx::fiber_context && f) ->ctx::fiber_context {
+    // the fiber that throws in f waits here
+    ctx::fiber_context back;
+    ctx::fiber_context f{[&back](ctx::fiber_context && f) ->ctx::fiber_context {
         std::cout << "entered" << std::endl;
         try {
             f = std::move( f).resume();
         } catch ( my_exception & ex) {
             std::cerr << "my_exception: " << ex.what() << std::endl;
-            return std::move( ex.f);
+            return std::move( back);
         }
-        return {};
+        return std::move( f);
     }};
     f = std::move( f).resume();
-    f = std::move( f).resume_with([](ctx::fiber_context && f) ->ctx::fiber_context {
-        throw my_exception(std::move( f), "abc");
-        return {};
+    f = std::move( f).resume_with([&back](ctx::fiber_context && f) ->ctx::fiber_context {
+        back = std::move( f);
+        throw my_exception("abc");
     });
 
     std::cout << "main: done" << std::endl;
