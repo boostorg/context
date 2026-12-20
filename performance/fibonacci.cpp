@@ -30,7 +30,7 @@
 # include <exception>
 #else
 # include <memory>
-# include <boost/context/fiber.hpp>
+# include <experimental/bits/fib_fiber.hpp>
 #endif
 
 // order-sensitive digest of the values; every implementation has to produce the same

@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <iostream>
 
-#include <boost/context/stack_traits.hpp>
+#include <experimental/bits/fib_stack_traits.hpp>
 
 namespace ctx = std::experimental;
 

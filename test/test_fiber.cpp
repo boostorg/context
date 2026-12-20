@@ -21,8 +21,8 @@
 
 #include "check.hpp"
 
-#include <boost/context/fiber.hpp>
-#include <boost/context/detail/config.hpp>
+#include <experimental/bits/fib_fiber.hpp>
+#include <experimental/bits/fib_config.hpp>
 
 #ifdef _WIN32
 #include <windows.h>

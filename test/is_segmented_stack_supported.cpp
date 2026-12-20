@@ -9,7 +9,7 @@
 // Boost.Context call. Compiling with -fsplit-stack alone is not enough: Clang accepts the
 // option for targets whose libgcc has no split-stack support (loongarch64), and the tests
 // fail to link there. For ppc64 and s390x Clang emits no split-stack prologue, which the
-// #error in boost/context/detail/config.hpp rejects; mirrored here without including a
+// #error in experimental/bits/fib_config.hpp rejects; mirrored here without including a
 // Boost header.
 
 #if defined(__clang__) && ! ( defined(__i386__) || defined(__x86_64__) )

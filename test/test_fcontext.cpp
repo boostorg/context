@@ -17,8 +17,8 @@
 
 #include "check.hpp"
 
-#include <boost/context/detail/config.hpp>
-#include <boost/context/detail/fcontext.hpp>
+#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fib_fcontext.hpp>
 
 #if defined(BOOST_CONTEXT_USE_MAP_STACK)
 extern "C" {

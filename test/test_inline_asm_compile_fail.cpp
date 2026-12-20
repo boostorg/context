@@ -25,7 +25,7 @@
 // observed by the inline assembly guards, not by the platform standard library.
 #include <cstddef>
 #include <cstdint>
-#include <boost/context/detail/config.hpp>
+#include <experimental/bits/fib_config.hpp>
 
 #if defined(__ELF__)
 # if defined(__arm__)
@@ -77,6 +77,6 @@
 # error "compile-fail guard test requires a supported inline assembly platform"
 #endif
 
-#include <boost/context/detail/fcontext.hpp>
+#include <experimental/bits/fib_fcontext.hpp>
 
 int main() {}

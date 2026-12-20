@@ -4,7 +4,7 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
-#include "boost/context/stack_traits.hpp"
+#include "experimental/bits/fib_stack_traits.hpp"
 
 extern "C" {
 #include <windows.h>
@@ -13,7 +13,7 @@ extern "C" {
 #include <cassert>
 #include <cstddef>
 
-#include <boost/context/detail/config.hpp>
+#include <experimental/bits/fib_config.hpp>
 
 // x86_64
 // test x86_64 before i386 because icc might

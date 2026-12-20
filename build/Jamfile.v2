@@ -46,9 +46,9 @@ project
 
 
 # fcontext_t: the context switch is GNU inline assembly at the call site in
-# boost/context/detail/fcontext_<arch>_<abi>_<format>_inline.hpp; only
+# experimental/bits/fib_fcontext_<arch>_<abi>_<format>_inline.hpp; only
 # make_fcontext() is in the library (fcontext.cpp). Supported targets follow
-# boost/context/detail/fcontext_inline.hpp.
+# experimental/bits/fib_fcontext_inline.hpp.
 
 # x86_64 SysV ELF
 alias impl_sources

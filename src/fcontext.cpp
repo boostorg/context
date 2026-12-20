@@ -6,10 +6,10 @@
 // make_fcontext() and the trampoline that enters a new context for the GNU
 // inline assembly fcontext_t implementation. The context switch itself is
 // emitted into its callers by the architecture headers in
-// boost/context/detail/fcontext_<arch>_<abi>_<format>_inline.hpp; this file
+// experimental/bits/fib_fcontext_<arch>_<abi>_<format>_inline.hpp; this file
 // provides the context-data those headers expect.
 
-#include <boost/context/detail/fcontext.hpp>
+#include <experimental/bits/fib_fcontext.hpp>
 
 #if ( defined(__x86_64__) && ! ( defined(__APPLE__) && defined(__MACH__) ) ) || \
     ( defined(__i386__) && defined(__ELF__) )
@@ -47,7 +47,7 @@ static void reject_cet_shadow_stack() noexcept {
 
 // x86_64 SysV ELF. jump_fcontext() and ontop_fcontext() are inline functions, the layout of
 // the context-data written by make_fcontext() is described in
-// boost/context/detail/fcontext_x86_64_sysv_elf_inline.hpp.
+// experimental/bits/fib_fcontext_x86_64_sysv_elf_inline.hpp.
 
 #include <cstddef>
 #include <cstdint>
@@ -147,7 +147,7 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 // All targets except x86_64 SysV ELF (LP64): SysV/AAPCS ELF and XCOFF, and
 // AAPCS/x86 Mach-O/PE. jump_fcontext() and ontop_fcontext() are inline functions,
 // the layout of the context-data written by make_fcontext() is described in
-// boost/context/detail/fcontext_<arch>_<abi>_<format>_inline.hpp.
+// experimental/bits/fib_fcontext_<arch>_<abi>_<format>_inline.hpp.
 
 #include <cstddef>
 #include <cstdint>

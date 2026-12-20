@@ -20,9 +20,9 @@
 
 #include "check.hpp"
 
-#include <boost/context/pooled_fixedsize_stack.hpp>
-#include <boost/context/protected_fixedsize_stack.hpp>
-#include <boost/context/stack_context.hpp>
+#include <experimental/bits/fib_pooled_fixedsize_stack.hpp>
+#include <experimental/bits/fib_protected_fixedsize_stack.hpp>
+#include <experimental/bits/fib_stack_context.hpp>
 
 #if defined(__linux__)
 # include <cerrno>

@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <string>
 
-#include <boost/context/fiber.hpp>
+#include <experimental/bits/fib_fiber.hpp>
 
 namespace ctx = std::experimental;
 
