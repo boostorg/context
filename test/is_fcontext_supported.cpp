@@ -7,7 +7,7 @@
 // Platform check for the GNU inline assembly fcontext_t implementation: ELF
 // architectures, Apple arm64/x86_64/ppc/ppc64, AIX and Windows arm64/x86_64/i386 with a
 // supported compiler. Mirrors the #error conditions at the top of
-// experimental/bits/fib_fcontext_inline.hpp and the architecture headers without
+// experimental/bits/fc_fcontext_inline.hpp and the architecture headers without
 // including any Boost header, so that a compile error in the implementation itself makes
 // the fcontext tests fail to build instead of silently disabling them.
 

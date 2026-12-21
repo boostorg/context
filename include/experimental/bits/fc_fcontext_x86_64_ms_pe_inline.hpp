@@ -4,30 +4,35 @@
 //    (See accompanying file LICENSE_1_0.txt or copy at
 //          http://www.boost.org/LICENSE_1_0.txt)
 
-#ifndef BOOST_CONTEXT_DETAIL_FCONTEXT_X86_64_X32_ELF_INLINE_H
-#define BOOST_CONTEXT_DETAIL_FCONTEXT_X86_64_X32_ELF_INLINE_H
+#ifndef BOOST_CONTEXT_DETAIL_FCONTEXT_X86_64_MS_PE_INLINE_H
+#define BOOST_CONTEXT_DETAIL_FCONTEXT_X86_64_MS_PE_INLINE_H
 
-// jump_fcontext() and ontop_fcontext() as GNU inline assembly (x86_64, x32, ELF).
+// jump_fcontext() and ontop_fcontext() as GNU inline assembly (x86_64, MS, PE).
 // make_fcontext() stays in the library (src/fcontext.cpp) and shares the context-data
 // layout defined here.
 //
 // The switch is an asm statement in the caller.
 // It declares every register but rsp and rbp as clobbered (the resumed context may have
-// changed all of them), so the compiler spills exactly what is live at the call site; the
-// asm itself only saves rbp, the FP control words and (optionally) the TLS stack guard.
-// x32 uses 32-bit pointers in 64-bit registers; the upper halves are not guaranteed zero,
-// so the switch zero-extends the stack pointer and fctx with 32-bit moves. rbp is saved
-// and restored as a 64-bit register because x32 code may use it as a general register.
+// changed all of them), so the compiler spills exactly what is live at the call site. On
+// Windows x64 the callee-saved registers (rbx, rsi, rdi, r12-r15 and XMM6-XMM15) are
+// therefore saved in the prologue of the enclosing function when live; the asm itself
+// saves rbp, the FP control words and swaps the stack and fiber fields of the TEB
+// (NT_TIB at gs:0x30). Windows shadow stacks (/CETCOMPAT) are not maintained by the
+// switch. There is no TLS stack guard and no red zone on this ABI.
 //
 // Context-data. A fcontext_t addresses its lowest byte. It is placed
 // BOOST_CONTEXT_INLINE_FRAME_SIZE bytes below the stack-pointer E the suspended context had
-// at its asm statement, which skips the 128 byte red zone of the caller:
+// at its asm statement:
 //
 //    0x00  mxcsr                  (skipped with BOOST_USE_TSX)
 //    0x04  x87 control-word       (skipped with BOOST_USE_TSX)
-//    0x08  TLS stack guard        (only with BOOST_CONTEXT_TLS_STACK_PROTECTOR, 4 bytes)
-//    0x10  rbp
-//    0x18  resume address         (the `1:` label of the suspending asm statement)
+//    0x08  rbp
+//    0x10  resume address         (the `1:` label of the suspending asm statement)
+//    0x18  StackBase              (TEB + 0x08)
+//    0x20  StackLimit             (TEB + 0x10)
+//    0x28  DeallocationStack      (TEB + 0x1478)
+//    0x30  FiberData              (TEB + 0x20)
+//    0x38  unused
 //
 // A suspended context is entered with rax = fctx of the context that left, rsi = its `vp`,
 // rcx = its `fn` (0 for jump_fcontext), rbp restored and rsp == E. Every asm statement has
@@ -42,16 +47,16 @@
 // statements need no unwind information. A debugger or profiler that interrupts the
 // context inside the few instructions of the asm statement can not unwind it.
 
-#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fc_config.hpp>
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
-# error "include <experimental/bits/fib_fcontext.hpp> instead"
+# error "include <experimental/bits/fc_fcontext.hpp> instead"
 #endif
 
-#if ! defined(__x86_64__) || ! defined(__ILP32__) || ! defined(__ELF__) || \
-    ! ( defined(__GNUC__) || defined(__clang__) )
-# error "fcontext_t: only x86_64 x32 ELF with GCC/Clang"
+#if ! ( defined(_WIN32) || defined(__CYGWIN__) ) || ! defined(__x86_64__) || \
+    defined(__ILP32__) || ! ( defined(__GNUC__) || defined(__clang__) )
+# error "fcontext_t: only x86_64 MS PE with GCC/Clang"
 #endif
 
 #if defined(__clang__)
@@ -62,30 +67,10 @@
 # error "fcontext_t requires GCC >= 10"
 #endif
 
-// The switch does not maintain the shadow stack of CET. -fcf-protection=return and =full
-// are accepted so that compilers that enable CET by default still compile; endbr64 is
-// emitted for IBT when __CET__ & 1 (-fcf-protection=branch is supported as well). If the
-// shadow stack is enabled at run time, make_fcontext() throws std::system_error before
-// a context is used.
-
 // bytes between the stack-pointer of a suspended context and its context-data
-#define BOOST_CONTEXT_INLINE_FRAME_SIZE 0xa0
+#define BOOST_CONTEXT_INLINE_FRAME_SIZE 0x40
 
 #define BOOST_CONTEXT_INLINE_FRAME BOOST_CONTEXT_STRINGIZE( BOOST_CONTEXT_INLINE_FRAME_SIZE)
-
-// indirect jump target with IBT
-#if defined(__CET__) && ( __CET__ & 1)
-# define BOOST_CONTEXT_INLINE_ENDBR "endbr64\n\t"
-#else
-# define BOOST_CONTEXT_INLINE_ENDBR
-#endif
-
-// stack guard slot in the TLS record; GCC and Clang use different offsets for x32
-#if defined(__clang__)
-# define BOOST_CONTEXT_INLINE_TLS_GUARD_OFFSET "0x28"
-#else
-# define BOOST_CONTEXT_INLINE_TLS_GUARD_OFFSET "0x18"
-#endif
 
 // After AVX code that the compiler did not end with vzeroupper (it emits one before
 // calls, not before asm statements) the upper halves of the YMM registers are dirty, and
@@ -103,12 +88,12 @@
 // MXCSR and x87 control-word. Loading them is expensive, and the contexts of a thread
 // usually share both values: the switch loads each value of the target only if it differs
 // from the one just saved for the suspended context (rax). Of MXCSR only the control bits
-// 6-15 count: the exception flags 0-5 are sticky and caller-saved, so contexts often
-// differ in them alone. As after a call, the resumed context gets the flags of the
+// 6-15 count: the exception flags 0-5 are sticky and volatile (caller-saved), so contexts
+// often differ in them alone. As after a call, the resumed context gets the flags of the
 // suspended one; where the control bits differ, the switch loads them together with these
 // flags. The loads sit behind the jmp of the switch
 // (BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD), so that no branch is taken where the values
-// match.
+// match. r10 holds the TEB, so the comparison uses r8.
 #if ! defined(BOOST_USE_TSX)
 # define BOOST_CONTEXT_INLINE_SAVE_FPU \
     "stmxcsr  (%%rsp)\n\t" \
@@ -140,22 +125,11 @@
 # define BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
 #endif
 
-// stack guard in the TLS record
-#if defined(BOOST_CONTEXT_TLS_STACK_PROTECTOR)
-# define BOOST_CONTEXT_INLINE_SAVE_GUARD \
-    "movl  %%fs:" BOOST_CONTEXT_INLINE_TLS_GUARD_OFFSET ", %%r8d\n\t" \
-    "movl  %%r8d, 0x8(%%rsp)\n\t"
-# define BOOST_CONTEXT_INLINE_RESTORE_GUARD \
-    "movl  0x8(%%rsp), %%r8d\n\t" \
-    "movl  %%r8d, %%fs:" BOOST_CONTEXT_INLINE_TLS_GUARD_OFFSET "\n\t"
-#else
-# define BOOST_CONTEXT_INLINE_SAVE_GUARD
-# define BOOST_CONTEXT_INLINE_RESTORE_GUARD
-#endif
-
-// Everything the SysV ABI treats as caller-saved plus the callee-saved registers that are
-// not preserved by the switch. rax, rcx, rsi and rdi are operands, rsp and rbp are
-// restored by the asm. An asm statement is no call: nothing is implied clobbered.
+// Everything the Win64 ABI does not guarantee preserved across the switch except rbp
+// (restored by the asm), rsp and the operand registers rax, rcx, rsi and rdi. The
+// callee-saved XMM6-XMM15, rbx, r12-r15 (and the operand registers rsi/rdi) are saved by
+// the compiler in the prologue of the enclosing function when live. An asm statement is
+// no call: nothing is implied clobbered.
 //
 // Registers of ISA extensions (APX r16-r31, AVX-512 xmm16-xmm31 and k0-k7, MMX) are
 // clobbered whenever the compiler may allocate them. GCC rejects a clobber of a register
@@ -194,7 +168,7 @@
 // behind the asm statement: from -O2 on it inserts a vzeroupper before the next call or
 // return, which would abort the RTM transaction that a switch with BOOST_USE_TSX may run
 // in. As 128 bit outputs of the asm statement these registers are just as dead behind it,
-// and GCC inserts nothing.
+// and GCC inserts nothing; it saves XMM6-XMM15 in the prologue all the same.
 #if defined(BOOST_USE_TSX) && defined(__AVX__) && ! defined(__clang__)
 # define BOOST_CONTEXT_INLINE_CLOBBERS_XMM
 # define BOOST_CONTEXT_INLINE_XMM_REGISTERS \
@@ -239,27 +213,35 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
     BOOST_CONTEXT_INLINE_XMM_REGISTERS
     __asm__ __volatile__(
         BOOST_CONTEXT_INLINE_VZEROUPPER
-        // context-data below the red zone of the current context
+        // context-data below the stack-pointer of the current context
         "leaq  -" BOOST_CONTEXT_INLINE_FRAME "(%%rsp), %%rsp\n\t"
         "leaq  1f(%%rip), %%r8\n\t"
-        "movq  %%r8, 0x18(%%rsp)\n\t"
+        "movq  %%r8, 0x10(%%rsp)\n\t"
         BOOST_CONTEXT_INLINE_SAVE_FPU
-        BOOST_CONTEXT_INLINE_SAVE_GUARD
-        "movq  %%rbp, 0x10(%%rsp)\n\t"
+        "movq  %%rbp, 0x8(%%rsp)\n\t"
+        // TEB fields of the current context
+        "movq  %%gs:0x30, %%r10\n\t"
+        "movq  0x8(%%r10), %%r8\n\t"     "movq  %%r8, 0x18(%%rsp)\n\t"
+        "movq  0x10(%%r10), %%r8\n\t"    "movq  %%r8, 0x20(%%rsp)\n\t"
+        "movq  0x1478(%%r10), %%r8\n\t"  "movq  %%r8, 0x28(%%rsp)\n\t"
+        "movq  0x20(%%r10), %%r8\n\t"    "movq  %%r8, 0x30(%%rsp)\n\t"
         // fcontext_t of the suspended context
-        "movl  %%esp, %%eax\n\t"
+        "movq  %%rsp, %%rax\n\t"
         // switch to the target
-        "movl  %%edi, %%esp\n\t"
+        "movq  %%rdi, %%rsp\n\t"
         BOOST_CONTEXT_INLINE_RESTORE_FPU
-        BOOST_CONTEXT_INLINE_RESTORE_GUARD
-        "movq  0x10(%%rsp), %%rbp\n\t"
-        "movq  0x18(%%rsp), %%r8\n\t"
+        // TEB fields of the target
+        "movq  0x18(%%rsp), %%r8\n\t"    "movq  %%r8, 0x8(%%r10)\n\t"
+        "movq  0x20(%%rsp), %%r8\n\t"    "movq  %%r8, 0x10(%%r10)\n\t"
+        "movq  0x28(%%rsp), %%r8\n\t"    "movq  %%r8, 0x1478(%%r10)\n\t"
+        "movq  0x30(%%rsp), %%r8\n\t"    "movq  %%r8, 0x20(%%r10)\n\t"
+        "movq  0x8(%%rsp), %%rbp\n\t"
+        "movq  0x10(%%rsp), %%r8\n\t"
         "leaq  " BOOST_CONTEXT_INLINE_FRAME "(%%rsp), %%rsp\n\t"
         "jmp   *%%r8\n"
         // loads of MXCSR and of the x87 control-word, reached only where they differ
         BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
         "1:\n\t"
-        BOOST_CONTEXT_INLINE_ENDBR
         : "=a"( fctx), "+S"( vp), "+D"( target), "+c"( fn) BOOST_CONTEXT_INLINE_XMM_OUTPUTS
         :
         : BOOST_CONTEXT_INLINE_CLOBBERS);
@@ -269,13 +251,10 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 }}}
 
 #undef BOOST_CONTEXT_INLINE_FRAME
-#undef BOOST_CONTEXT_INLINE_ENDBR
 #undef BOOST_CONTEXT_INLINE_VZEROUPPER
 #undef BOOST_CONTEXT_INLINE_SAVE_FPU
 #undef BOOST_CONTEXT_INLINE_RESTORE_FPU
 #undef BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
-#undef BOOST_CONTEXT_INLINE_SAVE_GUARD
-#undef BOOST_CONTEXT_INLINE_RESTORE_GUARD
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_APX
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_XMM
 #undef BOOST_CONTEXT_INLINE_XMM_REGISTERS
@@ -284,4 +263,4 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
 #undef BOOST_CONTEXT_INLINE_CLOBBERS_MMX
 #undef BOOST_CONTEXT_INLINE_CLOBBERS
 
-#endif // BOOST_CONTEXT_DETAIL_FCONTEXT_X86_64_X32_ELF_INLINE_H
+#endif // BOOST_CONTEXT_DETAIL_FCONTEXT_X86_64_MS_PE_INLINE_H

@@ -9,7 +9,7 @@
 
 #include <cstddef>
 
-#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fc_config.hpp>
 
 namespace std {
 namespace experimental {
@@ -25,7 +25,7 @@ struct transfer_t {
 }}}
 
 // jump_fcontext() and ontop_fcontext() are inline functions (GNU inline assembly)
-# include <experimental/bits/fib_fcontext_inline.hpp>
+# include <experimental/bits/fc_fcontext_inline.hpp>
 
 namespace std {
 namespace experimental {

@@ -10,7 +10,7 @@
 #ifndef BOOST_CONTEXT_DETAIL_FIBER_UNWIND_H
 #define BOOST_CONTEXT_DETAIL_FIBER_UNWIND_H
 
-#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fc_config.hpp>
 
 #if defined(BOOST_CONTEXT_FORCED_UNWIND)
 
@@ -21,9 +21,9 @@
 
 #include <unwind.h>
 
-#include <experimental/bits/fib_exception_state.hpp>
-#include <experimental/bits/fib_fcontext.hpp>
-#include <experimental/bits/fib_state.hpp>
+#include <experimental/bits/fc_exception_state.hpp>
+#include <experimental/bits/fc_fcontext.hpp>
+#include <experimental/bits/fc_state.hpp>
 
 namespace std {
 namespace experimental {

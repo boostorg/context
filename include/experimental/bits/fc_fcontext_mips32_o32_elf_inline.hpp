@@ -52,11 +52,11 @@
 // attribute must not switch either. GCC does not inline the statement into such a
 // function; Clang does and assembles it as microMIPS code that resumes at a wrong address.
 
-#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fc_config.hpp>
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
-# error "include <experimental/bits/fib_fcontext.hpp> instead"
+# error "include <experimental/bits/fc_fcontext.hpp> instead"
 #endif
 
 #if ! defined(__mips__) || ! defined(_ABIO32) || ( _MIPS_SIM != _ABIO32) || \

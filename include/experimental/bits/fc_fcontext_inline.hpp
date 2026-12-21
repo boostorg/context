@@ -13,11 +13,11 @@
 // shares the context-data layout defined by the architecture header.
 //
 // Each architecture supplies `inline_switch()` and the layout of the context-data in
-// experimental/bits/fib_fcontext_<arch>_<abi>_<format>_inline.hpp.
+// experimental/bits/fc_fcontext_<arch>_<abi>_<format>_inline.hpp.
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
-# error "include <experimental/bits/fib_fcontext.hpp> instead"
+# error "include <experimental/bits/fc_fcontext.hpp> instead"
 #endif
 
 #if ! ( defined(__GNUC__) || defined(__clang__) )
@@ -26,56 +26,56 @@
 
 #if defined(__ELF__)
 #if defined(__x86_64__) && ! defined(__ILP32__)
-# include <experimental/bits/fib_fcontext_x86_64_sysv_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_x86_64_sysv_elf_inline.hpp>
 #elif defined(__x86_64__)
-# include <experimental/bits/fib_fcontext_x86_64_x32_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_x86_64_x32_elf_inline.hpp>
 #elif defined(__i386__)
-# include <experimental/bits/fib_fcontext_i386_sysv_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_i386_sysv_elf_inline.hpp>
 #elif defined(__powerpc64__)
-# include <experimental/bits/fib_fcontext_ppc64_sysv_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_ppc64_sysv_elf_inline.hpp>
 #elif defined(__powerpc__)
-# include <experimental/bits/fib_fcontext_ppc32_sysv_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_ppc32_sysv_elf_inline.hpp>
 #elif defined(__riscv) && ( __riscv_xlen == 64)
-# include <experimental/bits/fib_fcontext_riscv64_sysv_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_riscv64_sysv_elf_inline.hpp>
 #elif defined(__s390x__)
-# include <experimental/bits/fib_fcontext_s390x_sysv_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_s390x_sysv_elf_inline.hpp>
 #elif defined(__sparc__) && defined(__arch64__)
-# include <experimental/bits/fib_fcontext_sparc64_sysv_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_sparc64_sysv_elf_inline.hpp>
 #elif defined(__alpha__)
-# include <experimental/bits/fib_fcontext_alpha_sysv_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_alpha_sysv_elf_inline.hpp>
 #elif defined(__loongarch64)
-# include <experimental/bits/fib_fcontext_loongarch64_sysv_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_loongarch64_sysv_elf_inline.hpp>
 #elif defined(__mips__) && defined(_ABIO32) && ( _MIPS_SIM == _ABIO32)
-# include <experimental/bits/fib_fcontext_mips32_o32_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_mips32_o32_elf_inline.hpp>
 #elif defined(__mips__) && defined(_ABI64) && ( _MIPS_SIM == _ABI64)
-# include <experimental/bits/fib_fcontext_mips64_n64_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_mips64_n64_elf_inline.hpp>
 #elif defined(__mips__)
 # error "fcontext_t: on mips only the o32 and n64 ABIs are supported"
 #elif defined(__aarch64__) && ! defined(__ILP32__)
-# include <experimental/bits/fib_fcontext_arm64_aapcs_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_arm64_aapcs_elf_inline.hpp>
 #elif defined(__arm__)
-# include <experimental/bits/fib_fcontext_arm_aapcs_elf_inline.hpp>
+# include <experimental/bits/fc_fcontext_arm_aapcs_elf_inline.hpp>
 #else
 # error "fcontext_t: unsupported architecture"
 #endif
 #elif defined(__APPLE__) && defined(__MACH__) && defined(__aarch64__) && ! defined(__ILP32__)
-# include <experimental/bits/fib_fcontext_arm64_aapcs_macho_inline.hpp>
+# include <experimental/bits/fc_fcontext_arm64_aapcs_macho_inline.hpp>
 #elif defined(__APPLE__) && defined(__MACH__) && defined(__x86_64__) && ! defined(__ILP32__)
-# include <experimental/bits/fib_fcontext_x86_64_sysv_macho_inline.hpp>
+# include <experimental/bits/fc_fcontext_x86_64_sysv_macho_inline.hpp>
 #elif defined(__APPLE__) && defined(__MACH__) && defined(__ppc64__)
-# include <experimental/bits/fib_fcontext_ppc64_sysv_macho_inline.hpp>
+# include <experimental/bits/fc_fcontext_ppc64_sysv_macho_inline.hpp>
 #elif defined(__APPLE__) && defined(__MACH__) && defined(__ppc__)
-# include <experimental/bits/fib_fcontext_ppc32_sysv_macho_inline.hpp>
+# include <experimental/bits/fc_fcontext_ppc32_sysv_macho_inline.hpp>
 #elif defined(_AIX) && defined(__powerpc64__)
-# include <experimental/bits/fib_fcontext_ppc64_sysv_xcoff_inline.hpp>
+# include <experimental/bits/fc_fcontext_ppc64_sysv_xcoff_inline.hpp>
 #elif defined(_AIX)
-# include <experimental/bits/fib_fcontext_ppc32_sysv_xcoff_inline.hpp>
+# include <experimental/bits/fc_fcontext_ppc32_sysv_xcoff_inline.hpp>
 #elif defined(_WIN32) && defined(__aarch64__) && ! defined(__ILP32__)
-# include <experimental/bits/fib_fcontext_arm64_aapcs_pe_inline.hpp>
+# include <experimental/bits/fc_fcontext_arm64_aapcs_pe_inline.hpp>
 #elif ( defined(_WIN32) || defined(__CYGWIN__) ) && defined(__x86_64__) && ! defined(__ILP32__)
-# include <experimental/bits/fib_fcontext_x86_64_ms_pe_inline.hpp>
+# include <experimental/bits/fc_fcontext_x86_64_ms_pe_inline.hpp>
 #elif defined(_WIN32) && defined(__i386__)
-# include <experimental/bits/fib_fcontext_i386_ms_pe_inline.hpp>
+# include <experimental/bits/fc_fcontext_i386_ms_pe_inline.hpp>
 #else
 # error "fcontext_t: unsupported platform"
 #endif

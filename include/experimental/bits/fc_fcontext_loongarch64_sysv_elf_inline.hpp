@@ -41,11 +41,11 @@
 // statements need no unwind information. A debugger or profiler that interrupts the
 // context inside the few instructions of the asm statement can not unwind it.
 
-#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fc_config.hpp>
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
-# error "include <experimental/bits/fib_fcontext.hpp> instead"
+# error "include <experimental/bits/fc_fcontext.hpp> instead"
 #endif
 
 #if ! defined(__loongarch64) || ! defined(__ELF__) || \

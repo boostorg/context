@@ -26,7 +26,7 @@
 #include "check.hpp"
 
 #include <experimental/fiber_context>
-#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fc_config.hpp>
 
 #ifdef _WIN32
 #include <windows.h>

@@ -7,11 +7,11 @@
 #ifndef BOOST_CONTEXT_DETAIL_EXCEPTION_STATE_H
 #define BOOST_CONTEXT_DETAIL_EXCEPTION_STATE_H
 
-#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fc_config.hpp>
 
 // libstdc++ and libc++abi (also libcxxrt) keep the exception state of a thread in
 // __cxa_eh_globals; not with the Microsoft C++ ABI. These are the C++ libraries for which
-// fib_config.hpp includes <cxxabi.h>.
+// fc_config.hpp includes <cxxabi.h>.
 #if defined(BOOST_CONTEXT_HAS_CXXABI_H)
 # define BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
 #endif

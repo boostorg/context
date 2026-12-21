@@ -51,11 +51,11 @@
 // only saves r6, r7, r9 and r11. Thumb-1 and ARM architectures older than ARMv5 (no bx)
 // are rejected; Thumb-2 resume addresses carry bit 0 and are entered with bx.
 
-#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fc_config.hpp>
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
-# error "include <experimental/bits/fib_fcontext.hpp> instead"
+# error "include <experimental/bits/fc_fcontext.hpp> instead"
 #endif
 
 #if ! defined(__arm__) || ! defined(__ELF__) || \

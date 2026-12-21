@@ -12,7 +12,7 @@
 #include <new>
 #include <span>
 
-#include <experimental/bits/fib_config.hpp>
+#include <experimental/bits/fc_config.hpp>
 
 #if defined(BOOST_USE_SEGMENTED_STACKS)
 // the split-stack functions of libgcc
