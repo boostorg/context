@@ -35,9 +35,6 @@ project boost/context/test
     ;
 
 
-obj is_libstdcxx : is_libstdcxx.cpp ;
-explicit is_libstdcxx ;
-
 # architecture and address-model are not known yet when a <conditional> rule runs for a
 # default build, so ask the compiler whether fcontext_t (GNU inline assembly) applies
 obj is_fcontext_supported : is_fcontext_supported.cpp ;
@@ -47,7 +44,8 @@ local only-when-fcontext-is-supported =
     [ check-target-builds is_fcontext_supported "fcontext_t (GNU inline assembly)" : : <build>no ]
   ;
 
-# unwind() needs the forced unwind of libgcc and the personality routine of libstdc++
+# unwind() needs the forced unwind of the unwinder (libgcc, LLVM libunwind) and the
+# personality routine of libstdc++ or libc++abi
 obj is_forced_unwind_supported : is_forced_unwind_supported.cpp ;
 explicit is_forced_unwind_supported ;
 
@@ -66,9 +64,16 @@ exe is_segmented_stack_supported : is_segmented_stack_supported.cpp
     : <cxxflags>-fsplit-stack <segmented-stacks>on ;
 explicit is_segmented_stack_supported ;
 
+# They also need the unwinder of libgcc: an exception or unwind() runs the unwinder in the
+# space that libgcc keeps free below the lowest frame of a stack segment, and LLVM libunwind
+# needs more than that (doc/rationale.qbk). The probe is linked; it succeeds if the program
+# is linked with LLVM libunwind.
+exe is_llvm_libunwind : is_llvm_libunwind.cpp ;
+explicit is_llvm_libunwind ;
+
 local only-when-segmented-stack-is-available =
     [ check-target-builds is_segmented_stack_supported "segmented stacks" : <segmented-stacks>on : <build>no ]
-    [ check-target-builds is_libstdcxx "is libstdc++" : : <build>no ]
+    [ check-target-builds is_llvm_libunwind "LLVM libunwind" : <build>no ]
   ;
 
 # std::terminate: a non-empty fiber_context is destroyed or assigned to, an entry function

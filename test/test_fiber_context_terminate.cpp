@@ -9,7 +9,8 @@
 // an empty fiber_context or exits via an exception. So does the unwinding of a fiber with
 // unwind() where it can neither go on nor let the fiber go on. The case is the argument of
 // the program; the terminate handler ends it with exit status 0, a case that returns fails,
-// and so does one that goes on where it must not (exit status 5 to 8).
+// and so does one that goes on where it must not or terminates in the wrong state (exit
+// status 5 to 9).
 
 #include <cstdlib>
 #include <exception>
@@ -35,6 +36,8 @@ ctx::fiber_context entry( ctx::fiber_context && caller) {
 #if defined(BOOST_CONTEXT_FORCED_UNWIND)
 // set by a case that terminates while the unwinding of unwind() is what a handler caught
 bool unwinding_caught = false;
+// set by a case that terminates because a C++ exception leaves an entry function
+bool exception_escaped = false;
 #endif
 
 [[noreturn]] void terminated() {
@@ -43,6 +46,12 @@ bool unwinding_caught = false;
     // it: the unwinding has none
     if ( unwinding_caught && nullptr != abi::__cxa_current_exception_type() ) {
         std::_Exit( 8);
+    }
+    // a C++ exception that left an entry function is still the handled exception, so that a
+    // terminate handler can report it: with libc++abi the handler that ends a fiber unwound
+    // by unwind() catches such an exception too
+    if ( exception_escaped && ! std::current_exception() ) {
+        std::_Exit( 9);
     }
 #endif
     std::_Exit( 0);
@@ -72,6 +81,9 @@ void run( std::string const& kind) {
         f = std::move( f).resume();
     } else if ( "throw" == kind) {
         // D5: the entry function exits via an exception
+#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+        exception_escaped = true;
+#endif
         ctx::fiber_context f{ []( ctx::fiber_context && caller) -> ctx::fiber_context {
             static ctx::fiber_context keep;
             keep = std::move( caller);
