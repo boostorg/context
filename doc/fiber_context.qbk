@@ -224,7 +224,8 @@ entry function is not called. Then the calling fiber goes on.]]
 [[Throws:] [Nothing; no exception is thrown in the fiber that is unwound
 either.]]
 [[Remarks:] [Not part of P0876R24. Declared only if the header defines
-`BOOST_CONTEXT_FORCED_UNWIND`: with GCC or Clang and libstdc++ on ELF targets.
+`BOOST_CONTEXT_FORCED_UNWIND`: on ELF targets with GCC or Clang, with libstdc++
+or with libc++ on libc++abi.
 `std::terminate()` is called where the stack cannot be unwound; see
 [link fiber_context.features.unwinding_a_fiber Unwinding a fiber].]]
 ]

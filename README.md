@@ -42,7 +42,8 @@ Features
   `empty()`, `swap()`, and constructors that take an entry function and optionally a stack
   (`std::span<std::byte>`) with a deleter.
 * `unwind()`, an addition to P0876R24: ends a suspended or prepared fiber by unwinding its stack
-  without an exception (`_Unwind_ForcedUnwind()`; GCC and Clang with libstdc++ on ELF).
+  without an exception (`_Unwind_ForcedUnwind()`; GCC and Clang with libstdc++ or libc++abi on
+  ELF).
 * The context switch is GNU inline assembly at every place a fiber is resumed: the compiler saves
   only the registers that are live there. A generator delivers a value in about 18 to 21 ns on an
   Intel Xeon E5-2620 v4 (`performance/fibonacci.cpp`).

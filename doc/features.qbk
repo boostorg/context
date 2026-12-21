@@ -108,12 +108,13 @@ ended in the same way; its entry function is not called.
 the unwinder (`_Unwind_ForcedUnwind()`), not by an exception: nothing is thrown,
 and there is no exception that could be stored or passed on.
 `std::uncaught_exceptions()` does not count the unwinding: the destructors see 0
-until a handler rethrows (libstdc++ counts every `throw;`). An object that tests
-it in its destructor to tell an exception from a normal exit therefore takes the
-unwinding for a normal exit. The function is declared, and the macro
-`BOOST_CONTEXT_FORCED_UNWIND` defined, only where this works: with GCC or Clang
-and libstdc++ on ELF targets. Elsewhere unwind a fiber with an exception (see
-below).
+until a handler rethrows (libstdc++ then counts every `throw;`, libc++abi counts
+none). An object that tests it in its destructor to tell an exception from a
+normal exit therefore takes the unwinding for a normal exit. The function is
+declared, and the macro `BOOST_CONTEXT_FORCED_UNWIND` defined, only where this
+works: on ELF targets with GCC or Clang, with libstdc++ or with libc++ on
+libc++abi (the C++ runtime of LLVM; not with the ARM EHABI). Elsewhere unwind a
+fiber with an exception (see below).
 
 While a fiber is unwound
 
@@ -122,8 +123,8 @@ While a fiber is unwound
   ends in another way, the unwinding continues behind it: the code after the
   handler is not executed, so a handler cannot let the fiber go on.
   `std::current_exception()` is empty in the handler;
-* a handler for `abi::__forced_unwind` (`<cxxabi.h>`) is entered as well and has
-  to rethrow.
+* with libstdc++ a handler for `abi::__forced_unwind` (`<cxxabi.h>`) is entered
+  as well and has to rethrow; libc++abi has no such type.
 
 `std::terminate()` is called if
 
@@ -132,7 +133,7 @@ While a fiber is unwound
   fiber that waits in a destructor cannot be unwound;
 * a handler that caught the unwinding ends without rethrowing in a function that
   is `noexcept`, or ends with another exception;
-* a `catch ( ...)` is entered while the fiber waits in a handler: libstdc++
+* a `catch ( ...)` is entered while the fiber waits in a handler: the C++ runtime
   handles only one exception at a time that is not a C++ exception;
 * a non-empty `fiber_context` on that stack is destroyed;
 * the `fiber_context` does not represent an explicit fiber: the stack of `main()`
@@ -147,6 +148,23 @@ thread (`pthread_cancel()`, `pthread_exit()`), is not taken for one of
 `unwind()`: it terminates the program when it reaches the entry function of a
 fiber, as before. Do not link a program with two unwinders: if libstdc++ is a
 shared library, libgcc has to be one too (no `-static-libgcc`).
+
+Three more restrictions concern Clang, libc++ and LLVM libunwind:
+
+* Code that a fiber is unwound through must not be compiled with Clang's
+  `-fassume-nothrow-exception-dtor`: a handler that catches the unwinding and
+  ends without rethrowing then terminates the program, or leaves its function
+  without destroying the objects of that function.
+* With libc++, do not unwind a fiber that waits inside a `std::packaged_task` or
+  inside a function passed to `std::async`. libc++ catches everything there and
+  stores the current exception, of which the unwinding has none: the future can
+  become ready without a value, and `get()` then returns an object that was
+  never constructed. For a `std::packaged_task` the hardening modes `extensive`
+  and `debug` of libc++ end the program instead. libstdc++ lets the unwinding
+  pass.
+* glibc ends a thread (`pthread_cancel()`, `pthread_exit()`) with the unwinder of
+  libgcc. In a program whose unwinder is LLVM libunwind that fails, with or
+  without fibers.
 
 [heading Unwinding with an exception]
 
@@ -211,6 +229,11 @@ larger stack. On x86_64 and x32 that space is enough for the unwinder. On i386
 and ppc64 an exception or `unwind()`, and on s390x an exception, can overflow a
 stack segment if the unwinding starts, or runs a cleanup or a handler, in the
 lowest frame of the segment (see [link fiber_context.rationale.unwinding Unwinding]).
+
+This holds for the unwinder of libgcc. LLVM libunwind, which libc++abi is often
+built for, needs more stack than libgcc keeps free (measured on x86_64 and
+i386), so an exception or `unwind()` can overflow a stack segment: use
+segmented stacks only in a program whose unwinder is the one of libgcc.
 
 [heading Floating-point environment and signals]
 

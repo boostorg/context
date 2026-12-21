@@ -93,6 +93,29 @@ function starts the forced unwind again, so the unwinding continues with the
 function that contains the handler. In a function that is `noexcept` the call of
 `__cxa_end_catch()` must not throw, which terminates the program.
 
+libc++abi, the C++ runtime of LLVM, differs in three points:
+
+* It has no type for a handler of a forced unwind and enters only
+  `catch ( ...)`. The first function of a fiber therefore catches everything
+  there. A C++ exception terminates the program as before; the unwinding of
+  `unwind()` is found in the same way as with libstdc++, because libc++abi keeps
+  the same kind of address for an object that is not a C++ exception.
+* Its `__cxa_end_catch()` calls the cleanup function before it takes the object
+  from its list of caught exceptions. The cleanup function of `unwind()` does not
+  return, so it takes the object from the list itself. Otherwise the next
+  handler that catches the unwinding would terminate the program.
+* `throw;` in a handler raises the object again like an exception
+  (`_Unwind_RaiseException()`): the unwinder searches for the next handler
+  before it unwinds further, and finds at the latest the one of the first
+  function of the fiber. When a handler ends without `throw;`, the cleanup
+  function starts the forced unwind again, as with libstdc++. libc++abi counts
+  no uncaught exception for such an object, so `std::uncaught_exceptions()`
+  stays 0.
+
+With the ARM EHABI libc++abi enters a handler during a forced unwind like a
+cleanup that does not end, and the next cleanup terminates the program:
+`unwind()` is not declared there.
+
 On a segmented stack the stop function is compiled without the split-stack
 prologue (`no_split_stack`): while the unwinder passes from a stack segment to
 the previous one, the stack pointer is still in the newer segment, but libgcc
@@ -131,6 +154,25 @@ below every stack segment, so that such an overflow faults instead of
 overwriting memory: recursions with cleanups in frames of 16 to 4112 bytes fault
 in this way on i386, s390x (exceptions only) and ppc64, and not on x86_64 and
 x32.
+
+These are the numbers of libgcc with libstdc++. With libc++abi the unwinder of
+libgcc needs about as much, and LLVM libunwind more than libgcc keeps free
+(libgcc 16 and LLVM 24 on x86_64 and i386, the targets on which Clang supports
+segmented stacks):
+
+[table Stack used with libc++abi
+    [[Target and unwinder] [Space kept free] [`unwind()` where it starts] [`unwind()` in a cleanup or handler] [An exception]]
+    [[x86_64, libgcc] [3329 to 3584] [2840] [1752] [3096]]
+    [[i386, libgcc] [769 to 1024] [1180] [1060] [1324]]
+    [[x86_64, LLVM libunwind] [3329 to 3584] [5272] [5744] [5744]]
+    [[i386, LLVM libunwind] [769 to 1024] [2420] [2628] [2660]]
+]
+
+With `SPLIT_STACK_GUARD` set, of 816 recursions on x86_64 (frames of 16 to 4096
+bytes, 1 to 48 frames deep) none faults with the unwinder of libgcc, for an
+exception or a forced unwind, and with LLVM libunwind 460 fault for an exception
+and 436 for a forced unwind. Segmented stacks therefore need the unwinder of
+libgcc.
 
 P0876 gave up unwinding by an exception (`std::unwind_exception`, removed in
 P0876R6): the exception had to hold a `fiber_context`, which cannot be copied, it

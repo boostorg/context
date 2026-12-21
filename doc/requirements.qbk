@@ -81,5 +81,15 @@ A Clang cross compiler needs its target triple, for example
   does not preserve `f8`-`f15` for callers that use hardware floating point.
 * MIPS with GCC: an assembler option that inserts instructions into the switch,
   such as `-Wa,-mfix-loongson2f-jump`, stops the build.
+* MIPS n64 with Clang 21 to 23 and LLVM libunwind: neither an exception nor
+  `unwind()` passes a function that resumes a fiber. Clang describes the saved
+  register $f31 with a register number that does not exist, and LLVM libunwind
+  rejects the description. The unwinder of libgcc ignores the entry.
+* ppc64 (big-endian) with LLVM libunwind (measured with LLVM 24): when an
+  exception or `unwind()` passes a function that saved the condition register,
+  as every function that resumes a fiber does, the function that catches does
+  not get the fields `cr2` to `cr4` back. Code that keeps a condition in one of
+  them across a call, as Clang does at `-Os`, can then take the wrong branch.
+  The unwinder of libgcc restores them.
 
 [endsect]
