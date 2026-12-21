@@ -173,7 +173,16 @@ void fiber_context_entry( transfer_t t) noexcept {
     // again and switches without its split-stack context.
     ontop_fcontext( std::exchange( successor.state_, nullptr)->fctx,
                     static_cast< fiber_state * >( rec), & fiber_context_exit< Rec >);
-#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+#if defined(BOOST_CONTEXT_FORCED_UNWIND_CATCH_ALL)
+    } catch ( ...) {
+        // libc++abi has no type for a handler of a forced unwind, so this handler catches
+        // everything. If unwind() unwound the stack of this fiber, from the switch above if
+        // the fiber was only prepared, the fiber ends: the objects of this frame, with an
+        // inlined entry function also its objects, were destroyed on the way here. For
+        // everything else the program terminates, as without the handler.
+        fiber_unwind_finish( static_cast< fiber_state * >( rec), & fiber_context_exit< Rec >);
+    }
+#elif defined(BOOST_CONTEXT_FORCED_UNWIND)
     } catch ( __cxxabiv1::__forced_unwind const&) {
         // unwind() unwound the stack of this fiber, from the switch above if the fiber was
         // only prepared: the fiber ends. The objects of this frame, with an inlined entry

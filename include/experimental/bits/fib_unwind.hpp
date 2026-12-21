@@ -36,11 +36,12 @@ struct fiber_unwinder {
     // The state of the waiting fiber. First member: the fiber that is unwound receives its
     // address as the state of the previous fiber.
     fiber_state         self;
-    // Zeros in front of the exception object. libstdc++ takes an exception that a handler
-    // caught for the last member of the header of a C++ exception (__cxa_exception) and
-    // keeps the address at which that header would begin: at most 12 pointers in front of
-    // `exception`. fiber_unwind_caught() finds the exception object behind the zeros, and
-    // a terminate handler that asks for the type of the caught exception gets none.
+    // Zeros in front of the exception object. libstdc++ and libc++abi take an exception that
+    // a handler caught for the last member of the header of a C++ exception
+    // (__cxa_exception) and keep the address at which that header would begin: at most 12
+    // pointers in front of `exception`. fiber_unwind_caught() finds the exception object
+    // behind the zeros, and a terminate handler that asks for the type of the caught
+    // exception gets none.
     static constexpr std::size_t    header_words = 16;
     alignas( _Unwind_Exception) std::uintptr_t  header[ header_words];
     // the exception object of the forced unwind; not a C++ exception
@@ -79,7 +80,14 @@ _Unwind_Reason_Code fiber_unwind_stop( int, _Unwind_Action actions, _Unwind_Exce
 // caught the unwinding (catch ( ...) ) ends without rethrowing it, which would let the fiber
 // go on. It starts the forced unwind again: the unwinding continues with the function that
 // contains the handler. Not noexcept: the unwinding passes this frame.
+//
+// The function does not return to __cxa_end_catch(). libc++abi takes the exception from its
+// list of caught exceptions only after the call (libstdc++ before it), so this is done
+// here: the next handler that catches the unwinding has to find the list empty, because a
+// C++ runtime handles only one exception at a time that is not a C++ exception, and
+// terminates the program otherwise.
 inline void fiber_unwind_cleanup( _Unwind_Reason_Code, _Unwind_Exception * exception) {
+    manage_exception_state::end_catch();
     _Unwind_ForcedUnwind( exception, & fiber_unwind_stop, nullptr);
     // returns only if the stack can not be unwound
     std::terminate();
@@ -96,8 +104,8 @@ inline transfer_t fiber_context_unwind( transfer_t t) {
 }
 
 // The unwinder whose exception the handler that is executed caught; nullptr if unwind() did
-// not start the unwinding (thread cancellation). `caught` is the address that libstdc++
-// keeps for the handler (see fiber_unwinder::header): from there on zeros, then the
+// not start the unwinding (thread cancellation). `caught` is the address that the C++
+// runtime keeps for the handler (see fiber_unwinder::header): from there on zeros, then the
 // exception object, then the address of its unwinder. Nothing is kept per thread or per
 // module for this: the fiber may be unwound by code of another shared library, and its
 // frames may be in any stack segment. Reads header_words + 1 words at most and one word
@@ -128,17 +136,28 @@ inline fiber_unwinder * fiber_unwind_caught( void const * caught) noexcept {
 // fiber whose record is at `record`. If unwind() started the unwinding, the fiber that
 // called it is the successor: `exit` destroys entry_copy and releases the stack on top of
 // it. This fiber is not resumed again and switches without its split-stack context. The
-// exception state it leaves behind, the forced unwind as caught exception and one uncaught
-// exception for every handler that rethrew it, is discarded.
+// exception state it leaves behind, the forced unwind as caught exception and, with
+// libstdc++, one uncaught exception for every handler that rethrew it, is discarded.
 //
 // Otherwise std::terminate() is called. The exception state is emptied first as well: the
 // terminate handler of libstdc++ takes what the handler caught for a C++ exception.
+//
+// With libc++abi the handler catches everything (BOOST_CONTEXT_FORCED_UNWIND_CATCH_ALL), also
+// a C++ exception that leaves the entry function. The program terminates for it as without
+// the handler, and the exception stays the handled one, so that a terminate handler can
+// report it.
 //
 // Not inlined: one copy for all instantiations of fiber_context_entry(). Does not return,
 // but is not declared [[noreturn]]: with the attribute Clang keeps a store in the path of
 // fiber_context_entry() on which a fiber ends normally.
 [[gnu::noinline]] inline
 void fiber_unwind_finish( fiber_state * record, transfer_t (* exit)( transfer_t) ) noexcept {
+#if defined(BOOST_CONTEXT_FORCED_UNWIND_CATCH_ALL)
+    // only a C++ exception is one that std::current_exception() returns
+    if ( std::current_exception() ) [[unlikely]] {
+        std::terminate();
+    }
+#endif
     fiber_unwinder * const u = fiber_unwind_caught( manage_exception_state::caught() );
     manage_exception_state::discard();
     if ( nullptr == u) [[unlikely]] {

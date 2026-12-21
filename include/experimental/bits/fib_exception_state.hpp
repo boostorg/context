@@ -10,13 +10,10 @@
 #include <experimental/bits/fib_config.hpp>
 
 // libstdc++ and libc++abi (also libcxxrt) keep the exception state of a thread in
-// __cxa_eh_globals; not with the Microsoft C++ ABI
-#if defined(__GLIBCPP__) || defined(__GLIBCXX__)
+// __cxa_eh_globals; not with the Microsoft C++ ABI. These are the C++ libraries for which
+// fib_config.hpp includes <cxxabi.h>.
+#if defined(BOOST_CONTEXT_HAS_CXXABI_H)
 # define BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
-#elif defined(_LIBCPP_VERSION) && ! defined(_LIBCPP_ABI_MICROSOFT) && ! defined(_MSC_VER) && defined(__has_include)
-# if __has_include(<cxxabi.h>)
-#  define BOOST_CONTEXT_MANAGE_EXCEPTION_STATE
-# endif
 #endif
 
 // the ARM EHABI runtimes also keep the exceptions whose cleanups are running
@@ -117,6 +114,14 @@ public:
     // exception object. nullptr outside of a handler.
     static void const * caught() noexcept {
         return eh_globals()->caughtExceptions;
+    }
+
+    // The handler that the running fiber executed caught an object that is not a C++
+    // exception, and it has ended: nothing is caught any more. This is what
+    // __cxa_end_catch() does for such an object: libstdc++ before it calls the cleanup
+    // function of the object, libc++abi after the call.
+    static void end_catch() noexcept {
+        eh_globals()->caughtExceptions = nullptr;
     }
 
     // Empties the exception state of the running fiber, which is not resumed again: what it

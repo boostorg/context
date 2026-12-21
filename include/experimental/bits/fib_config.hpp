@@ -85,6 +85,11 @@ static constexpr std::size_t prefetch_stride{ 4 * cacheline_length };
 #if defined(__GLIBCPP__) || defined(__GLIBCXX__)
 // GNU libstdc++ 3
 #  define BOOST_CONTEXT_HAS_CXXABI_H
+#elif defined(_LIBCPP_VERSION) && ! defined(_LIBCPP_ABI_MICROSOFT) && ! defined(_MSC_VER) && defined(__has_include)
+// libc++ on libc++abi or libcxxrt
+# if __has_include(<cxxabi.h>)
+#  define BOOST_CONTEXT_HAS_CXXABI_H
+# endif
 #endif
 
 #if defined( BOOST_CONTEXT_HAS_CXXABI_H )
@@ -92,12 +97,24 @@ static constexpr std::size_t prefetch_stride{ 4 * cacheline_length };
 #endif
 
 // unwind(): the stack of a fiber is unwound with _Unwind_ForcedUnwind(), without an
-// exception. That takes an unwinder that calls a stop function for every frame (libgcc;
-// SjLj exceptions have another entry point) and the personality routine of libstdc++, which
-// enters handlers for abi::__forced_unwind during a forced unwind. Only on ELF: libgcc calls
-// its forced unwind for Windows SEH a hack, other formats are not tested.
-#if defined(__GLIBCXX__) && defined(__ELF__) && ! defined(__USING_SJLJ_EXCEPTIONS__)
-# define BOOST_CONTEXT_FORCED_UNWIND
+// exception. That takes an unwinder that calls a stop function for every frame (libgcc, LLVM
+// libunwind; SjLj exceptions have another entry point) and a C++ runtime whose personality
+// routine enters handlers during a forced unwind:
+// - libstdc++, which has a type for such handlers, abi::__forced_unwind;
+// - libc++abi (its <cxxabi.h> defines _LIBCPPABI_VERSION), which enters only catch ( ...):
+//   BOOST_CONTEXT_FORCED_UNWIND_CATCH_ALL. Not with the ARM EHABI: there its personality
+//   routine registers a cleanup (__cxa_begin_cleanup()) before it enters a handler during a
+//   forced unwind, and the next cleanup terminates the program.
+// Only on ELF: libgcc calls its forced unwind for Windows SEH a hack, other formats are not
+// tested.
+#if defined(__ELF__) && ! defined(__USING_SJLJ_EXCEPTIONS__)
+# if defined(__GLIBCXX__)
+#  define BOOST_CONTEXT_FORCED_UNWIND
+# elif defined(_LIBCPPABI_VERSION) && \
+       ! ( defined(__arm__) && defined(__ARM_EABI__) && ! defined(__ARM_DWARF_EH__) )
+#  define BOOST_CONTEXT_FORCED_UNWIND
+#  define BOOST_CONTEXT_FORCED_UNWIND_CATCH_ALL
+# endif
 #endif
 
 #if defined(__OpenBSD__)
