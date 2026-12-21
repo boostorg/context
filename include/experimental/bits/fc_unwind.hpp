@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <utility>
 
 #include <unwind.h>
 
@@ -147,8 +148,8 @@ inline fiber_unwinder * fiber_unwind_caught( void const * caught) noexcept {
 // the handler, and the exception stays the handled one, so that a terminate handler can
 // report it.
 //
-// Not inlined: one copy for all instantiations of fiber_context_entry(). Does not return.
-[[gnu::noinline]] inline
+// Not inlined: one copy for all instantiations of fiber_context_entry().
+[[noreturn, gnu::noinline]] inline
 void fiber_unwind_finish( fiber_state * record, transfer_t (* exit)( transfer_t) ) noexcept {
 #if defined(BOOST_CONTEXT_FORCED_UNWIND_CATCH_ALL)
     // only a C++ exception is one that std::current_exception() returns
@@ -162,6 +163,7 @@ void fiber_unwind_finish( fiber_state * record, transfer_t (* exit)( transfer_t)
         std::terminate();
     }
     ontop_fcontext( u->self.fctx, record, exit);
+    std::unreachable();
 }
 
 // unwind(): suspends the running fiber and resumes the fiber with the state `state`, which
