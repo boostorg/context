@@ -24,6 +24,7 @@
 #include <experimental/bits/fib_fcontext.hpp>
 #include <experimental/bits/fib_record.hpp>
 #include <experimental/bits/fib_state.hpp>
+#include <experimental/bits/fib_unwind.hpp>
 
 namespace std {
 namespace experimental {
@@ -126,6 +127,10 @@ private:
     template< typename Fn >
     friend detail::transfer_t detail::fiber_context_ontop( detail::transfer_t);
 
+#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+    friend void unwind( fiber_context &&);
+#endif
+
     detail::fiber_state *   state_{ nullptr };
 
     // the synthesized fiber_context that represents the fiber with this state
@@ -136,11 +141,26 @@ private:
     }
 };
 
+#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+// Not part of P0876R24. Ends the explicit fiber that `f` represents without letting it go
+// on: suspends the running fiber, unwinds the stack of that fiber from the resume() or
+// resume_with() call it waits in up to its entry function (a prepared fiber has no frames
+// to unwind), destroys entry_copy and releases the stack. No exception is thrown:
+// _Unwind_ForcedUnwind() runs the destructors.
+inline void unwind( fiber_context && f) {
+    assert( f.can_resume() );
+    detail::fiber_unwind( std::exchange( f.state_, nullptr) );
+}
+#endif
+
 namespace detail {
 
 template< typename Rec >
 void fiber_context_entry( transfer_t t) noexcept {
     Rec * const rec = static_cast< Rec * >( static_cast< fiber_state * >( t.data) );
+#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+    try {
+#endif
     // back to the constructor of fiber_context: the fiber is prepared
     fiber_state * const previous = fiber_context_switch( t.fctx, nullptr, nullptr);
     // resumed for the first time: invoke( entry_copy, std::move( before) )
@@ -153,6 +173,17 @@ void fiber_context_entry( transfer_t t) noexcept {
     // again and switches without its split-stack context.
     ontop_fcontext( std::exchange( successor.state_, nullptr)->fctx,
                     static_cast< fiber_state * >( rec), & fiber_context_exit< Rec >);
+#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+    } catch ( __cxxabiv1::__forced_unwind const&) {
+        // unwind() unwound the stack of this fiber, from the switch above if the fiber was
+        // only prepared: the fiber ends. The objects of this frame, with an inlined entry
+        // function also its objects, were destroyed on the way here.
+        fiber_unwind_finish( static_cast< fiber_state * >( rec), & fiber_context_exit< Rec >);
+    } catch ( ...) {
+        // as without these handlers: the stack is unwound before the program terminates
+        std::terminate();
+    }
+#endif
     std::unreachable();
 }
 

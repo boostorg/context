@@ -112,6 +112,25 @@ public:
         return globals_;
     }
 
+    // What the handler that the running fiber executes caught, as the C++ runtime keeps it:
+    // the address at which the header of a C++ exception would begin in front of the
+    // exception object. nullptr outside of a handler.
+    static void const * caught() noexcept {
+        return eh_globals()->caughtExceptions;
+    }
+
+    // Empties the exception state of the running fiber, which is not resumed again: what it
+    // caught and rethrew while unwind() unwound its stack is not passed on to the fiber
+    // that is resumed next.
+    static void discard() noexcept {
+        __cxa_eh_globals * const globals = eh_globals();
+        globals->caughtExceptions = nullptr;
+        globals->uncaughtExceptions = 0;
+#if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
+        globals->propagatingExceptions = nullptr;
+#endif
+    }
+
 private:
     __cxa_eh_globals *  globals_;
     __cxa_eh_globals    exception_state_;

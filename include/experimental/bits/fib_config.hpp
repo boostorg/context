@@ -91,6 +91,15 @@ static constexpr std::size_t prefetch_stride{ 4 * cacheline_length };
 # include <cxxabi.h>
 #endif
 
+// unwind(): the stack of a fiber is unwound with _Unwind_ForcedUnwind(), without an
+// exception. That takes an unwinder that calls a stop function for every frame (libgcc;
+// SjLj exceptions have another entry point) and the personality routine of libstdc++, which
+// enters handlers for abi::__forced_unwind during a forced unwind. Only on ELF: libgcc calls
+// its forced unwind for Windows SEH a hack, other formats are not tested.
+#if defined(__GLIBCXX__) && defined(__ELF__) && ! defined(__USING_SJLJ_EXCEPTIONS__)
+# define BOOST_CONTEXT_FORCED_UNWIND
+#endif
+
 #if defined(__OpenBSD__)
 // stacks need mmap(2) with MAP_STACK
 # define BOOST_CONTEXT_USE_MAP_STACK
