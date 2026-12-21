@@ -43,7 +43,9 @@ prepared or suspended fiber, and none represents the running fiber.
   undefined behaviour.
 * `std::terminate()` is called if a non-empty `fiber_context` is destroyed or
   assigned to, and if an entry function returns an empty `fiber_context` or exits
-  with an exception. A fiber has to run to its end; it cannot be cancelled.
+  with an exception. A fiber has to run to its end, or it is unwound with
+  `unwind()`, an addition of this library (see
+  [link fiber_context.features.unwinding_a_fiber Unwinding a fiber]).
 * Each fiber has its own exception state: `std::uncaught_exceptions()` and the
   currently handled exception are those of the running fiber (see
   [link fiber_context.features Behaviour and configuration]).

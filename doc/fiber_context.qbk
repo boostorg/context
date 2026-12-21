@@ -44,10 +44,14 @@
         friend void swap( fiber_context & lhs, fiber_context & rhs) noexcept;
     };
 
+    // not part of P0876R24; declared if BOOST_CONTEXT_FORCED_UNWIND is defined
+    void unwind( fiber_context && f);
+
     }
 
 These are exactly the members of `[fiber.context.class]` in P0876R24; the class
-cannot be copied, and an object holds one pointer. An ['entry function] is an
+cannot be copied, and an object holds one pointer. The function `unwind()` is an
+addition of this library. An ['entry function] is an
 object of a type `F` for which `decay_t<F>` is constructible from `F` and
 invocable with `fiber_context &&`, and the call returns a `fiber_context`
 (`invoke_result_t<decay_t<F>, fiber_context &&> &&` denotes
@@ -202,6 +206,27 @@ of the fiber.]]
 
 [variablelist
 [[Effects:] [Exchanges the fibers that the two objects represent.]]
+]
+
+[heading unwind()]
+
+    void unwind( fiber_context && f);
+
+[variablelist
+[[Preconditions:] [`f.can_resume()` is `true` (checked with `assert`), and `f`
+represents an explicit fiber.]]
+[[Effects:] [Makes `f` empty, suspends the running fiber and ends the fiber that
+`f` represented without letting it go on: the objects on its stack are
+destroyed, from the `resume()` or `resume_with()` call it waits in up to its
+entry function; then the copy of the entry function is destroyed and the stack
+is released, as when a fiber ends. A prepared fiber has no such objects, and its
+entry function is not called. Then the calling fiber goes on.]]
+[[Throws:] [Nothing; no exception is thrown in the fiber that is unwound
+either.]]
+[[Remarks:] [Not part of P0876R24. Declared only if the header defines
+`BOOST_CONTEXT_FORCED_UNWIND`: with GCC or Clang and libstdc++ on ELF targets.
+`std::terminate()` is called where the stack cannot be unwound; see
+[link fiber_context.features.unwinding_a_fiber Unwinding a fiber].]]
 ]
 
 [heading Example: running a function on top of a fiber]

@@ -61,4 +61,86 @@ away: it is prepared. When a fiber ends, it resumes its successor with a functio
 that runs on top of the successor, destroys the copy of the entry function and
 releases the stack, because a fiber cannot release the stack it runs on.
 
+[heading Unwinding]
+
+`unwind()` resumes the fiber like `resume_with()`, with a function that calls
+`_Unwind_ForcedUnwind()` on top of it: the unwinder runs the cleanups of the
+frames of the fiber, as for an exception, but in one pass and under the control
+of a stop function instead of a search for a handler. The exception object of
+the forced unwind is in the frame of `unwind()`, not on the stack that is
+unwound.
+
+The first function of a fiber, which calls the entry function, catches
+`abi::__forced_unwind`: the personality routine of libstdc++ offers this type to
+the handlers during a forced unwind. There the fiber ends as if its entry
+function had returned the `fiber_context` of the fiber that called `unwind()`.
+That fiber is found through the exception object. For a handler that caught an
+object that is not a C++ exception, libstdc++ keeps in the exception state of
+the fiber the address at which the header of a C++ exception would begin in
+front of that object. `unwind()` puts zeros there and the address of its own
+data behind the object: the handler finds the object behind the zeros and tells
+it from a forced unwind of other origin. The library keeps nothing per thread or
+per shared library for this, so code of one shared library can unwind a fiber
+that code of another one created, and the frames of the fiber can be in any
+stack segment.
+The zeros have a second use: if the program terminates while a fiber is unwound,
+the terminate handler of libstdc++, which asks for the type of the caught
+exception, finds none.
+
+libstdc++ lets a handler that caught a forced unwind end it: `__cxa_end_catch()`
+then calls the cleanup function of the exception object. For `unwind()` this
+function starts the forced unwind again, so the unwinding continues with the
+function that contains the handler. In a function that is `noexcept` the call of
+`__cxa_end_catch()` must not throw, which terminates the program.
+
+On a segmented stack the stop function is compiled without the split-stack
+prologue (`no_split_stack`): while the unwinder passes from a stack segment to
+the previous one, the stack pointer is still in the newer segment, but libgcc
+already compares it with the limit of the older one.
+
+The unwinder itself has no split-stack prologue either. Like all such code it
+runs in the space that libgcc keeps free below the lowest frame of a stack
+segment: 3584 bytes on x86_64 and x32, 1024 on i386 and 4096 on s390x and
+ppc64. A function whose frame is smaller than 256 bytes on x86, or at most 1024
+bytes on s390x, only checks that its frame begins above the limit of the
+segment, so the frame can take that much of this space. The unwinder of libgcc
+14 used at most, in bytes below the frame that calls it (measured under
+qemu-user):
+
+[table Stack used by the unwinder of libgcc 14
+    [[Target] [Space kept free] [`unwind()` where it starts] [`unwind()` in a cleanup or handler] [An exception]]
+    [[x86_64] [3329 to 3584] [3016] [1704] [3288]]
+    [[x32] [3329 to 3584] [2936] [1688] [3160]]
+    [[i386] [769 to 1024] [1388] [944] [1548]]
+    [[s390x] [3072 to 4096] [3400] [2432] [3816]]
+    [[ppc64le] [4096] [6080] [5264] [9056]]
+    [[ppc64] [4096] [6368] [5440] [9008]]
+]
+
+Where an unwinding starts, the first one of a process needs up to 1664 bytes
+more than later ones. An exception needs the most on x86_64, x32 and i386 when
+it is the first one thrown in a process, and on s390x and ppc64 when it is
+rethrown.
+`unwind()` starts below a frame of the library of at most 160 bytes. So the
+space is enough on x86_64 and x32; an exception can overflow a stack segment on
+i386, s390x and ppc64, and `unwind()` on i386 and ppc64, if the unwinding
+starts, or runs a cleanup or a handler, in the lowest frame of the segment.
+
+With the environment variable `SPLIT_STACK_GUARD` set, libgcc puts a guard page
+below every stack segment, so that such an overflow faults instead of
+overwriting memory: recursions with cleanups in frames of 16 to 4112 bytes fault
+in this way on i386, s390x (exceptions only) and ppc64, and not on x86_64 and
+x32.
+
+P0876 gave up unwinding by an exception (`std::unwind_exception`, removed in
+P0876R6): the exception had to hold a `fiber_context`, which cannot be copied, it
+could be caught and discarded, and it could be stored in a `std::exception_ptr`
+and rethrown elsewhere. A forced unwind has no object to hold, store or discard.
+
+P0876R6 still unwound a fiber implicitly, by an exception that is not a C++
+exception. P0876R7 removed that as well: SG1 wants such unwinding to be a
+facility of its own and left ending a fiber to its user. `unwind()` is this kind
+of unwinding as an explicit function: nothing is unwound implicitly, and
+destroying a non-empty `fiber_context` still calls `std::terminate()`.
+
 [endsect]
