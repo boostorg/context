@@ -122,7 +122,7 @@ public:
 
 private:
     template< typename Rec >
-    friend void detail::fiber_context_entry( detail::transfer_t) noexcept;
+    friend void detail::fiber_context_run( Rec *, detail::fiber_state *);
 
     template< typename Fn >
     friend detail::transfer_t detail::fiber_context_ontop( detail::transfer_t);
@@ -155,15 +155,26 @@ inline void unwind( fiber_context && f) {
 
 namespace detail {
 
+// A fiber is resumed for the first time: invoke( entry_copy, std::move( before) ), where
+// `previous` is the state of the fiber that `before` represents. Does not return: when the
+// entry function returns, the fiber ends with the switch to its successor.
+//
+// Never inlined into fiber_context_entry(), whose frame is the only one that one thread
+// enters (the constructor of fiber_context switches to the fiber once) and another thread
+// may continue (a prepared fiber is resumed first by any thread). The compiler takes the
+// address of a thread_local object, the thread pointer and the result of a function
+// declared const (__errno_location(), pthread_self() ) for constants of a function and may
+// compute them ahead of a switch. GCC 16 on x86_64 places the call that returns the address
+// of a thread_local object (__tls_get_addr() ) once per function, where the registers are
+// free: inlined, an entry function used the thread_local objects of the thread that
+// constructed the fiber. Here all of that is computed after the first resume, in the owning
+// thread.
+//
+// The fiber also ends in this function. With the last switch in fiber_context_entry(),
+// behind a return from here, a generator that delivers two values took about 10 % longer
+// with GCC 16 (memory-ordering machine clears on a Broadwell Xeon).
 template< typename Rec >
-void fiber_context_entry( transfer_t t) noexcept {
-    Rec * const rec = static_cast< Rec * >( static_cast< fiber_state * >( t.data) );
-#if defined(BOOST_CONTEXT_FORCED_UNWIND)
-    try {
-#endif
-    // back to the constructor of fiber_context: the fiber is prepared
-    fiber_state * const previous = fiber_context_switch( t.fctx, nullptr, nullptr);
-    // resumed for the first time: invoke( entry_copy, std::move( before) )
+[[gnu::noinline]] void fiber_context_run( Rec * rec, fiber_state * previous) {
     fiber_context successor = std::invoke( rec->entry, fiber_context::synthesize( previous) );
     if ( successor.empty() ) [[unlikely]] {
         std::terminate();
@@ -173,20 +184,35 @@ void fiber_context_entry( transfer_t t) noexcept {
     // again and switches without its split-stack context.
     ontop_fcontext( std::exchange( successor.state_, nullptr)->fctx,
                     static_cast< fiber_state * >( rec), & fiber_context_exit< Rec >);
+    std::unreachable();
+}
+
+// The first function of an explicit fiber. Nothing in it may depend on the thread that
+// executes it, see fiber_context_run().
+template< typename Rec >
+void fiber_context_entry( transfer_t t) noexcept {
+    Rec * const rec = static_cast< Rec * >( static_cast< fiber_state * >( t.data) );
+#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+    try {
+#endif
+    // back to the constructor of fiber_context: the fiber is prepared
+    fiber_state * const previous = fiber_context_switch( t.fctx, nullptr, nullptr);
+    // resumed for the first time, by any thread
+    fiber_context_run( rec, previous);
 #if defined(BOOST_CONTEXT_FORCED_UNWIND_CATCH_ALL)
     } catch ( ...) {
         // libc++abi has no type for a handler of a forced unwind, so this handler catches
         // everything. If unwind() unwound the stack of this fiber, from the switch above if
-        // the fiber was only prepared, the fiber ends: the objects of this frame, with an
-        // inlined entry function also its objects, were destroyed on the way here. For
-        // everything else the program terminates, as without the handler.
+        // the fiber was only prepared, the fiber ends: the objects of the entry function and
+        // of fiber_context_run() were destroyed on the way here. For everything else the
+        // program terminates, as without the handler.
         fiber_unwind_finish( static_cast< fiber_state * >( rec), & fiber_context_exit< Rec >);
     }
 #elif defined(BOOST_CONTEXT_FORCED_UNWIND)
     } catch ( __cxxabiv1::__forced_unwind const&) {
         // unwind() unwound the stack of this fiber, from the switch above if the fiber was
-        // only prepared: the fiber ends. The objects of this frame, with an inlined entry
-        // function also its objects, were destroyed on the way here.
+        // only prepared: the fiber ends. The objects of the entry function and of
+        // fiber_context_run() were destroyed on the way here.
         fiber_unwind_finish( static_cast< fiber_state * >( rec), & fiber_context_exit< Rec >);
     } catch ( ...) {
         // as without these handlers: the stack is unwound before the program terminates

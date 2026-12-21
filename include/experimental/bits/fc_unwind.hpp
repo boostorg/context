@@ -147,9 +147,7 @@ inline fiber_unwinder * fiber_unwind_caught( void const * caught) noexcept {
 // the handler, and the exception stays the handled one, so that a terminate handler can
 // report it.
 //
-// Not inlined: one copy for all instantiations of fiber_context_entry(). Does not return,
-// but is not declared [[noreturn]]: with the attribute Clang keeps a store in the path of
-// fiber_context_entry() on which a fiber ends normally.
+// Not inlined: one copy for all instantiations of fiber_context_entry(). Does not return.
 [[gnu::noinline]] inline
 void fiber_unwind_finish( fiber_state * record, transfer_t (* exit)( transfer_t) ) noexcept {
 #if defined(BOOST_CONTEXT_FORCED_UNWIND_CATCH_ALL)

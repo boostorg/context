@@ -64,6 +64,11 @@ transfer_t fiber_context_exit( transfer_t t) noexcept {
 template< typename Rec >
 void fiber_context_entry( transfer_t t) noexcept;
 
+// runs a fiber that is resumed for the first time, from its entry function to its end;
+// defined in <experimental/fiber_context>
+template< typename Rec >
+void fiber_context_run( Rec * rec, fiber_state * previous);
+
 // called by the fiber that resume_with( Fn && fn) resumes; defined in
 // <experimental/fiber_context>
 template< typename Fn >
