@@ -22,7 +22,7 @@ project boost/context/performance
       # compiled as C++23 (-std=c++23); clang-win passes the option to clang-cl as
       # /clang:-std=c++23
       <cxxstd>23
-      <toolset>clang-win:<cxxflags>/clang:-std=c++23
+      <toolset>clang-win:<cxxflags>/clang\:-std=c++23
       <link>static
       <optimization>speed
       <threading>multi

@@ -21,7 +21,7 @@ project
       # the library is compiled as C++23 (-std=c++23: GCC 11, Clang 17); clang-win
       # passes the option to clang-cl as /clang:-std=c++23
       <cxxstd>23
-      <toolset>clang-win:<cxxflags>/clang:-std=c++23
+      <toolset>clang-win:<cxxflags>/clang\:-std=c++23
       # b2 passes -m32 -march=i686 for address-model=32, the x32 targets need -mx32
       <abi>x32,<toolset>gcc:<cxxflags>-mx32
       <abi>x32,<toolset>gcc:<cxxflags>-march=x86-64
