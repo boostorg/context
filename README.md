@@ -45,7 +45,7 @@ Features
   without an exception (`_Unwind_ForcedUnwind()`; GCC and Clang with libstdc++ or libc++abi on
   ELF).
 * The context switch is GNU inline assembly at every place a fiber is resumed: the compiler saves
-  only the registers that are live there. A generator delivers a value in about 18 to 21 ns on an
+  only the registers that are live there. A generator delivers a value in about 18 to 19 ns on an
   Intel Xeon E5-2620 v4 (`performance/fibonacci.cpp`).
 * Every fiber has its own exception state (libstdc++, libc++abi) and, on x86, ppc32 and s390x,
   its own floating-point control settings.

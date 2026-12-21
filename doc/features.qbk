@@ -40,6 +40,31 @@ is identified by the address of its exception globals in the C++ runtime
 a C++ runtime of their own see different identities for the same thread, and
 `can_resume()` returns `false` across them.
 
+[heading Thread-local storage]
+
+The owning thread of a fiber never changes because of `thread_local` objects. A
+compiler takes the address of such an object for a constant of the function
+that uses it: it computes the address once, keeps it in a register or on the
+stack and uses it again behind a `resume()`. In the same way it reuses the
+result of functions that are declared `const`, such as the ones behind `errno`
+and `pthread_self()` in glibc. A fiber that went on in another thread would use
+the `thread_local` objects and the `errno` of the thread it left. GCC has no
+option and no attribute that turns this off
+([@https://gcc.gnu.org/bugzilla/show_bug.cgi?id=26461 GCC bug 26461]), so:
+
+* Only the owning thread resumes a fiber. A release build does not check this
+  (`assert`), and the program may seem to work until a function uses a
+  `thread_local` object on both sides of a `resume()`.
+* A prepared fiber may be resumed first by any thread: its entry function, and
+  a function passed to `resume_with()`, use the `thread_local` objects of that
+  thread. What the entry function captured when the fiber was constructed, such
+  as a pointer or a reference to a `thread_local` object, still refers to the
+  thread that constructed the fiber.
+* A fiber has to end, or be unwound, before its owning thread ends. A thread is
+  identified by an address that a thread started later can get again: for such
+  a thread `can_resume()` returns `true`, but the `thread_local` objects that
+  the fiber used were destroyed with its owning thread.
+
 [heading Exceptions]
 
 With libstdc++ and libc++abi (also libcxxrt) every fiber has its own exception

@@ -61,6 +61,15 @@ away: it is prepared. When a fiber ends, it resumes its successor with a functio
 that runs on top of the successor, destroys the copy of the entry function and
 releases the stack, because a fiber cannot release the stack it runs on.
 
+A prepared fiber waits in its first function, which the thread that constructed
+the fiber entered and the thread that resumes it first continues. It is the only
+frame that changes its thread, so nothing in it may depend on the thread: the
+entry function is called by a function that is never inlined into it. Otherwise
+the compiler could compute the address of a `thread_local` object that the entry
+function uses before the fiber is prepared, in the thread that constructs it.
+GCC 16 does so on x86_64 in position-independent code, where the address comes
+from a call of `__tls_get_addr()` that it places once per function.
+
 [heading Unwinding]
 
 `unwind()` resumes the fiber like `resume_with()`, with a function that calls
