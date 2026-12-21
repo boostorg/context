@@ -157,6 +157,16 @@ test-suite minimal :
     $(only-when-segmented-stack-is-available)
     : test_fiber_context_overflow_segmented ]
 
+# A prepared fiber that another thread resumes first uses the thread_local objects of that
+# thread. In position-independent code their addresses come from a call, which the compiler
+# may place ahead of a switch.
+[ run test_fiber_context_tls.cpp :
+    : :
+    <target-os>linux:<cxxflags>-fPIC
+    $(only-when-fcontext-is-supported)
+    $(thread-requires)
+    : test_fiber_context_tls ]
+
 [ compile test_fiber_context_compile_fail.cpp
     : $(only-when-fcontext-is-supported)
     : test_fiber_context_compile_pass ]

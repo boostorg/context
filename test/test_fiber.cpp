@@ -625,9 +625,9 @@ struct segmented_frame {
     }
 };
 
-// Every frame keeps 4 kB on the stack, so on a segmented stack that starts with 16 kB
-// the recursion continues on further segments. The sum is wrong if a frame was
-// overwritten.
+// Every frame keeps 4 kB on the stack, so a recursion of 64 frames or more does not fit
+// into the first segment of a fiber's segmented stack (128 kB) and continues on further
+// segments. The sum is wrong if a frame was overwritten.
 [[gnu::noinline]] int segmented_recursion( int n, std::function< void() > const& bottom) {
     segmented_frame frame;
     char buf[ 4 * 1024];
@@ -707,22 +707,30 @@ void test_segmented_stack_resume_with() {
     CHECK( split_stack::get() == main_state);
 }
 
-// an exception crosses segments
+// an exception crosses segments: 64 frames of 4 kB do not fit into the first segment
+// (128 kB). Only on x86_64 and x32: on i386, s390x and ppc64 the unwinder can need more
+// stack than libgcc keeps free below the lowest frame of a segment (doc/rationale.qbk), so
+// the frames stay in the first segment there.
 void test_segmented_stack_exception() {
+#if defined(__x86_64__)
+    int const depth = 64;
+#else
+    int const depth = 16;
+#endif
     split_stack const main_state = split_stack::get();
     segmented_frames = 0;
     bool caught = false;
     ctx::fiber_context{
         [&caught]( ctx::fiber_context && m) {
             try {
-                segmented_recursion( 64, []{ throw std::runtime_error( "bottom"); });
+                segmented_recursion( depth, []{ throw std::runtime_error( "bottom"); });
             } catch ( std::runtime_error const&) {
                 caught = true;
             }
             return std::move( m);
         }}.resume();
     CHECK( caught);
-    CHECK_EQUAL( segmented_frames, 65);
+    CHECK_EQUAL( segmented_frames, depth + 1);
     CHECK( split_stack::get() == main_state);
 }
 
