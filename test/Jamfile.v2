@@ -47,6 +47,14 @@ local only-when-fcontext-is-supported =
     [ check-target-builds is_fcontext_supported "fcontext_t (GNU inline assembly)" : : <build>no ]
   ;
 
+# unwind() needs the forced unwind of libgcc and the personality routine of libstdc++
+obj is_forced_unwind_supported : is_forced_unwind_supported.cpp ;
+explicit is_forced_unwind_supported ;
+
+local only-when-forced-unwind-is-supported =
+    [ check-target-builds is_forced_unwind_supported "forced unwinding" : : <build>no ]
+  ;
+
 # <cxxstd>23 provides every language feature the tests use; test_fiber_context and
 # test_fiber start a std::thread, which not every C++ library provides
 local thread-requires = [ requires cxx11_hdr_thread ] ;
@@ -73,6 +81,20 @@ for local kind in destroy assign self empty throw
           : $(kind)
           :
           : $(only-when-fcontext-is-supported)
+          : test_fiber_context_terminate_$(kind) ] ;
+}
+
+# std::terminate while unwind() unwinds a fiber: a handler that catches the unwinding ends
+# in a noexcept function or with another exception, a catch ( ...) below a handler the fiber
+# waits in, the fiber of main(), and a forced unwind that unwind() did not start
+for local kind in unwind_noexcept unwind_throw unwind_stacked unwind_implicit unwind_foreign
+{
+    fiber-context-terminate-tests +=
+        [ run test_fiber_context_terminate.cpp
+          : $(kind)
+          :
+          : $(only-when-fcontext-is-supported)
+            $(only-when-forced-unwind-is-supported)
           : test_fiber_context_terminate_$(kind) ] ;
 }
 
@@ -108,7 +130,8 @@ test-suite minimal :
     $(thread-requires)
     : test_fiber_context_space ]
 
-# segmented stacks: the constructors, the release of the stack and the exception paths
+# segmented stacks: the constructors, the release of the stack, the exception paths and
+# unwind() through the stack segments
 [ run test_fiber_context.cpp :
     : :
     $(only-when-fcontext-is-supported)

@@ -68,6 +68,16 @@ static_assert( noexcept( std::declval< ctx::fiber_context & >().swap( std::declv
 // the state is one pointer
 static_assert( sizeof( ctx::fiber_context) == sizeof( void *) );
 
+#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+// unwind( fiber_context &&): not a member, takes an rvalue only and returns nothing
+template< typename T >
+concept unwindable = requires ( T && t) { ctx::unwind( std::forward< T >( t) ); };
+
+static_assert( unwindable< ctx::fiber_context >);
+static_assert( ! unwindable< ctx::fiber_context & >);
+static_assert( std::is_void_v< decltype( ctx::unwind( std::declval< ctx::fiber_context >() ) ) >);
+#endif
+
 std::string trace;
 
 ctx::fiber_context topfunc( ctx::fiber_context && caller) {
@@ -629,6 +639,413 @@ void test_default_stack_release() {
 }
 #endif
 
+#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+// logs the destruction of an object in a frame of a fiber that is unwound
+struct unwound {
+    std::string &   log;
+    char const *    name;
+
+    ~unwound() {
+        log += '~';
+        log += name;
+        log += ' ';
+    }
+};
+
+// the exception state that the first destructor sees while unwind() unwinds a fiber
+struct unwind_state {
+    int     uncaught{ -1 };
+    bool    current{ true };
+};
+
+// logs like unwound and records the exception state
+struct unwound_first {
+    std::string &   log;
+    unwind_state &  state;
+
+    ~unwound_first() {
+        state.uncaught = std::uncaught_exceptions();
+        state.current = static_cast< bool >( std::current_exception() );
+        log += "~c ";
+    }
+};
+
+// suspends the fiber
+[[gnu::noinline]] void forced_c( ctx::fiber_context & caller, std::string & log, unwind_state & state) {
+    unwound_first const c{ log, state };
+    caller = std::move( caller).resume();
+    log += "c ";
+}
+
+// a handler that rethrows what it catches
+[[gnu::noinline]] void forced_b( ctx::fiber_context & caller, std::string & log, unwind_state & state) {
+    unwound const b{ log, "b" };
+    try {
+        forced_c( caller, log, state);
+    } catch ( ...) {
+        log += "rethrow ";
+        throw;
+    }
+    log += "b ";
+}
+
+// a handler for a type
+[[gnu::noinline]] void forced_a( ctx::fiber_context & caller, std::string & log, unwind_state & state) {
+    unwound const a{ log, "a" };
+    try {
+        forced_b( caller, log, state);
+    } catch ( std::exception const&) {
+        log += "exception ";
+    }
+    log += "a ";
+}
+
+// an entry function that counts the destructions of its copies
+struct counted_entry {
+    int *           destroyed;
+    std::string *   log;
+    unwind_state *  state;
+
+    ~counted_entry() {
+        ++ * destroyed;
+    }
+
+    ctx::fiber_context operator()( ctx::fiber_context && caller) {
+        unwound const e{ * log, "e" };
+        forced_a( caller, * log, * state);
+        * log += "e ";
+        return std::move( caller);
+    }
+};
+
+// C18: unwind() ends a suspended fiber. It destroys the objects in the frames of the fiber,
+// innermost first, without an exception: no handler for a type is entered, catch ( ...) is
+// and may rethrow, and the innermost destructor sees neither an uncaught exception nor a
+// current one. Then entry_copy is destroyed and the stack released: a stack passed to the
+// constructor is handed to its deleter, the default stack (fixed-size or segmented) is freed.
+void test_forced_unwind() {
+    {
+        std::size_t const size = 64 * 1024;
+        std::span< std::byte > const stack{ static_cast< std::byte * >( std::malloc( size) ), size };
+        int destroyed = 0;
+        int calls = 0;
+        int destroyed_before_release = -1;
+        std::string log;
+        unwind_state state;
+        ctx::fiber_context f{
+            counted_entry{ & destroyed, & log, & state },
+            stack,
+            [&]( std::span< std::byte > s) noexcept {
+                ++calls;
+                destroyed_before_release = destroyed;
+                std::free( s.data() );
+            }};
+        f = std::move( f).resume();
+        CHECK( ! f.empty() );
+        CHECK( log.empty() );
+        // the temporary entry function
+        CHECK_EQUAL( 1, destroyed);
+        ctx::unwind( std::move( f) );
+        CHECK( f.empty() );
+        CHECK_EQUAL( log, std::string{ "~c rethrow ~b ~a ~e " });
+        CHECK_EQUAL( 0, state.uncaught);
+        CHECK( ! state.current);
+        CHECK_EQUAL( 2, destroyed);
+        CHECK_EQUAL( 2, destroyed_before_release);
+        CHECK_EQUAL( 1, calls);
+        CHECK_EQUAL( 0, std::uncaught_exceptions() );
+        CHECK( ! std::current_exception() );
+    }
+    {
+        int destroyed = 0;
+        std::string log;
+        unwind_state state;
+        ctx::fiber_context f{ counted_entry{ & destroyed, & log, & state } };
+        f = std::move( f).resume();
+        CHECK( ! f.empty() );
+        CHECK_EQUAL( 1, destroyed);
+        ctx::unwind( std::move( f) );
+        CHECK( f.empty() );
+        CHECK_EQUAL( log, std::string{ "~c rethrow ~b ~a ~e " });
+        CHECK_EQUAL( 0, state.uncaught);
+        CHECK( ! state.current);
+        CHECK_EQUAL( 2, destroyed);
+        CHECK_EQUAL( 0, std::uncaught_exceptions() );
+    }
+}
+
+// C19: unwind() ends a prepared fiber: the entry function is not called, entry_copy is
+// destroyed and the stack released
+void test_forced_unwind_prepared() {
+    std::size_t const size = 64 * 1024;
+    std::span< std::byte > const stack{ static_cast< std::byte * >( std::malloc( size) ), size };
+    int destroyed = 0;
+    int calls = 0;
+    std::string log;
+    unwind_state state;
+    ctx::fiber_context f{
+        counted_entry{ & destroyed, & log, & state },
+        stack,
+        [&calls]( std::span< std::byte > s) noexcept {
+            ++calls;
+            std::free( s.data() );
+        }};
+    CHECK_EQUAL( 1, destroyed);
+    ctx::unwind( std::move( f) );
+    CHECK( f.empty() );
+    CHECK_EQUAL( 2, destroyed);
+    CHECK_EQUAL( 1, calls);
+
+    ctx::fiber_context g{ counted_entry{ & destroyed, & log, & state } };
+    CHECK_EQUAL( 3, destroyed);
+    ctx::unwind( std::move( g) );
+    CHECK( g.empty() );
+    CHECK_EQUAL( 4, destroyed);
+    CHECK( log.empty() );
+}
+
+[[gnu::noinline]] void swallow_inner( ctx::fiber_context & caller, std::string & log) {
+    unwound const i{ log, "i" };
+    caller = std::move( caller).resume();
+    log += "i ";
+}
+
+// a handler that ends without rethrowing; it has no exception that it could store
+[[gnu::noinline]] void swallow_first( ctx::fiber_context & caller, std::string & log) {
+    unwound const s{ log, "s" };
+    try {
+        swallow_inner( caller, log);
+    } catch ( ...) {
+        log += std::current_exception() ? "exception " : "caught ";
+    }
+    log += "s ";
+}
+
+// a handler that is left with return
+[[gnu::noinline]] int swallow_second( ctx::fiber_context & caller, std::string & log) {
+    unwound const t{ log, "t" };
+    try {
+        swallow_first( caller, log);
+    } catch ( ...) {
+        log += "caught ";
+        return 1;
+    }
+    log += "t ";
+    return 0;
+}
+
+// C20: a handler that catches the unwinding and ends without rethrowing it does not let the
+// fiber go on: the unwinding continues behind the handler, the code after it is not executed.
+// std::current_exception() is empty in the handler.
+void test_forced_unwind_swallow() {
+    std::string log;
+    ctx::fiber_context f{ [&log]( ctx::fiber_context && caller) {
+        unwound const e{ log, "e" };
+        if ( 0 != swallow_second( caller, log) ) {
+            log += "returned ";
+        }
+        log += "e ";
+        return std::move( caller);
+    }};
+    f = std::move( f).resume();
+    CHECK( log.empty() );
+    ctx::unwind( std::move( f) );
+    CHECK( f.empty() );
+    CHECK_EQUAL( log, std::string{ "~i caught ~s caught ~t ~e " });
+    CHECK_EQUAL( 0, std::uncaught_exceptions() );
+}
+
+char * volatile unwind_sink = nullptr;
+
+// checks that the frames of a fiber are unwound innermost first, and counts them
+struct deep_frame {
+    int &   count;
+    bool &  ordered;
+    int     n;
+
+    ~deep_frame() {
+        ordered = ordered && n == count;
+        ++count;
+    }
+};
+
+// Frame n calls frame n - 1, frame 0 suspends the fiber. Every frame keeps 4 KiB on the
+// stack. Every 16th frame catches the unwinding and ends the handler, the frames halfway in
+// between rethrow it.
+[[gnu::noinline]] int deep_frames( int n, ctx::fiber_context & caller, int & count, bool & ordered, int & handlers) {
+    char buf[ 4 * 1024];
+    std::memset( buf, n, sizeof( buf) );
+    unwind_sink = buf;
+    deep_frame const frame{ count, ordered, n };
+    if ( 0 == n) {
+        caller = std::move( caller).resume();
+        return buf[ 0];
+    }
+    if ( 0 == n % 16) {
+        try {
+            return deep_frames( n - 1, caller, count, ordered, handlers) + buf[ 0];
+        } catch ( ...) {
+            ++handlers;
+        }
+        return -1;
+    }
+    if ( 8 == n % 16) {
+        try {
+            return deep_frames( n - 1, caller, count, ordered, handlers) + buf[ 0];
+        } catch ( ...) {
+            ++handlers;
+            throw;
+        }
+    }
+    return deep_frames( n - 1, caller, count, ordered, handlers) + buf[ 0];
+}
+
+// C21: unwind() on a deep stack. With BOOST_USE_SEGMENTED_STACKS the frames are in many
+// stack segments (256 KiB, the first segment has 128 KiB): the unwinding passes from segment
+// to segment, also where a handler rethrows it or ends. Only on x86_64, x32 and s390x: on i386
+// and ppc64 the unwinder can need more stack than libgcc keeps free below the lowest frame of
+// a segment (doc/rationale.qbk), so the frames stay in the first segment there. The stack is
+// released with all its segments: the address space does not grow with the number of fibers
+// that were unwound (512 fixed-size stacks that are not released take 64 MiB).
+void test_forced_unwind_deep() {
+    auto const run = [] {
+#if defined(BOOST_USE_SEGMENTED_STACKS) && ( defined(__x86_64__) || defined(__s390x__) )
+        int const depth = 64;
+#else
+        int const depth = 16;
+#endif
+        int count = 0;
+        bool ordered = true;
+        int handlers = 0;
+        ctx::fiber_context f{ [&]( ctx::fiber_context && caller) {
+            deep_frames( depth, caller, count, ordered, handlers);
+            return std::move( caller);
+        }};
+        f = std::move( f).resume();
+        CHECK( ! f.empty() );
+        CHECK_EQUAL( 0, count);
+        ctx::unwind( std::move( f) );
+        CHECK( f.empty() );
+        CHECK_EQUAL( depth + 1, count);
+        CHECK( ordered);
+        CHECK_EQUAL( depth / 8, handlers);
+    };
+    run();
+#if defined(__linux__)
+    std::size_t const before = address_space();
+    CHECK( 0 != before);
+    for ( int i = 0; i < 512; ++i) {
+        run();
+    }
+    CHECK( address_space() < before + 32 * 1024 * 1024);
+#endif
+}
+
+// unwinds the fiber it holds when it is destroyed
+struct unwinding_owner {
+    ctx::fiber_context  f;
+    std::string &       log;
+
+    ~unwinding_owner() {
+        log += "~owner( ";
+        ctx::unwind( std::move( f) );
+        log += ") ";
+    }
+};
+
+// C22: a destructor that runs while a fiber is unwound unwinds another fiber
+void test_forced_unwind_nested() {
+    std::string log;
+    ctx::fiber_context outer{ [&log]( ctx::fiber_context && caller) {
+        ctx::fiber_context inner{ [&log]( ctx::fiber_context && c) {
+            unwound const i{ log, "inner" };
+            c = std::move( c).resume();
+            return std::move( c);
+        }};
+        inner = std::move( inner).resume();
+        unwinding_owner const owner{ std::move( inner), log };
+        unwound const o{ log, "outer" };
+        caller = std::move( caller).resume();
+        return std::move( caller);
+    }};
+    outer = std::move( outer).resume();
+    CHECK( log.empty() );
+    ctx::unwind( std::move( outer) );
+    CHECK( outer.empty() );
+    CHECK_EQUAL( log, std::string{ "~outer ~owner( ~inner ) " });
+    CHECK_EQUAL( 0, std::uncaught_exceptions() );
+}
+
+// an exception that logs its destruction
+struct handled {
+    std::string *   log;
+    char const *    name;
+
+    handled( std::string * log_, char const * name_) :
+        log( log_), name( name_) {
+    }
+
+    handled( handled const&) = default;
+
+    ~handled() {
+        * log += '~';
+        * log += name;
+        * log += ' ';
+    }
+};
+
+// C23: a fiber that waits in a handler is unwound: the exception it handles is destroyed.
+// The fiber that unwinds it keeps its own exception state.
+void test_forced_unwind_handler() {
+    std::string log;
+    ctx::fiber_context f{ [&log]( ctx::fiber_context && caller) {
+        try {
+            throw handled{ & log, "fiber" };
+        } catch ( handled const&) {
+            caller = std::move( caller).resume();
+            log += "resumed ";
+        }
+        return std::move( caller);
+    }};
+    f = std::move( f).resume();
+    try {
+        throw handled{ & log, "main" };
+    } catch ( handled const& ex) {
+        ctx::unwind( std::move( f) );
+        CHECK( f.empty() );
+        CHECK( static_cast< bool >( std::current_exception() ) );
+        CHECK_EQUAL( std::string{ ex.name }, std::string{ "main" });
+        log += "unwound ";
+    }
+    CHECK_EQUAL( log, std::string{ "~fiber unwound ~main " });
+    CHECK_EQUAL( 0, std::uncaught_exceptions() );
+    CHECK( ! std::current_exception() );
+}
+
+// C24: a fiber is unwound by another thread than the one that constructed it: by the thread
+// that resumed it first, or before it was resumed
+void test_forced_unwind_thread() {
+    std::string log;
+    ctx::fiber_context f{ [&log]( ctx::fiber_context && caller) {
+        unwound const t{ log, "t" };
+        caller = std::move( caller).resume();
+        return std::move( caller);
+    }};
+    int destroyed = 0;
+    unwind_state state;
+    ctx::fiber_context g{ counted_entry{ & destroyed, & log, & state } };
+    std::thread{ [&f, &g] {
+        f = std::move( f).resume();
+        ctx::unwind( std::move( f) );
+        ctx::unwind( std::move( g) );
+    }}.join();
+    CHECK( f.empty() );
+    CHECK( g.empty() );
+    CHECK_EQUAL( log, std::string{ "~t " });
+    CHECK_EQUAL( 2, destroyed);
+}
+#endif
+
 // an entry function whose copy constructor throws
 struct throwing_copy {
     throwing_copy() = default;
@@ -913,6 +1330,15 @@ int main() {
     test_default_stack_length();
 #if defined(__linux__)
     test_default_stack_release();
+#endif
+#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+    test_forced_unwind();
+    test_forced_unwind_prepared();
+    test_forced_unwind_swallow();
+    test_forced_unwind_deep();
+    test_forced_unwind_nested();
+    test_forced_unwind_handler();
+    test_forced_unwind_thread();
 #endif
     test_throwing_copy();
     test_can_resume();
