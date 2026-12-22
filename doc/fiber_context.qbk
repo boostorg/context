@@ -225,13 +225,74 @@ entry function is not called. Then the calling fiber goes on.]]
 either.]]
 [[Remarks:] [Not part of P0876R24. Declared only if the header defines
 `BOOST_CONTEXT_FORCED_UNWIND`: on ELF targets with GCC or Clang, with libstdc++
-or with libc++ on libc++abi.
-`std::terminate()` is called where the stack cannot be unwound; see
-[link fiber_context.features.unwinding_a_fiber Unwinding a fiber]. A
-`catch ( ...)` handler is entered and cannot swallow the unwinding: `throw;`
-continues it, and a new exception that leaves the handler terminates the
-program.]]
+or with libc++ on libc++abi. No handler can stop the unwinding, see the table
+below. `std::terminate()` is called where the stack cannot be unwound; see
+[link fiber_context.features.unwinding_a_fiber Unwinding a fiber].]]
 ]
+
+The unwinding is not a C++ exception: a handler for the type of an exception is
+not entered, `catch ( ...)` is. The table shows what happens to a fiber that waits
+in the `try` block of this function, by the handler (rows) and its body (columns):
+
+    struct my_struct {};
+    class my_exception : public std::exception {};
+    struct other {};
+
+    // caller represents the fiber that resumed this one, g another fiber
+    void wait( ctx::fiber_context & caller, ctx::fiber_context & g) {
+        try {
+            caller = std::move( caller).resume();
+        } catch ( /* row */) {
+            /* column */
+        }
+        std::cout << "not reached\n";
+    }
+
+[table Handlers on a stack that is unwound
+    [[Handler] [no statements] [`return;`] [`throw;`] [`throw other{};`]
+        [`g = std::move( g).resume();`]]
+    [[no `try` block]
+        [the fiber ends] [-] [-] [-] [-]]
+    [[`catch ( int &)`]
+        [not entered; the fiber ends] [not entered; the fiber ends]
+        [not entered; the fiber ends] [not entered; the fiber ends]
+        [not entered; the fiber ends, `g` does not run]]
+    [[`catch ( my_struct &)`]
+        [not entered; the fiber ends] [not entered; the fiber ends]
+        [not entered; the fiber ends] [not entered; the fiber ends]
+        [not entered; the fiber ends, `g` does not run]]
+    [[`catch ( my_exception &)`]
+        [not entered; the fiber ends] [not entered; the fiber ends]
+        [not entered; the fiber ends] [not entered; the fiber ends]
+        [not entered; the fiber ends, `g` does not run]]
+    [[`catch ( ...)`]
+        [entered; the fiber ends] [entered; the fiber ends]
+        [entered; the fiber ends] [entered; `std::terminate()` is called]
+        [entered; `g` runs, and the fiber ends after it is resumed again]]
+]
+
+['The fiber ends]: the objects on its stack are destroyed, the code behind the
+handler is not executed, and `unwind()` returns. For `catch ( ...)` this means:
+
+* An object that the handler returns does not reach the caller of the function,
+  and its destructor is not called. Do not return a non-empty `fiber_context`:
+  the fiber it represents would be lost.
+* `std::terminate()` is called when another exception leaves the handler; no
+  handler for that exception is entered. An exception that is thrown and caught
+  inside of the handler does no harm.
+* `g` receives a `fiber_context` that represents the fiber that is unwound, and
+  has to resume it or to end by returning it: `unwind()` does not return before.
+  Then the handler goes on, and the unwinding continues when it ends.
+* If `g` resumed the fiber instead of ending, `resume()` returns a non-empty
+  `fiber_context` in the handler. Keep it in an object that is not on the stack
+  that is unwound: its destruction calls `std::terminate()`.
+* `caller` is empty in the handler, so the handler cannot resume the fiber that
+  called `unwind()`.
+
+A fiber can also wait in the handler itself, if the body resumed another fiber
+before `unwind()` was called. It is unwound from there, whatever the handler is
+for: the exception that the handler caught is destroyed, and no handler of this
+`try` block is entered.
 
 [heading Example: running a function on top of a fiber]
 

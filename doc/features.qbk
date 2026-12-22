@@ -156,6 +156,10 @@ While a fiber is unwound
 * with libstdc++ a handler for `abi::__forced_unwind` (`<cxxabi.h>`) is entered
   as well and has to rethrow; libc++abi has no such type.
 
+A table at [link fiber_context.fiber_context.unwind__ unwind()] shows what happens
+at handlers that are empty, return, rethrow, throw another exception or resume
+another fiber.
+
 `std::terminate()` is called if
 
 * a function between the `resume()` that the fiber waits in and the entry
@@ -164,8 +168,11 @@ While a fiber is unwound
 * a handler that caught the unwinding ends without rethrowing in a function that
   is `noexcept`, or ends with another exception (lets a new exception leave it
   instead of `throw;`);
-* a `catch ( ...)` is entered while the fiber waits in a handler: the C++ runtime
-  handles only one exception at a time that is not a C++ exception;
+* a `catch ( ...)` inside of a handler that the fiber waits in is entered: the C++
+  runtime handles something that is not a C++ exception only if it handles no
+  other exception. A `catch ( ...)` around that handler does no harm;
+* the fiber waits in a handler that caught the unwinding, because the handler
+  resumed another fiber, and is unwound a second time;
 * a non-empty `fiber_context` on that stack is destroyed;
 * the `fiber_context` does not represent an explicit fiber: the stack of `main()`
   or of a thread is unwound to its end;
