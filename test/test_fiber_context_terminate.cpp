@@ -197,6 +197,45 @@ void run_unwind( std::string const& kind) {
         }};
         f = std::move( f).resume();
         std::_Exit( 7);
+    } else if ( "unwind_again" == kind) {
+        // U6: a handler that caught the unwinding resumes another fiber, which calls
+        // unwind() for the fiber that waits in the handler
+        unwinding_caught = true;
+        static ctx::fiber_context other{ []( ctx::fiber_context && c) -> ctx::fiber_context {
+            ctx::unwind( std::move( c) );
+            std::_Exit( 5);
+        }};
+        ctx::fiber_context f{ []( ctx::fiber_context && caller) -> ctx::fiber_context {
+            try {
+                suspend( caller);
+            } catch ( ...) {
+                other = std::move( other).resume();
+            }
+            std::_Exit( 6);
+        }};
+        f = std::move( f).resume();
+        ctx::unwind( std::move( f) );
+        std::_Exit( 7);
+    } else if ( "unwind_nonempty" == kind) {
+        // U7: a handler that caught the unwinding resumes another fiber and is resumed by
+        // it; the fiber_context of that fiber is on the stack that is unwound
+        ctx::fiber_context f{ []( ctx::fiber_context && caller) -> ctx::fiber_context {
+            try {
+                suspend( caller);
+            } catch ( ...) {
+                ctx::fiber_context other{ []( ctx::fiber_context && c) {
+                    return std::move( c).resume();
+                }};
+                other = std::move( other).resume();
+                if ( other.empty() ) {
+                    std::_Exit( 5);
+                }
+            }
+            std::_Exit( 6);
+        }};
+        f = std::move( f).resume();
+        ctx::unwind( std::move( f) );
+        std::_Exit( 7);
     }
 }
 #endif

@@ -1044,6 +1044,216 @@ void test_forced_unwind_thread() {
     CHECK_EQUAL( log, std::string{ "~t " });
     CHECK_EQUAL( 2, destroyed);
 }
+
+// What the handler of handler_frame() is for, beside int and my_exception: a class type,
+// everything, i.e. catch ( ...), and nothing, i.e. there is no try block.
+struct my_struct {};
+struct everything {};
+struct nothing {};
+
+// what the body of the handler does
+enum class body {
+    empty,          // has no statements
+    returns,        // return;
+    rethrows,       // throw;
+    throws,         // throws another exception
+    resumes         // resumes another fiber
+};
+
+// suspends the fiber in a try block
+template< typename E, body B >
+[[gnu::noinline]] void handler_frame( ctx::fiber_context & caller, ctx::fiber_context & other, std::string & log) {
+    unwound const h{ log, "h" };
+    if constexpr ( std::is_same_v< E, nothing >) {
+        swallow_inner( caller, log);
+    } else if constexpr ( std::is_same_v< E, everything >) {
+        try {
+            swallow_inner( caller, log);
+        } catch ( ...) {
+            if constexpr ( body::returns == B) {
+                log += "entered ";
+                return;
+            } else if constexpr ( body::rethrows == B) {
+                log += "entered ";
+                throw;
+            } else if constexpr ( body::resumes == B) {
+                log += "entered ";
+                other = std::move( other).resume();
+                log += "resumed ";
+            } else {
+                // body::throws terminates: U2 in test_fiber_context_terminate.cpp
+                static_assert( body::empty == B);
+            }
+        }
+    } else {
+        try {
+            swallow_inner( caller, log);
+        } catch ( E &) {
+            if constexpr ( body::returns == B) {
+                log += "entered ";
+                return;
+            } else if constexpr ( body::rethrows == B) {
+                log += "entered ";
+                throw;
+            } else if constexpr ( body::throws == B) {
+                log += "entered ";
+                throw my_exception{ "another exception" };
+            } else if constexpr ( body::resumes == B) {
+                log += "entered ";
+                other = std::move( other).resume();
+                log += "resumed ";
+            }
+        }
+    }
+    log += "behind ";
+}
+
+// unwinds a fiber that waits in handler_frame< E, B >() and returns what was executed
+template< typename E, body B >
+std::string unwind_handler_frame() {
+    std::string log;
+    ctx::fiber_context other{ [&log]( ctx::fiber_context && c) {
+        log += "other ";
+        return std::move( c);
+    }};
+    ctx::fiber_context f{ [&log, &other]( ctx::fiber_context && caller) {
+        unwound const e{ log, "e" };
+        handler_frame< E, B >( caller, other, log);
+        log += "e ";
+        return std::move( caller);
+    }};
+    f = std::move( f).resume();
+    ctx::unwind( std::move( f) );
+    CHECK( f.empty() );
+    if ( ! other.empty() ) {
+        // no handler resumed it
+        ctx::unwind( std::move( other) );
+    }
+    return log;
+}
+
+// a handler for a type is not entered, whatever its body would do
+template< typename E >
+void check_typed_handler() {
+    std::string const passed{ "~i ~h ~e " };
+    CHECK_EQUAL( ( unwind_handler_frame< E, body::empty >() ), passed);
+    CHECK_EQUAL( ( unwind_handler_frame< E, body::returns >() ), passed);
+    CHECK_EQUAL( ( unwind_handler_frame< E, body::rethrows >() ), passed);
+    CHECK_EQUAL( ( unwind_handler_frame< E, body::throws >() ), passed);
+    CHECK_EQUAL( ( unwind_handler_frame< E, body::resumes >() ), passed);
+}
+
+// C25: the table in the documentation of unwind() (doc/fiber_context.qbk): a fiber waits in a
+// try block and is unwound. A handler for a type is not entered. catch ( ...) is entered, and
+// the unwinding continues behind it, also after the handler resumed another fiber: the code
+// behind the handler is not executed.
+void test_forced_unwind_handler_table() {
+    CHECK_EQUAL( ( unwind_handler_frame< nothing, body::empty >() ), std::string{ "~i ~h ~e " });
+    check_typed_handler< int >();
+    check_typed_handler< my_struct >();
+    check_typed_handler< my_exception >();
+    CHECK_EQUAL( ( unwind_handler_frame< everything, body::empty >() ), std::string{ "~i ~h ~e " });
+    CHECK_EQUAL( ( unwind_handler_frame< everything, body::returns >() ), std::string{ "~i entered ~h ~e " });
+    CHECK_EQUAL( ( unwind_handler_frame< everything, body::rethrows >() ), std::string{ "~i entered ~h ~e " });
+    CHECK_EQUAL( ( unwind_handler_frame< everything, body::resumes >() ),
+                 std::string{ "~i entered other resumed ~h ~e " });
+    CHECK_EQUAL( 0, std::uncaught_exceptions() );
+    CHECK( ! std::current_exception() );
+}
+
+// C26: a handler that caught the unwinding resumes another fiber, which does not end but
+// resumes the fiber that is unwound, out of a handler of its own. The two handlers do not
+// disturb each other: `throw;` continues the unwinding, and the other fiber, which outlives
+// it, still has its exception. The fiber that called unwind() can not be resumed by the
+// handler: the fiber_context that represented it is empty.
+void test_forced_unwind_resume_in_handler() {
+    std::string log;
+    ctx::fiber_context other{ [&log]( ctx::fiber_context && c) {
+        try {
+            throw my_exception{ "other " };
+        } catch ( my_exception const& ex) {
+            c = std::move( c).resume();
+            log += ex.what();
+        }
+        return std::move( c);
+    }};
+    ctx::fiber_context f{ [&log, &other]( ctx::fiber_context && caller) {
+        unwound const e{ log, "e" };
+        try {
+            swallow_inner( caller, log);
+        } catch ( ...) {
+            log += caller.empty() ? "entered " : "caller ";
+            other = std::move( other).resume();
+            log += other.empty() ? "ended " : "resumed ";
+            throw;
+        }
+        log += "e ";
+        return std::move( caller);
+    }};
+    f = std::move( f).resume();
+    ctx::unwind( std::move( f) );
+    CHECK( f.empty() );
+    CHECK_EQUAL( log, std::string{ "~i entered resumed ~e " });
+    CHECK( ! other.empty() );
+    other = std::move( other).resume();
+    CHECK( other.empty() );
+    CHECK_EQUAL( log, std::string{ "~i entered resumed ~e other " });
+    CHECK_EQUAL( 0, std::uncaught_exceptions() );
+    CHECK( ! std::current_exception() );
+}
+
+// suspends the fiber in the handler that catches `thrown`
+template< typename E, typename T >
+[[gnu::noinline]] void waiting_handler( ctx::fiber_context & caller, std::string & log, T const& thrown) {
+    unwound const h{ log, "h" };
+    if constexpr ( std::is_same_v< E, everything >) {
+        try {
+            throw thrown;
+        } catch ( ...) {
+            swallow_inner( caller, log);
+        }
+    } else {
+        try {
+            throw thrown;
+        } catch ( E &) {
+            swallow_inner( caller, log);
+        }
+    }
+    log += "behind ";
+}
+
+template< typename E, typename T >
+std::string unwind_waiting_handler( T const& thrown) {
+    std::string log;
+    ctx::fiber_context f{ [&log, &thrown]( ctx::fiber_context && caller) {
+        unwound const e{ log, "e" };
+        try {
+            waiting_handler< E >( caller, log, thrown);
+        } catch ( ...) {
+            log += "entered ";
+        }
+        log += "e ";
+        return std::move( caller);
+    }};
+    f = std::move( f).resume();
+    ctx::unwind( std::move( f) );
+    CHECK( f.empty() );
+    return log;
+}
+
+// C27: a fiber that waits in a handler is unwound from there: the handler ends, whatever it is
+// for, and is not entered again. A catch ( ...) around it is entered, because the exception
+// that the fiber handled is gone by then (inside of the handler it terminates the program: U3
+// in test_fiber_context_terminate.cpp).
+void test_forced_unwind_waiting_handler() {
+    std::string const expected{ "~i ~h entered ~e " };
+    CHECK_EQUAL( unwind_waiting_handler< int >( 1), expected);
+    CHECK_EQUAL( unwind_waiting_handler< my_struct >( my_struct{}), expected);
+    CHECK_EQUAL( unwind_waiting_handler< my_exception >( my_exception{ "abc" }), expected);
+    CHECK_EQUAL( unwind_waiting_handler< everything >( 1), expected);
+    CHECK_EQUAL( 0, std::uncaught_exceptions() );
+    CHECK( ! std::current_exception() );
+}
 #endif
 
 // an entry function whose copy constructor throws
@@ -1339,6 +1549,9 @@ int main() {
     test_forced_unwind_nested();
     test_forced_unwind_handler();
     test_forced_unwind_thread();
+    test_forced_unwind_handler_table();
+    test_forced_unwind_resume_in_handler();
+    test_forced_unwind_waiting_handler();
 #endif
     test_throwing_copy();
     test_can_resume();

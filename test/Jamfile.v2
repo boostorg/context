@@ -91,8 +91,11 @@ for local kind in destroy assign self empty throw
 
 # std::terminate while unwind() unwinds a fiber: a handler that catches the unwinding ends
 # in a noexcept function or with another exception, a catch ( ...) below a handler the fiber
-# waits in, the fiber of main(), and a forced unwind that unwind() did not start
+# waits in, the fiber of main(), a forced unwind that unwind() did not start, a second
+# unwind() of a fiber that waits in a handler that caught the first one, and a non-empty
+# fiber_context on the stack that is unwound
 for local kind in unwind_noexcept unwind_throw unwind_stacked unwind_implicit unwind_foreign
+                  unwind_again unwind_nonempty
 {
     fiber-context-terminate-tests +=
         [ run test_fiber_context_terminate.cpp
