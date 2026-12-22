@@ -1256,6 +1256,82 @@ void test_forced_unwind_waiting_handler() {
 }
 #endif
 
+// sets a flag: a destructor that ends with a write
+struct flag_setter {
+    bool &  flag;
+
+    ~flag_setter() {
+        flag = true;
+    }
+};
+
+// owns a fiber_context, like a generator
+struct fiber_owner {
+    ctx::fiber_context  f;
+
+    [[gnu::noinline]] void release_and_throw() {
+        ctx::fiber_context const released{ std::move( f) };
+        throw my_exception{ "abc" };
+    }
+};
+
+// left by an exception: ~flag_setter() runs, then ~fiber_context()
+[[gnu::noinline]] void throw_with_owner( ctx::fiber_context && f, bool & flag) {
+    fiber_owner owner{ std::move( f) };
+    flag_setter const setter{ flag };
+    try {
+        owner.release_and_throw();
+    } catch ( std::bad_alloc const&) {
+        // not entered
+    }
+}
+
+#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+// left by unwind(), in the same way
+[[gnu::noinline]] void suspend_with_owner( ctx::fiber_context && f, ctx::fiber_context & caller,
+                                           bool & flag, std::string & log) {
+    fiber_owner const owner{ std::move( f) };
+    flag_setter const setter{ flag };
+    swallow_inner( caller, log);
+}
+#endif
+
+// C28: what a destructor wrote is not lost if ~fiber_context() runs next while an exception or
+// unwind() leaves the function: a function that owns a fiber_context, and the one of the
+// library that calls the entry function. Without the barrier in ~fiber_context() GCC 15 and
+// 16 lose it at -O2 and -O3 (not without optimization and at -Os).
+void test_write_before_destructor() {
+    {
+        bool written = false;
+        bool thrown = false;
+        try {
+            throw_with_owner( ctx::fiber_context{}, written);
+        } catch ( my_exception const&) {
+            thrown = true;
+        }
+        CHECK( thrown);
+        CHECK( written);
+    }
+#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+    {
+        bool written_by_function = false;
+        bool written_by_entry = false;
+        std::string log;
+        ctx::fiber_context f{ [&]( ctx::fiber_context && caller) {
+            flag_setter const setter{ written_by_entry };
+            suspend_with_owner( ctx::fiber_context{}, caller, written_by_function, log);
+            return std::move( caller);
+        }};
+        f = std::move( f).resume();
+        ctx::unwind( std::move( f) );
+        CHECK( f.empty() );
+        CHECK_EQUAL( log, std::string{ "~i " });
+        CHECK( written_by_function);
+        CHECK( written_by_entry);
+    }
+#endif
+}
+
 // an entry function whose copy constructor throws
 struct throwing_copy {
     throwing_copy() = default;
@@ -1553,6 +1629,7 @@ int main() {
     test_forced_unwind_resume_in_handler();
     test_forced_unwind_waiting_handler();
 #endif
+    test_write_before_destructor();
     test_throwing_copy();
     test_can_resume();
 #if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
