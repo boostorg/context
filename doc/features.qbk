@@ -204,6 +204,9 @@ Three more restrictions concern Clang, libc++ and LLVM libunwind:
   libgcc. In a program whose unwinder is LLVM libunwind that fails, with or
   without fibers.
 
+Defects of compilers and unwinders that concern `unwind()` and exceptions alike
+are listed at [link fiber_context.requirements.restrictions Restrictions].
+
 [heading Unwinding with an exception]
 
 Without `unwind()`, a suspended fiber is unwound by an exception that only its
