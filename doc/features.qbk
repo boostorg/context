@@ -144,10 +144,15 @@ fiber with an exception (see below).
 While a fiber is unwound
 
 * a handler for a type, such as `catch ( std::exception const&)`, is not entered;
-* `catch ( ...)` is entered, and `throw;` continues the unwinding. If the handler
-  ends in another way, the unwinding continues behind it: the code after the
-  handler is not executed, so a handler cannot let the fiber go on.
+* `catch ( ...)` is entered, and `throw;` rethrows the forced unwind and
+  continues the unwinding. If the handler ends without rethrowing, for example
+  with `return`, the cleanup function of the exception object starts the forced
+  unwind again behind the handler: the code after it is not executed, so a
+  handler cannot swallow the unwinding and let the fiber go on.
   `std::current_exception()` is empty in the handler;
+* a handler that lets a new exception leave it instead of `throw;` does not
+  continue the unwinding: no handler for the new exception further out on the
+  stack of the fiber is entered, and `std::terminate()` is called;
 * with libstdc++ a handler for `abi::__forced_unwind` (`<cxxabi.h>`) is entered
   as well and has to rethrow; libc++abi has no such type.
 
@@ -157,7 +162,8 @@ While a fiber is unwound
   function, or the entry function itself, is `noexcept`. A destructor is, so a
   fiber that waits in a destructor cannot be unwound;
 * a handler that caught the unwinding ends without rethrowing in a function that
-  is `noexcept`, or ends with another exception;
+  is `noexcept`, or ends with another exception (lets a new exception leave it
+  instead of `throw;`);
 * a `catch ( ...)` is entered while the fiber waits in a handler: the C++ runtime
   handles only one exception at a time that is not a C++ exception;
 * a non-empty `fiber_context` on that stack is destroyed;

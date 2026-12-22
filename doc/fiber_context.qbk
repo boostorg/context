@@ -227,7 +227,10 @@ either.]]
 `BOOST_CONTEXT_FORCED_UNWIND`: on ELF targets with GCC or Clang, with libstdc++
 or with libc++ on libc++abi.
 `std::terminate()` is called where the stack cannot be unwound; see
-[link fiber_context.features.unwinding_a_fiber Unwinding a fiber].]]
+[link fiber_context.features.unwinding_a_fiber Unwinding a fiber]. A
+`catch ( ...)` handler is entered and cannot swallow the unwinding: `throw;`
+continues it, and a new exception that leaves the handler terminates the
+program.]]
 ]
 
 [heading Example: running a function on top of a fiber]

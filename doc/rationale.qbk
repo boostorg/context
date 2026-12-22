@@ -99,8 +99,21 @@ exception, finds none.
 libstdc++ lets a handler that caught a forced unwind end it: `__cxa_end_catch()`
 then calls the cleanup function of the exception object. For `unwind()` this
 function starts the forced unwind again, so the unwinding continues with the
-function that contains the handler. In a function that is `noexcept` the call of
-`__cxa_end_catch()` must not throw, which terminates the program.
+function that contains the handler; a handler that swallows the forced unwind
+therefore does not let the fiber go on, and the code after the handler is not
+executed. In a function that is `noexcept` the call of `__cxa_end_catch()` must
+not throw, which terminates the program.
+
+A handler that throws a new exception instead of rethrowing the forced unwind
+ends with another exception: as the new exception leaves the handler, the
+handler's cleanup calls `__cxa_end_catch()`, which calls the cleanup function
+of the exception object; it starts the forced unwind again. The call of
+`__cxa_end_catch()` is part of a cleanup that must not throw, which terminates
+the program; a handler for the type of the new exception further out on the
+stack of the fiber is not entered. libc++abi takes the same path in its
+`__cxa_end_catch()`: it calls `_Unwind_DeleteException()` for a foreign
+exception that is not rethrown, so the cleanup function of the exception object
+also fires as the new exception leaves the handler.
 
 libc++abi, the C++ runtime of LLVM, differs in three points:
 
