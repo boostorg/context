@@ -62,11 +62,12 @@ public:
             std::terminate();
         }
 #if defined(__GNUC__) && ! defined(__clang__) && __GNUC__ >= 15
-        // When an exception or unwind() leaves a function, GCC 15 and later (measured up to
-        // 16.2 and the trunk of December 2026) lose what the destructor before this one
-        // wrote: the pass that sinks stores moves the write into the branch above, the only
-        // reader it sees, and overlooks that the callers of the function can read it. The
-        // barrier is a reader on the other path.
+        // GCC bug 85803 (reported for this case as 128755): when an exception or unwind()
+        // leaves a function, GCC 15 and later (measured up to 16.2 and the trunk of December
+        // 2026) lose what the destructor before this one wrote. The pass that sinks stores
+        // moves the write into the branch above, the only reader it sees, and overlooks that
+        // the callers of the function can read it. The barrier is a reader on the other path;
+        // it can go when no supported GCC has the bug (test C28 fails without it).
         __asm__ __volatile__( "" : : : "memory");
 #endif
     }
