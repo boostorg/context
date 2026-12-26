@@ -1549,6 +1549,13 @@ void report( std::string const& name) {
     reports.push_back( os.str() );
 }
 
+void check_reports( std::vector< std::string > const& expected) {
+    CHECK_EQUAL( reports.size(), expected.size() );
+    for ( std::size_t i = 0; i < reports.size() && i < expected.size(); ++i) {
+        CHECK_EQUAL( reports[ i], expected[ i]);
+    }
+}
+
 void hop( std::string const& name) {
     report( name + " before");
     yield();
@@ -1583,7 +1590,7 @@ void test_appendix_c() {
     hop( "main()");
     testcode( "main()");
     CHECK( other_fiber.empty() );
-    std::vector< std::string > const expected{
+    check_reports( {
         "main() before: 0 nullptr",
         "fiber(): ~destruct() before: 1 nullptr",
         "main() after: 0 nullptr",
@@ -1593,29 +1600,64 @@ void test_appendix_c() {
         "main(): ~destruct() after: 1 nullptr",
         "main() catch block before: 0 main() exception",
         "fiber() catch block after: 0 fiber() exception",
-        "main() catch block after: 0 main() exception" };
-    CHECK_EQUAL( reports.size(), expected.size() );
-    for ( std::size_t i = 0; i < reports.size() && i < expected.size(); ++i) {
-        CHECK_EQUAL( reports[ i], expected[ i]);
+        "main() catch block after: 0 main() exception" });
+}
+
+// C30: a fiber is prepared by one thread and resumed by another one, while both threads handle
+// an exception. The fiber does not see these exceptions, throws and handles one itself, and
+// each thread keeps its own.
+void test_exception_state_thread() {
+    reports.clear();
+    ctx::fiber_context f;
+    try {
+        throw std::runtime_error{ "first" };
+    } catch ( std::exception const&) {
+        f = ctx::fiber_context{ []( ctx::fiber_context && caller) {
+            report( "fiber, resumed first");
+            try {
+                throw std::runtime_error{ "fiber" };
+            } catch ( std::exception const&) {
+                caller = std::move( caller).resume();
+                report( "fiber, resumed again");
+            }
+            return std::move( caller);
+        }};
+        std::thread{ [&f] {
+            try {
+                throw std::runtime_error{ "second" };
+            } catch ( std::exception const&) {
+                f = std::move( f).resume();
+                report( "second thread, fiber suspended");
+                f = std::move( f).resume();
+                report( "second thread, fiber ended");
+            }
+        }}.join();
+        report( "first thread");
     }
+    CHECK( f.empty() );
+    check_reports( {
+        "fiber, resumed first: 0 nullptr",
+        "second thread, fiber suspended: 0 second",
+        "fiber, resumed again: 0 fiber",
+        "second thread, fiber ended: 0 second",
+        "first thread: 0 first" });
 }
 #endif
 
 // C29: each fiber keeps its rounding mode, also if the fibers of a thread have different ones
 // and every switch has to load the control register. The fibers are switched at every depth of
 // a recursion. With BOOST_USE_SEGMENTED_STACKS the recursion leaves the first segment, so that
-// a switch happens close to the end of a segment, too. On i386 only if GCC has built-in
-// functions for the switch, because its libgcc keeps more space free below the lowest frame of
-// a segment. In that of GCC 16 __cxa_get_globals(), which every switch calls, can overflow the
-// segment: it needs 920 bytes with glibc 2.44, where the access to its thread_local object
-// saves the vector registers.
+// a switch happens close to the end of a segment, too. A switch that calls
+// __cxa_get_globals() can overflow the segment there: on i386 the function needs 920 bytes
+// with glibc 2.44, where the access to its thread_local object saves the vector registers.
+// Not with Clang on i386: compiled by Clang 23 with -O0 the deep recursion crashes.
 
 #if ( ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX) ) || defined(__s390x__) || \
     ( ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && \
       ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__) )
 # define BOOST_CONTEXT_TEST_FP_CONTROL
 # if defined(BOOST_USE_SEGMENTED_STACKS) && \
-     ( defined(__x86_64__) || ( defined(BOOST_CONTEXT_FIBER_BUILTINS) && ! defined(__clang__) ) )
+     ( defined(__x86_64__) || ( defined(__i386__) && ! defined(__clang__) ) )
 static constexpr int fp_control_depth = 3000;
 # else
 static constexpr int fp_control_depth = 100;
@@ -1710,6 +1752,7 @@ int main() {
     test_appendix_a();
     test_appendix_b();
     test_appendix_c();
+    test_exception_state_thread();
 #endif
     return test::report_errors();
 }
