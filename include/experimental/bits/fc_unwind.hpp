@@ -171,7 +171,7 @@ void fiber_unwind_finish( fiber_state * record, transfer_t (* exit)( transfer_t)
 // the stack on top of the running fiber. Not inlined: an unwinding is rare, and its switch
 // does not have to be in the frame of the caller.
 [[gnu::noinline]] inline void fiber_unwind( fiber_state * const state) {
-    manage_exception_state exstate;
+    manage_exception_state exstate{ state->owner };
     fiber_unwinder u{};
     u.self.owner = exstate.thread();
     // Not the class of a C++ exception. Its first and its last byte are even: libstdc++

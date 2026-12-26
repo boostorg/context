@@ -87,7 +87,7 @@ public:
     // [fiber.context.mem], members
     [[gnu::always_inline]] inline fiber_context resume() && {
         assert( can_resume() );
-        detail::manage_exception_state exstate;
+        detail::manage_exception_state exstate{ state_->owner };
         detail::fiber_state self;
         self.owner = exstate.thread();
         return synthesize( detail::fiber_context_switch(
@@ -99,7 +99,7 @@ public:
         static_assert( detail::fiber_function< std::decay_t< Fn > >,
                        "fiber_context: decay_t< Fn > is not invocable with fiber_context && or does not return fiber_context");
         assert( can_resume() );
-        detail::manage_exception_state exstate;
+        detail::manage_exception_state exstate{ state_->owner };
         detail::fiber_resume_state< Fn > self;
         self.owner = exstate.thread();
         self.fn = std::addressof( fn);

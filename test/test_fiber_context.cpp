@@ -855,8 +855,6 @@ void test_forced_unwind_swallow() {
     CHECK_EQUAL( 0, std::uncaught_exceptions() );
 }
 
-char * volatile unwind_sink = nullptr;
-
 // checks that the frames of a fiber are unwound innermost first, and counts them
 struct deep_frame {
     int &   count;
@@ -875,7 +873,8 @@ struct deep_frame {
 [[gnu::noinline]] int deep_frames( int n, ctx::fiber_context & caller, int & count, bool & ordered, int & handlers) {
     char buf[ 4 * 1024];
     std::memset( buf, n, sizeof( buf) );
-    unwind_sink = buf;
+    // the compiler has to keep the whole buffer on the stack
+    __asm__ __volatile__( "" : : "r"( buf) : "memory");
     deep_frame const frame{ count, ordered, n };
     if ( 0 == n) {
         caller = std::move( caller).resume();

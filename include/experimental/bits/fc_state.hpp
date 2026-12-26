@@ -28,7 +28,8 @@ namespace detail {
 struct fiber_state {
     // where the fiber is resumed; for a suspended fiber the fiber that is resumed writes it
     fcontext_t      fctx;
-    // identifies the owning thread; nullptr: prepared, no owning thread
+    // identifies the owning thread (manage_exception_state::thread(), which the next switch
+    // to this fiber uses again); nullptr: prepared, no owning thread
     void const *    owner;
 };
 
