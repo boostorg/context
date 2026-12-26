@@ -54,7 +54,9 @@ option and no attribute that turns this off
 
 * Only the owning thread resumes a fiber. A release build does not check this
   (`assert`), and the program may seem to work until a function uses a
-  `thread_local` object on both sides of a `resume()`.
+  `thread_local` object on both sides of a `resume()`, or until one of the two
+  threads handles an exception: the switch takes the exception state of the
+  owning thread for that of the calling thread.
 * A prepared fiber may be resumed first by any thread: its entry function, and
   a function passed to `resume_with()`, use the `thread_local` objects of that
   thread. What the entry function captured when the fiber was constructed, such

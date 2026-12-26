@@ -46,8 +46,8 @@ Features
   ELF).
 * The context switch is GNU inline assembly at every place a fiber is resumed: the compiler saves
   only the registers that are live there. On x86_64 and i386 (ELF) the switch is a built-in
-  function of the compiler where GCC or Clang has one. A generator delivers a value in about 18 to 19 ns on an
-  Intel Xeon E5-2620 v4 (`performance/fibonacci.cpp`).
+  function of the compiler where GCC or Clang has one. A generator delivers a value in about 13 to
+  14 ns on an Intel Xeon E5-2620 v4 (`performance/fibonacci.cpp`).
 * Every fiber has its own exception state (libstdc++, libc++abi) and, on x86, ppc32 and s390x,
   its own floating-point control settings.
 * The default stack is a fixed-size stack of 128 KiB, or a segmented stack that grows on demand

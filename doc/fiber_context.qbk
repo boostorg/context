@@ -227,7 +227,10 @@ either.]]
 `BOOST_CONTEXT_FORCED_UNWIND`: on ELF targets with GCC or Clang, with libstdc++
 or with libc++ on libc++abi. No handler can stop the unwinding, see the table
 below. `std::terminate()` is called where the stack cannot be unwound; see
-[link fiber_context.features.unwinding_a_fiber Unwinding a fiber].]]
+[link fiber_context.features.unwinding_a_fiber Unwinding a fiber]. The code on
+the stack must not be compiled with Clang's `-fassume-nothrow-exception-dtor`: a
+`catch ( ...)` that ends without rethrowing can then leave its function without
+destroying the objects of that function, and nothing reports it.]]
 ]
 
 The unwinding is not a C++ exception: a handler for the type of an exception is
