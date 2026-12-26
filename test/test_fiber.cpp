@@ -277,16 +277,17 @@ void test_ontop_exception() {
     value2 = "";
     int uncaught = -1;
     ctx::fiber_context back;
+    // No loop around the try block: with the Microsoft C++ ABI Clang up to 23 can crash while
+    // it compiles a loop that only an exception leaves
+    // (https://github.com/llvm/llvm-project/pull/248114).
     ctx::fiber_context f{ [&uncaught,&back](ctx::fiber_context && f){
-            for (;;) {
-                value1 = 3;
-                try {
-                    f = std::move( f).resume();
-                } catch ( my_exception & ex) {
-                    value2 = ex.what();
-                    uncaught = std::uncaught_exceptions();
-                    return std::move( back);
-                }
+            value1 = 3;
+            try {
+                f = std::move( f).resume();
+            } catch ( my_exception & ex) {
+                value2 = ex.what();
+                uncaught = std::uncaught_exceptions();
+                return std::move( back);
             }
             return std::move( f);
     }};
