@@ -29,6 +29,11 @@ namespace detail {
 
 // manage_exception_state is a dummy struct unless we have specific support
 struct manage_exception_state {
+    // `owner`: the owning thread of the fiber that is resumed, nullptr for a prepared fiber
+    explicit manage_exception_state( void const * owner) noexcept :
+        thread_{ nullptr != owner ? owner : this_thread() } {
+    }
+
     // identifies the calling thread: the address of an object every thread has one of
     static void const * this_thread() noexcept {
         static thread_local char tag;
@@ -37,8 +42,11 @@ struct manage_exception_state {
 
     // the thread the object was constructed in
     void const * thread() const noexcept {
-        return this_thread();
+        return thread_;
     }
+
+private:
+    void const *    thread_;
 };
 
 } // namespace detail
@@ -71,8 +79,16 @@ extern "C" __cxa_eh_globals * __cxa_get_globals();
 // test it.
 class manage_exception_state {
 public:
-    manage_exception_state() noexcept :
-        globals_{ eh_globals() } {
+    // `owner`: the owning thread of the fiber that is resumed, see thread(); nullptr for a
+    // prepared fiber. Only its owning thread resumes a fiber, so for a suspended fiber this is
+    // the address of the exception state of the calling thread, and the C++ runtime does not
+    // have to be asked for it on every switch.
+    explicit manage_exception_state( void const * owner) noexcept {
+        if ( nullptr != owner) [[likely]] {
+            globals_ = static_cast< __cxa_eh_globals * >( const_cast< void * >( owner) );
+        } else {
+            globals_ = eh_globals();
+        }
         exception_state_ = * globals_;
         if ( ! empty() ) [[unlikely]] {
             globals_->caughtExceptions = nullptr;
@@ -140,6 +156,11 @@ private:
     __cxa_eh_globals *  globals_;
     __cxa_eh_globals    exception_state_;
 
+#if defined(__i386__) && defined(__ELF__)
+    // what eh_globals() returned in this thread, nullptr before its first call
+    [[gnu::visibility( "hidden")]] static inline constinit thread_local __cxa_eh_globals * cached_{ nullptr };
+#endif
+
     bool empty() const noexcept {
         return nullptr == exception_state_.caughtExceptions &&
 #if defined(BOOST_CONTEXT_EH_GLOBALS_PROPAGATING)
@@ -148,13 +169,27 @@ private:
                0 == exception_state_.uncaughtExceptions;
     }
 
+    // The exception state of the calling thread. The compiler may use the address again after a
+    // switch: a function goes on in the thread that called it. Only fiber_context_entry() can
+    // change its thread, and must not call this.
     static __cxa_eh_globals * eh_globals() noexcept {
-        // __cxa_get_globals() is declared const, so the compiler may reuse its
-        // result after the switch, but the fiber may be resumed in another
-        // thread; a call through a volatile pointer is never reused
-        // (libc++abi does not declare it noexcept)
+        // Shared libraries that each contain a C++ runtime can use copies of the inline
+        // functions of this header from each other. All of them call the function of the same
+        // runtime, because they share this pointer, too. With a direct call it would depend on
+        // what the compiler inlines, and can_resume() could return false for a fiber of the
+        // calling thread. (libc++abi does not declare the function noexcept.)
         static __cxa_eh_globals * ( * const volatile get)() = & __cxa_get_globals;
+#if defined(__i386__) && defined(__ELF__)
+        // One call takes several times as long as a switch (about 80 ns with glibc 2.44 on a
+        // Broadwell Xeon): the C++ runtime gets the address of its thread_local object from
+        // ___tls_get_addr(), which saves and restores all vector registers on i386.
+        if ( nullptr == cached_) [[unlikely]] {
+            cached_ = get();
+        }
+        return cached_;
+#else
         return get();
+#endif
     }
 };
 } // namespace __cxxabiv1

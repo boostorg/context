@@ -31,7 +31,8 @@ struct BOOST_CONTEXT_FIBER_ABI fiber_state {
     // neither the fiber that is resumed nor the next switch has to load it. First member:
     // the fiber that is resumed gets this address as that of the state.
     context_data    context;
-    // identifies the owning thread; nullptr: prepared, no owning thread
+    // identifies the owning thread (manage_exception_state::thread(), which the next switch
+    // to this fiber uses again); nullptr: prepared, no owning thread
     void const *    owner;
 
     fcontext_t fctx() noexcept {
@@ -45,7 +46,8 @@ struct BOOST_CONTEXT_FIBER_ABI fiber_state {
 struct fiber_state {
     // where the fiber is resumed; for a suspended fiber the fiber that is resumed writes it
     fcontext_t      position;
-    // identifies the owning thread; nullptr: prepared, no owning thread
+    // identifies the owning thread (manage_exception_state::thread(), which the next switch
+    // to this fiber uses again); nullptr: prepared, no owning thread
     void const *    owner;
 
     fcontext_t fctx() const noexcept {
