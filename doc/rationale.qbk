@@ -53,8 +53,18 @@ lives on the stack of that fiber: for a prepared fiber at the top of the stack,
 next to the copy of the entry function and the deleter; for a suspended fiber in
 the frame of the `resume()` or `resume_with()` call it waits in. The state holds
 the stack pointer of the fiber and its owning thread, identified by the address
-of the thread's exception globals (`__cxa_get_globals()`), which the switch
-fetches anyway to give every fiber its own exception state.
+of the thread's exception globals (`__cxa_get_globals()`).
+
+The switch needs this address, too, to give every fiber its own exception state.
+It takes the address from the state of the fiber that it resumes, because only the
+owning thread resumes that fiber. The C++ runtime is asked only when a prepared
+fiber is resumed: the call can cost more than the rest of the switch. On i386 it
+takes about 80 ns with glibc 2.44 on a Broadwell Xeon, because the function that
+returns the address of a `thread_local` object there (`___tls_get_addr()`) saves
+and restores all vector registers. On i386 the library therefore also keeps the
+address in a `thread_local` object of its own. The code of a program reads it
+without a call; that of a shared library has to call `___tls_get_addr()`, once for
+every prepared fiber that it resumes.
 
 The constructor switches to the new fiber once, and the fiber switches back right
 away: it is prepared. When a fiber ends, it resumes its successor with a function

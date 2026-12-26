@@ -22,31 +22,34 @@ values of its F(n + 1) leaves one at a time to its caller.
   callback.
 
 The programs were built by b2 (`variant=release`, `optimization=speed`) with GCC
-16.2.1 and Clang 23.1.1 and ran on one core of an Intel Xeon E5-2620 v4
-(Broadwell, 2.1 GHz, turbo up to 3.0 GHz) under Linux 7.2.9. Each time is the
+16.2.1 and Clang 23.1.7 and ran on one core of an Intel Xeon E5-2620 v4
+(Broadwell, 2.1 GHz, turbo up to 3.0 GHz) under Linux 7.3.9. Each time is the
 shortest of several runs of about 4 million values.
 
 [table Time per value in ns
     [[n] [values] [GCC recursion] [GCC fiber_context] [GCC C++20 coroutine]
         [Clang recursion] [Clang fiber_context] [Clang C++20 coroutine]]
-    [[2]  [2]       [3.0] [30.8] [39.0]  [3.0] [30.6] [27.6]]
-    [[3]  [3]       [3.0] [26.1] [44.9]  [3.3] [24.7] [36.7]]
-    [[4]  [5]       [3.2] [23.2] [51.1]  [3.6] [21.7] [42.2]]
-    [[5]  [8]       [3.0] [21.4] [55.7]  [3.6] [20.6] [44.8]]
-    [[10] [89]      [3.0] [19.2] [95.5]  [3.8] [18.4] [78.0]]
-    [[15] [987]     [3.0] [19.5] [121.3] [3.9] [18.2] [113.3]]
-    [[20] [10946]   [3.1] [19.1] [152.4] [3.9] [18.0] [128.4]]
-    [[25] [121393]  [3.1] [19.3] [186.6] [3.9] [17.9] [161.1]]
-    [[30] [1346269] [3.1] [19.1] [219.6] [3.9] [18.0] [187.2]]
+    [[2]  [2]       [3.1] [24.0] [38.6]  [3.0] [24.5] [26.2]]
+    [[3]  [3]       [3.0] [21.4] [44.9]  [3.3] [21.5] [32.4]]
+    [[4]  [5]       [3.2] [17.8] [51.3]  [3.6] [18.3] [38.9]]
+    [[5]  [8]       [3.0] [16.2] [56.0]  [3.5] [16.1] [42.7]]
+    [[10] [89]      [3.0] [14.0] [94.0]  [3.8] [13.3] [75.2]]
+    [[15] [987]     [3.1] [13.9] [121.5] [4.0] [13.5] [110.1]]
+    [[20] [10946]   [3.0] [13.9] [150.7] [3.9] [13.7] [130.8]]
+    [[25] [121393]  [3.2] [13.9] [190.0] [4.0] [13.2] [162.2]]
+    [[30] [1346269] [3.1] [14.1] [220.1] [3.9] [13.2] [187.4]]
 ]
 
 A fiber switches twice per value, whatever the depth of the recursion, so from
-n = 8 on its time per value is constant: about 19 ns with GCC and 18 ns with
-Clang, 6.2 and 4.6 times the time of the recursion. For small n the construction
+n = 10 on its time per value is constant: about 14 ns with GCC and 13 ns with
+Clang, 4.5 and 3.4 times the time of the recursion. For small n the construction
 of the fiber is shared by few values. Every coroutine that a value passes adds
-about 9 ns (GCC) or 7.7 ns (Clang), so for n = 30 the coroutines take 11 times
-(GCC) and 10 times (Clang) as long as the fiber. The fiber is faster for every n
-with GCC and from n = 3 on with Clang. A generator that yields from a loop in a
-single coroutine was not measured.
+about 9 ns (GCC) or 8 ns (Clang), so for n = 30 the coroutines take 16 times
+(GCC) and 14 times (Clang) as long as the fiber. The fiber is faster for every n
+with both compilers. A generator that yields from a loop in a single coroutine
+was not measured.
+
+The table is for x86_64. Compiled for i386 (`address-model=32`) the fiber takes
+about 21 ns per value with GCC and 16 ns with Clang for n = 30.
 
 [endsect]
