@@ -30,14 +30,14 @@ namespace detail {
 // entry_copy and deleter_copy. A fiber_context constructed without a stack has a
 // fiber_default_stack as deleter_copy. `entry` is initialized before `deleter`.
 template< typename F, typename D >
-struct fiber_context_record : fiber_state {
+struct BOOST_CONTEXT_FIBER_ABI fiber_context_record : fiber_state {
     std::span< std::byte >      stack;
     [[no_unique_address]] F     entry;
     [[no_unique_address]] D     deleter;
 
     template< typename F2, typename D2 >
     fiber_context_record( std::span< std::byte > stack_, F2 && entry_, D2 && deleter_) :
-        fiber_state{ nullptr, nullptr },
+        fiber_state{},
         stack( stack_),
         entry( std::forward< F2 >( entry_) ),
         deleter( std::forward< D2 >( deleter_) ) {
@@ -72,7 +72,7 @@ void fiber_context_run( Rec * rec, fiber_state * previous);
 // called by the fiber that resume_with( Fn && fn) resumes; defined in
 // <experimental/fiber_context>
 template< typename Fn >
-transfer_t fiber_context_ontop( transfer_t t);
+BOOST_CONTEXT_FIBER_ABI transfer_t fiber_context_ontop( transfer_t t);
 
 // Prepares a fiber on `stack`: constructs its record from `stack` and `args` at the top of
 // the stack and returns the state of the prepared fiber. `segments` is the split-stack
@@ -90,7 +90,7 @@ fiber_state * prepare_fiber_context( std::span< std::byte > stack, void ** segme
     fcontext_t const fctx = make_fcontext( stack_top, size, & fiber_context_entry< Rec >);
     Rec * const rec = ::new ( storage) Rec( stack, std::forward< Args >( args) ... );
     // the fiber takes its record and switches back: it is prepared
-    rec->fctx = fiber_context_start( fctx, rec, segments);
+    rec->suspended_at( fiber_context_start( fctx, rec, segments) );
     return rec;
 }
 

@@ -14,6 +14,9 @@
 //
 // Each architecture supplies `inline_switch()` and the layout of the context-data in
 // experimental/bits/fc_fcontext_<arch>_<abi>_<format>_inline.hpp.
+//
+// If the compiler has built-in functions for the switch, experimental/bits/fc_fcontext_builtin.hpp
+// supplies inline_switch() and make_fcontext() instead (BOOST_CONTEXT_FIBER_BUILTINS).
 
 // needs transfer_t, which fcontext.hpp defines before it includes this header
 #if ! defined(BOOST_CONTEXT_DETAIL_FCONTEXT_H)
@@ -24,7 +27,9 @@
 # error "fcontext_t: requires GCC or Clang"
 #endif
 
-#if defined(__ELF__)
+#if defined(BOOST_CONTEXT_FIBER_BUILTINS)
+# include <experimental/bits/fc_fcontext_builtin.hpp>
+#elif defined(__ELF__)
 #if defined(__x86_64__) && ! defined(__ILP32__)
 # include <experimental/bits/fc_fcontext_x86_64_sysv_elf_inline.hpp>
 #elif defined(__x86_64__)
@@ -86,7 +91,7 @@ namespace detail {
 
 // Suspends the current context, resumes `to` and returns the transfer_t the context that
 // resumes the current context passes. `fn` is run on top of `to`.
-[[gnu::always_inline]] inline
+BOOST_CONTEXT_FIBER_ABI [[gnu::always_inline]] inline
 transfer_t switch_fcontext( fcontext_t const to, void * vp, transfer_t (* fn)( transfer_t) ) {
     void * const fctx = inline_switch( to, vp, fn);
     transfer_t t = { fctx, vp };
@@ -97,13 +102,13 @@ transfer_t switch_fcontext( fcontext_t const to, void * vp, transfer_t (* fn)( t
     return t;
 }
 
-[[gnu::always_inline]] inline
+BOOST_CONTEXT_FIBER_ABI [[gnu::always_inline]] inline
 transfer_t jump_fcontext( fcontext_t const to, void * vp) {
     return switch_fcontext( to, vp, nullptr);
 }
 
 // based on an idea of Giovanni Derreta
-[[gnu::always_inline]] inline
+BOOST_CONTEXT_FIBER_ABI [[gnu::always_inline]] inline
 transfer_t ontop_fcontext( fcontext_t const to, void * vp, transfer_t (* fn)( transfer_t) ) {
     return switch_fcontext( to, vp, fn);
 }

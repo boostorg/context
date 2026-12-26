@@ -73,6 +73,29 @@
 # endif
 #endif
 
+// GCC and Clang with __builtin_fiber_switch() emit the context switch themselves
+// (experimental/bits/fc_fcontext_builtin.hpp). The asm statement is used
+// - if BOOST_CONTEXT_NO_FIBER_BUILTINS is defined
+// - with BOOST_USE_TSX, because the compiler can put a vzeroupper in front of its switch
+// - with BOOST_CONTEXT_TLS_STACK_PROTECTOR, because its switch does not exchange the guard
+#if ! defined(BOOST_CONTEXT_NO_FIBER_BUILTINS) && ! defined(BOOST_USE_TSX) && \
+    ! defined(BOOST_CONTEXT_TLS_STACK_PROTECTOR) && defined(__has_builtin) && \
+    defined(__ELF__) && ( ( defined(__x86_64__) && ! defined(__ILP32__) ) || defined(__i386__) )
+# if __has_builtin(__builtin_fiber_switch)
+#  define BOOST_CONTEXT_FIBER_BUILTINS
+# endif
+#endif
+
+// Code that uses the built-in functions and code that uses the asm statement can not
+// exchange fibers: a suspended fiber looks different. Types and functions that depend on it
+// have other symbols with the built-in functions, so that a program that mixes both does not
+// link.
+#if defined(BOOST_CONTEXT_FIBER_BUILTINS)
+# define BOOST_CONTEXT_FIBER_ABI [[gnu::abi_tag( "fiber_builtins")]]
+#else
+# define BOOST_CONTEXT_FIBER_ABI
+#endif
+
 // modern architectures have cachelines with 64byte length
 // ARM Cortex-A15 32/64byte, Cortex-A9 16/32/64bytes
 // MIPS 74K: 32byte, 4KEc: 16byte

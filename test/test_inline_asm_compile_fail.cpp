@@ -21,6 +21,9 @@
 //   other supported ELF architectures: invalidate their architecture macro so the
 //                   dispatcher's unsupported-architecture guard fires.
 
+// The guards are those of the inline assembly.
+#define BOOST_CONTEXT_NO_FIBER_BUILTINS
+
 // Pre-include the configuration headers so the mutated architecture macros are only
 // observed by the inline assembly guards, not by the platform standard library.
 #include <cstddef>

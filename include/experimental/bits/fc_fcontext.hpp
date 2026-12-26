@@ -24,9 +24,11 @@ struct transfer_t {
 
 }}}
 
-// jump_fcontext() and ontop_fcontext() are inline functions (GNU inline assembly)
+// jump_fcontext() and ontop_fcontext() are inline functions (GNU inline assembly, or
+// built-in functions of the compiler)
 # include <experimental/bits/fc_fcontext_inline.hpp>
 
+#if ! defined(BOOST_CONTEXT_FIBER_BUILTINS)
 namespace std {
 namespace experimental {
 namespace detail {
@@ -34,6 +36,7 @@ namespace detail {
 BOOST_CONTEXT_DECL fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) );
 
 }}}
+#endif
 
 #endif // BOOST_CONTEXT_DETAIL_FCONTEXT_H
 

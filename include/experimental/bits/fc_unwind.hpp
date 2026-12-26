@@ -33,7 +33,7 @@ namespace detail {
 // One call of unwind(), in the frame of fiber_unwind(): the fiber that unwinds another one
 // waits there until the stack of that fiber is unwound, so the exception object is not on
 // the stack that is unwound.
-struct fiber_unwinder {
+struct BOOST_CONTEXT_FIBER_ABI fiber_unwinder {
     // The state of the waiting fiber. First member: the fiber that is unwound receives its
     // address as the state of the previous fiber.
     fiber_state         self;
@@ -97,7 +97,7 @@ inline void fiber_unwind_cleanup( _Unwind_Reason_Code, _Unwind_Exception * excep
 // Runs on top of the fiber that unwind() unwinds, like a function passed to resume_with():
 // unwinds the stack of the fiber up to the handler of fiber_context_entry(), which ends
 // the fiber. Does not return.
-inline transfer_t fiber_context_unwind( transfer_t t) {
+BOOST_CONTEXT_FIBER_ABI inline transfer_t fiber_context_unwind( transfer_t t) {
     fiber_unwinder * const u = reinterpret_cast< fiber_unwinder * >( static_cast< fiber_state * >( t.data) );
     _Unwind_ForcedUnwind( & u->exception, & fiber_unwind_stop, nullptr);
     // returns only if the stack can not be unwound
@@ -111,7 +111,7 @@ inline transfer_t fiber_context_unwind( transfer_t t) {
 // module for this: the fiber may be unwound by code of another shared library, and its
 // frames may be in any stack segment. Reads header_words + 1 words at most and one word
 // behind an exception object.
-inline fiber_unwinder * fiber_unwind_caught( void const * caught) noexcept {
+BOOST_CONTEXT_FIBER_ABI inline fiber_unwinder * fiber_unwind_caught( void const * caught) noexcept {
     char const * p = static_cast< char const * >( caught);
     std::uintptr_t word;
     for ( std::size_t zeros = 0; ; ++zeros, p += sizeof( word) ) {
@@ -162,7 +162,7 @@ void fiber_unwind_finish( fiber_state * record, transfer_t (* exit)( transfer_t)
     if ( nullptr == u) [[unlikely]] {
         std::terminate();
     }
-    ontop_fcontext( u->self.fctx, record, exit);
+    ontop_fcontext( u->self.fctx(), record, exit);
     std::unreachable();
 }
 
@@ -183,7 +183,7 @@ void fiber_unwind_finish( fiber_state * record, transfer_t (* exit)( transfer_t)
     std::memcpy( & u.exception.exception_class, exception_class, sizeof( exception_class) );
     u.exception.exception_cleanup = & fiber_unwind_cleanup;
     u.identity = & u;
-    fiber_context_switch( state->fctx, & u.self, & fiber_context_unwind);
+    fiber_context_switch( state->fctx(), & u.self, & fiber_context_unwind);
 }
 
 }}}
