@@ -201,7 +201,7 @@ template< typename Rec >
 template< typename Rec >
 void fiber_context_entry( transfer_t t) noexcept {
     Rec * const rec = static_cast< Rec * >( static_cast< fiber_state * >( t.data) );
-#if defined(BOOST_CONTEXT_FORCED_UNWIND)
+#if defined(BOOST_CONTEXT_FORCED_UNWIND) || defined(_MSC_VER)
     try {
 #endif
     // back to the constructor of fiber_context: the fiber is prepared
@@ -225,6 +225,14 @@ void fiber_context_entry( transfer_t t) noexcept {
         fiber_unwind_finish( static_cast< fiber_state * >( rec), & fiber_context_exit< Rec >);
     } catch ( ...) {
         // as without these handlers: the stack is unwound before the program terminates
+        std::terminate();
+    }
+#elif defined(_MSC_VER)
+    } catch ( ...) {
+        // With the Microsoft C++ ABI the search for a handler does not end at a function
+        // that is noexcept. A thread has a frame of the system at the bottom of its stack
+        // that calls std::terminate() if no handler is found, a fiber has none: without this
+        // handler the system would end the program, with the exception code as exit status.
         std::terminate();
     }
 #endif
