@@ -71,6 +71,25 @@ explicit is_segmented_stack_supported ;
 exe is_llvm_libunwind : is_llvm_libunwind.cpp ;
 explicit is_llvm_libunwind ;
 
+# GCC and Clang with built-in functions for the switch do not use the inline assembly, which
+# the targets *_no_builtins test with these compilers.
+obj is_fiber_switch_builtin : is_fiber_switch_builtin.cpp ;
+explicit is_fiber_switch_builtin ;
+
+local only-when-fiber-switch-is-builtin =
+    [ check-target-builds is_fiber_switch_builtin "built-in context switch" : : <build>no ]
+  ;
+local without-builtins =
+    $(only-when-fiber-switch-is-builtin)
+    <define>BOOST_CONTEXT_NO_FIBER_BUILTINS
+  ;
+
+# a fiber can not be passed to code that switches with the inline assembly
+obj test_fiber_context_mixed_no_builtins : test_fiber_context_mixed.cpp
+    : $(only-when-fcontext-is-supported)
+      $(without-builtins) ;
+explicit test_fiber_context_mixed_no_builtins ;
+
 local only-when-segmented-stack-is-available =
     [ check-target-builds is_segmented_stack_supported "segmented stacks" : <segmented-stacks>on : <build>no ]
     [ check-target-builds is_llvm_libunwind "LLVM libunwind" : <build>no ]
@@ -203,7 +222,26 @@ $(fiber-context-compile-fail-tests)
     $(only-when-fcontext-is-supported)
     $(only-when-segmented-stack-is-available)
     $(thread-requires)
-    : test_fiber_segmented ] ;
+    : test_fiber_segmented ]
+
+[ link-fail test_fiber_context_mixed.cpp test_fiber_context_mixed_no_builtins
+    : $(only-when-fcontext-is-supported)
+      $(only-when-fiber-switch-is-builtin)
+    : test_fiber_context_mixed ]
+
+[ run test_fiber_context.cpp :
+    : :
+    $(only-when-fcontext-is-supported)
+    $(without-builtins)
+    $(thread-requires)
+    : test_fiber_context_no_builtins ]
+
+[ run test_fiber.cpp :
+    : :
+    $(only-when-fcontext-is-supported)
+    $(without-builtins)
+    $(thread-requires)
+    : test_fiber_no_builtins ] ;
 
 
 test-suite full :
@@ -268,6 +306,24 @@ test-suite fc :
     <optimization>space
     $(only-when-fcontext-is-supported)
     : test_inline_asm_space ]
+
+[ run test_fcontext.cpp :
+    : :
+    $(only-when-fcontext-is-supported)
+    $(without-builtins)
+    : test_fcontext_no_builtins ]
+
+[ run test_fcontext_regs.cpp :
+    : :
+    $(only-when-fcontext-is-supported)
+    $(without-builtins)
+    : test_fcontext_regs_no_builtins ]
+
+[ run test_inline_asm.cpp :
+    : :
+    $(only-when-fcontext-is-supported)
+    $(without-builtins)
+    : test_inline_asm_no_builtins ]
 
 [ compile-fail test_inline_asm_compile_fail.cpp :
     $(only-when-fcontext-is-supported)

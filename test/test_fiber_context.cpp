@@ -7,6 +7,7 @@
 // std::experimental::fiber_context against P0876R24 [fiber.context]
 
 #include <array>
+#include <cfenv>
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
@@ -1601,6 +1602,77 @@ void test_appendix_c() {
 }
 #endif
 
+// C29: each fiber keeps its rounding mode, also if the fibers of a thread have different ones
+// and every switch has to load the control register. The fibers are switched at every depth of
+// a recursion. With BOOST_USE_SEGMENTED_STACKS the recursion leaves the first segment, so that
+// a switch happens close to the end of a segment, too. On i386 only if GCC has built-in
+// functions for the switch, because its libgcc keeps more space free below the lowest frame of
+// a segment. In that of GCC 16 __cxa_get_globals(), which every switch calls, can overflow the
+// segment: it needs 920 bytes with glibc 2.44, where the access to its thread_local object
+// saves the vector registers.
+
+#if ( ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX) ) || defined(__s390x__) || \
+    ( ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && \
+      ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__) )
+# define BOOST_CONTEXT_TEST_FP_CONTROL
+# if defined(BOOST_USE_SEGMENTED_STACKS) && \
+     ( defined(__x86_64__) || ( defined(BOOST_CONTEXT_FIBER_BUILTINS) && ! defined(__clang__) ) )
+static constexpr int fp_control_depth = 3000;
+# else
+static constexpr int fp_control_depth = 100;
+# endif
+
+static int fp_control_errors = 0;
+
+template< int N >
+[[gnu::noinline]] void fp_control_recursion( ctx::fiber_context & caller, int depth, int mode) {
+    char volatile frame[ N];
+    frame[ 0] = static_cast< char >( depth);
+    frame[ N - 1] = static_cast< char >( depth);
+    caller = std::move( caller).resume();
+    fp_control_errors += mode != std::fegetround();
+    if ( 0 < depth) {
+        fp_control_recursion< N >( caller, depth - 1, mode);
+    }
+    caller = std::move( caller).resume();
+    fp_control_errors += mode != std::fegetround();
+    fp_control_errors += static_cast< char >( depth) != frame[ 0] || static_cast< char >( depth) != frame[ N - 1];
+}
+
+template< int N >
+static void fp_control() {
+    ctx::fiber_context up{ []( ctx::fiber_context && caller) {
+            std::fesetround( FE_UPWARD);
+            fp_control_recursion< N >( caller, fp_control_depth, FE_UPWARD);
+            return std::move( caller);
+        } };
+    ctx::fiber_context down{ []( ctx::fiber_context && caller) {
+            std::fesetround( FE_DOWNWARD);
+            fp_control_recursion< N + 8 >( caller, fp_control_depth, FE_DOWNWARD);
+            return std::move( caller);
+        } };
+    int switches = 0;
+    while ( up) {
+        up = std::move( up).resume();
+        fp_control_errors += FE_TONEAREST != std::fegetround();
+        down = std::move( down).resume();
+        fp_control_errors += FE_TONEAREST != std::fegetround();
+        ++switches;
+    }
+    CHECK( ! down);
+    CHECK_EQUAL( switches, 2 * ( fp_control_depth + 1) + 1);
+}
+
+static void test_fp_control() {
+    fp_control< 8 >();
+    fp_control< 24 >();
+    fp_control< 40 >();
+    fp_control< 56 >();
+    fp_control< 104 >();
+    CHECK_EQUAL( fp_control_errors, 0);
+}
+#endif
+
 int main() {
     test_empty();
     test_move_swap();
@@ -1632,6 +1704,9 @@ int main() {
     test_write_before_destructor();
     test_throwing_copy();
     test_can_resume();
+#if defined(BOOST_CONTEXT_TEST_FP_CONTROL)
+    test_fp_control();
+#endif
 #if defined(BOOST_CONTEXT_MANAGE_EXCEPTION_STATE)
     test_appendix_a();
     test_appendix_b();

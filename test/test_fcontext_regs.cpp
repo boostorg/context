@@ -1253,6 +1253,37 @@ static void test_fp_control_one_differs() {
     set_cw( 0x037f);
 }
 
+// A new context starts with the FP control words that the thread had when it called
+// make_fcontext().
+
+static std::uint32_t new_mxcsr;
+static std::uint16_t new_cw;
+
+static void new_other( ctx::transfer_t t) {
+    for (;;) {
+        new_mxcsr = get_mxcsr();
+        new_cw = get_cw();
+        t = ctx::jump_fcontext( t.fctx, nullptr);
+    }
+}
+
+static void test_fp_control_new_context() {
+    alignas(16) static char stack[ 64 * 1024];
+    set_mxcsr( other_mxcsr);
+    set_cw( other_cw);
+    ctx::fcontext_t c = ctx::make_fcontext( stack + sizeof( stack), sizeof( stack), new_other);
+    set_mxcsr( main_mxcsr);
+    set_cw( main_cw);
+    ctx::jump_fcontext( c, nullptr);
+    CHECK_EQUAL( new_mxcsr, other_mxcsr & mxcsr_control);
+    CHECK_EQUAL( new_cw, other_cw);
+    CHECK_EQUAL( get_mxcsr(), main_mxcsr & mxcsr_control);
+    CHECK_EQUAL( get_cw(), main_cw);
+    // default environment for the rest of the process
+    set_mxcsr( 0x1f80);
+    set_cw( 0x037f);
+}
+
 // Of MXCSR the switch keeps only the control bits per context. The exception flags are
 // caller-saved: the resumed context gets those of the suspended context, whether the
 // switch loads the control bits or not.
@@ -1941,6 +1972,7 @@ int main() {
     test_registers();
 #if ( defined(__x86_64__) || defined(__i386__) ) && ! defined(BOOST_USE_TSX)
     test_fp_control_one_differs();
+    test_fp_control_new_context();
     test_mxcsr_flags();
 #endif
 #if ( defined(__powerpc__) || defined(__ppc__) ) && ! defined(__powerpc64__) && ! defined(__ppc64__) && ! defined(_SOFT_FLOAT) && ! defined(__NO_FPRS__)
