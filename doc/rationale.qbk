@@ -22,11 +22,11 @@ so that its exceptions unwind normally.
 The asm statement restores what the compiler cannot treat as clobbered: the frame
 pointer; the global pointer on MIPS ($28) and alpha ($29); the register Clang uses
 as base pointer in functions with variable-sized objects (r6 on arm, x19 on arm64,
-$23 on MIPS, s1 on riscv64, $s8 on loongarch64); r11-r13 on s390x; on Windows the
-stack and fiber fields of the thread environment block and, on i386, the SEH
-exception list. On alpha it also saves the callee-saved registers itself, because
-GCC moves clobbered registers into exception landing pads ahead of the code that
-computes the global pointer there.
+$23 on MIPS, s1 on riscv64, $s8 on loongarch64, esi on i386 Windows); r11-r13 on
+s390x; on Windows the stack and fiber fields of the thread environment block and,
+on i386, the SEH exception list. On alpha it also saves the callee-saved registers
+itself, because GCC moves clobbered registers into exception landing pads ahead of
+the code that computes the global pointer there.
 
 The callee-saved registers among the clobbers are saved in the prologue of the
 function that contains the switch, once per call of that function (on x86_64 SysV
