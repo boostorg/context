@@ -12,7 +12,9 @@
 // If the compiler has built-in functions for the switch, the headers do not use this
 // make_fcontext(). It is in the library nevertheless, for code from other compilers.
 
-#define BOOST_CONTEXT_NO_FIBER_BUILTINS
+#if ! defined(BOOST_CONTEXT_NO_FIBER_BUILTINS)
+# define BOOST_CONTEXT_NO_FIBER_BUILTINS
+#endif
 #include <experimental/bits/fc_fcontext.hpp>
 
 #if ( defined(__x86_64__) && ! ( defined(__APPLE__) && defined(__MACH__) ) ) || \
