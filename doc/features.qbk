@@ -318,8 +318,15 @@ thread.
   RTM transaction. It neither saves nor loads MXCSR and the x87 control word,
   which the fibers of a thread then share, and it leaves out `vzeroupper` in code
   compiled for AVX.
+* Built-in functions: with `BOOST_CONTEXT_NO_FIBER_BUILTINS` the switch is always the
+  asm statement, also if the compiler has
+  [link fiber_context.rationale.built_in_functions built-in functions] for it.
+  `BOOST_USE_TSX` and `BOOST_CONTEXT_TLS_STACK_PROTECTOR` have the same effect, because
+  the switch of the compiler may contain `vzeroupper` and does not exchange the guard.
 
 These macros change the switch or the record of a fiber: define them for the
 library and for all code that includes its headers, or for none of it.
+`BOOST_CONTEXT_NO_FIBER_BUILTINS` does not concern the library, only the code that
+includes its headers.
 
 [endsect]

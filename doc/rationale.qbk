@@ -34,6 +34,34 @@ function that contains the switch, once per call of that function (on x86_64 Sys
 and arm64, GCC 16 on x86 and arm64) avoids this for functions that are not
 inlined; the library does not use it.
 
+[heading Built-in functions]
+
+On x86_64 and i386 (ELF) the library uses `__builtin_fiber_init()` and
+`__builtin_fiber_switch()` instead of the asm statement if the compiler has them
+(`__has_builtin()`; no release of GCC or Clang up to December 2026 has them). The
+compiler emits the switch in the same place then. What differs:
+
+* The compiler knows what a switch changes. It needs no list of clobbered
+  registers that has to follow the extensions of the instruction set, and the
+  switch obeys options such as `-mretpoline` and `-mindirect-branch=thunk`.
+* A suspended fiber is described by an object whose address is known before the
+  switch. This object is part of the state of the fiber, so the fiber that is
+  resumed does not store where the previous one waits, and the next switch does
+  not load it.
+* The built-in functions leave the floating-point control words alone. The library
+  saves them and compares them with those of the fiber it resumes before the
+  switch. If they differ, a function that is not inlined loads them and switches:
+  a compiler does not know that floating-point operations depend on the control
+  words, and could move one of the caller between the loads and the switch.
+
+On a Broadwell Xeon the switch takes about the same time in both variants.
+
+A fiber cannot be passed between code with the built-in functions and code with
+the asm statement, for example from GCC 16: a suspended fiber looks different.
+`fiber_context` has another mangled name with the built-in functions, so that such
+a program does not link. The compiled library works with both, whichever compiler
+has built it.
+
 [heading Floating-point control registers]
 
 The x86 switch saves the x87 control word and the control bits of MXCSR on every
@@ -52,7 +80,7 @@ A `fiber_context` holds a pointer to the state of the fiber it represents, which
 lives on the stack of that fiber: for a prepared fiber at the top of the stack,
 next to the copy of the entry function and the deleter; for a suspended fiber in
 the frame of the `resume()` or `resume_with()` call it waits in. The state holds
-the stack pointer of the fiber and its owning thread, identified by the address
+the place where the fiber is resumed and its owning thread, identified by the address
 of the thread's exception globals (`__cxa_get_globals()`), which the switch
 fetches anyway to give every fiber its own exception state.
 

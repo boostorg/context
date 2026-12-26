@@ -12,7 +12,8 @@ This library implements `std::experimental::fiber_context` as specified by
 stackful context switching for C++23. The class is declared in the header
 `<experimental/fiber_context>`, and everything is in the namespace
 `std::experimental`. The context switch is GNU inline assembly that GCC and Clang
-emit where a fiber is resumed.
+emit where a fiber is resumed, or a
+[link fiber_context.rationale.built_in_functions built-in function] of the compiler.
 
 [heading Fibers in P0876]
 
