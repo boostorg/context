@@ -95,6 +95,10 @@ jobs:
               ./b2 libs/context/test
             echo "::endgroup::"
 
+      # b2 also succeeds if it skips all tests because the compiler does not support the library
+      - name: Check that tests have passed
+        run: find bin.v2/libs/context/test -type f -name '*.test' | grep -c .
+
   # MIPS: there are no images with a compiler for C++23. The cross compilers of ubuntu-24.04
   # (GCC 12; ubuntu-26.04 has none for MIPS) build the tests, QEMU runs them.
   cross:
@@ -148,6 +152,10 @@ jobs:
         run: ./b2 libs/context/test toolset=gcc-cross target-os=linux architecture=mips
              address-model=${{ matrix.address-model }}
              "testing.launcher=${{ matrix.qemu }} -L /usr/${{ matrix.target }}"
+
+      # b2 also succeeds if it skips all tests because the compiler does not support the library
+      - name: Check that tests have passed
+        run: find bin.v2/libs/context/test -type f -name '*.test' | grep -c .
 
   native:
     name: native ${{ matrix.os }} ${{ matrix.toolset }} ${{ matrix.options }}
@@ -219,3 +227,8 @@ jobs:
 
       - name: Build and test
         run: b2 libs/context/test toolset=${{ matrix.toolset }} ${{ matrix.options }}
+
+      # b2 also succeeds if it skips all tests because the compiler does not support the library
+      - name: Check that tests have passed
+        shell: bash
+        run: find bin.v2/libs/context/test -type f -name '*.test' | grep -c .

@@ -50,6 +50,10 @@ jobs:
           cd ../boost-root
           ./b2 -j3 libs/$LIBRARY/test variant=debug,release
 
+      # b2 also succeeds if it skips all tests because the compiler does not support the library
+      - name: Check that tests have passed
+        run: find ../boost-root/bin.v2/libs/$LIBRARY/test -type f -name '*.test' | grep -c .
+
   windows:
     strategy:
       fail-fast: false
@@ -100,3 +104,8 @@ jobs:
         run: |
           cd ../boost-root
           b2 -j3 libs/%LIBRARY%/test toolset=clang-win embed-manifest-via=linker variant=debug,release
+
+      # b2 also succeeds if it skips all tests because the compiler does not support the library
+      - name: Check that tests have passed
+        shell: bash
+        run: find ../boost-root/bin.v2/libs/$LIBRARY/test -type f -name '*.test' | grep -c .
