@@ -14,8 +14,12 @@ project /boost/context
     : common-requirements
         <include>include
     : requirements
-        # Auto-detect toolset default address-model and architecture.
-        [ predef.address-model ]
+        # Auto-detect toolset default address-model and architecture. The size of a pointer
+        # gives the address-model: predef.address-model takes riscv64 for 32-bit
+        # (https://github.com/boostorg/predef/issues/135) and 32-bit MIPS for 64-bit
+        # (https://github.com/boostorg/predef/issues/127).
+        [ predef.check "__SIZEOF_POINTER__ == 0.0.4" : : <address-model>32 ]
+        [ predef.check "__SIZEOF_POINTER__ == 0.0.8" : : <address-model>64 ]
         [ predef.architecture ]
     ;
 
