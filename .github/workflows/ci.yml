@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-22.04, ubuntu-24.04, macos-13, macos-14, macos-15 ]
+        os: [ ubuntu-24.04, ubuntu-26.04, macos-15, macos-26, macos-26-intel ]
 
     runs-on: ${{ matrix.os }}
 
@@ -83,8 +83,20 @@ jobs:
           cmd /c bootstrap
           b2 -d0 headers
 
+      # With the default toolset, msvc, b2 builds nothing of this library. The Microsoft STL
+      # needs the Clang that Visual Studio comes with: the LLVM of the image can be too old for
+      # it (error STL1000).
+      - name: Use the Clang of Visual Studio
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath
+          $bin = "$vs\VC\Tools\Llvm\$env:RUNNER_ARCH\bin"
+          & "$bin\clang-cl.exe" --version
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Run tests
         shell: cmd
         run: |
           cd ../boost-root
-          b2 -j3 libs/%LIBRARY%/test variant=debug,release
+          b2 -j3 libs/%LIBRARY%/test toolset=clang-win embed-manifest-via=linker variant=debug,release

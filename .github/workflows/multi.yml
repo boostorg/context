@@ -26,13 +26,14 @@ jobs:
           - linux/arm/v5
           - linux/arm/v7
           - linux/arm64/v8
-          - linux/mips64le
           - linux/ppc64le
           - linux/s390x
         include:
           - { container: 'debian:experimental', platform: linux/riscv64 }
-          - { container: 'lpenz/debian-buster-mipsel', platform: linux/mipsel }
-          - { container: 'lpenz/debian-buster-mips', platform: linux/mips }
+          # Docker 29.4.2 on ubuntu-26.04 blocks the system call socketcall, with which the
+          # glibc of i386 does everything with sockets: the container has no network
+          # (https://github.com/actions/runner-images/issues/14790)
+          - { platform: linux/386, os: ubuntu-24.04 }
 
     steps:
       - name: Checkout Boost super-repo
@@ -76,9 +77,6 @@ jobs:
           options: -v ${{ github.workspace }}:/boost-root -w /boost-root ${{ matrix.platform && format('--platform {0}', matrix.platform) || '' }}
           run: |
             set -eu
-            echo "::group::Switch to archive repository"
-              ${{ contains(matrix.container, 'buster') }} && sed -i 's/deb.debian/archive.debian/' /etc/apt/sources.list && cat /etc/apt/sources.list
-            echo "::endgroup::"
             echo "::group::Install GCC"
               apt-get -o Acquire::Retries=3 update
               apt-get -o Acquire::Retries=3 -yq --no-install-suggests --no-install-recommends install g++
@@ -96,6 +94,60 @@ jobs:
             echo "::group::Run tests"
               ./b2 libs/context/test
             echo "::endgroup::"
+
+  # MIPS: there are no images with a compiler for C++23. The cross compilers of ubuntu-24.04
+  # (GCC 12; ubuntu-26.04 has none for MIPS) build the tests, QEMU runs them.
+  cross:
+    name: cross ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: mips-linux-gnu, address-model: 32, qemu: qemu-mips }
+          - { target: mipsel-linux-gnu, address-model: 32, qemu: qemu-mipsel }
+          - { target: mips64el-linux-gnuabi64, address-model: 64, qemu: qemu-mips64el }
+
+    steps:
+      - name: Checkout Boost super-repo
+        env:
+          REF: ${{ github.base_ref || github.ref_name }}
+          BRANCH: ${{ env.REF != 'develop' && env.REF != 'master' && 'develop' || env.REF }}
+        shell: bash
+        run: git clone -j10 --depth=1 --branch=${{ env.BRANCH }} --no-tags
+             https://github.com/boostorg/boost.git '${{ github.workspace }}'
+
+      # build.jam needs Predef. depinst does not find it: it only looks for included headers.
+      - name: Checkout minimal Boost
+        run: git submodule update --init --depth 1 --jobs 10 --single-branch --
+          tools/build
+          libs/config
+          libs/predef
+          tools/boostdep
+
+      - name: Checkout the commit
+        uses: actions/checkout@v7
+        with:
+          path: libs/context
+
+      - name: Checkout library dependencies
+        run: python tools/boostdep/depinst/depinst.py --git_args "--jobs 10" context
+
+      - name: Install the cross compiler and QEMU
+        run: |
+          set -eu
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 -y install g++-${{ matrix.target }} qemu-user
+          echo "using gcc : cross : ${{ matrix.target }}-g++ ;" > ~/user-config.jam
+          ${{ matrix.target }}-g++ -v
+
+      - name: Bootstrap
+        run: ./bootstrap.sh
+
+      - name: Build and test
+        run: ./b2 libs/context/test toolset=gcc-cross target-os=linux architecture=mips
+             address-model=${{ matrix.address-model }}
+             "testing.launcher=${{ matrix.qemu }} -L /usr/${{ matrix.target }}"
 
   native:
     name: native ${{ matrix.os }} ${{ matrix.toolset }} ${{ matrix.options }}
@@ -149,6 +201,18 @@ jobs:
         shell: pwsh
         if: ${{ runner.os == 'Windows' }}
         run: .\bootstrap.bat && echo "$pwd" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      # The Microsoft STL needs the Clang that Visual Studio comes with. The LLVM of the image
+      # can be too old for it (error STL1000).
+      - name: Use the Clang of Visual Studio
+        shell: pwsh
+        if: ${{ matrix.toolset == 'clang-win' }}
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath
+          $bin = "$vs\VC\Tools\Llvm\$env:RUNNER_ARCH\bin"
+          & "$bin\clang-cl.exe" --version
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Dump toolset info
         run: b2 libs/config/test//print_config_info toolset=${{ matrix.toolset }} ${{ matrix.options }}
