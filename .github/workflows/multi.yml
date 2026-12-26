@@ -43,10 +43,12 @@ jobs:
         run: git clone -j10 --depth=1 --branch=${{ env.BRANCH }} --no-tags
              https://github.com/boostorg/boost.git '${{ github.workspace }}'
 
+      # build.jam needs Predef. depinst does not find it: it only looks for included headers.
       - name: Checkout minimal Boost
         run: git submodule update --init --depth 1 --jobs 10 --single-branch --
           tools/build
           libs/config
+          libs/predef
           tools/boostdep
 
       - name: Checkout the commit
@@ -56,6 +58,10 @@ jobs:
 
       - name: Checkout library dependencies
         run: python tools/boostdep/depinst/depinst.py --git_args "--jobs 10" context
+
+      # print_config_info, which shows the toolset info, is a program of libs/config/test
+      - name: Checkout dependencies of the toolset info
+        run: python tools/boostdep/depinst/depinst.py --git_args "--jobs 10" config
 
       - name: "Setup QEMU and Docker"
         run: |
@@ -115,10 +121,12 @@ jobs:
         run: git clone -j10 --depth=1 --branch=${{ env.BRANCH }} --no-tags
              https://github.com/boostorg/boost.git '${{ github.workspace }}'
 
+      # build.jam needs Predef. depinst does not find it: it only looks for included headers.
       - name: Checkout minimal Boost
         run: git submodule update --init --depth 1 --jobs 10 --single-branch --
           tools/build
           libs/config
+          libs/predef
           tools/boostdep
 
       - name: Checkout the commit
@@ -128,6 +136,10 @@ jobs:
 
       - name: Checkout library dependencies
         run: python tools/boostdep/depinst/depinst.py --git_args "--jobs 10" context
+
+      # print_config_info, which shows the toolset info, is a program of libs/config/test
+      - name: Checkout dependencies of the toolset info
+        run: python tools/boostdep/depinst/depinst.py --git_args "--jobs 10" config
 
       - name: Bootstrap via bash
         shell: bash
