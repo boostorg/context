@@ -22,6 +22,7 @@
 #include <boost/array.hpp>
 #include <boost/assert.hpp>
 #include <boost/core/lightweight_test.hpp>
+#include <boost/core/uncaught_exceptions.hpp>
 #include <boost/lexical_cast.hpp>
 #include <boost/utility.hpp>
 #include <boost/variant.hpp>
@@ -44,6 +45,13 @@
 typedef boost::variant<int,std::string> variant_t;
 
 namespace ctx = boost::context;
+
+// std::uncaught_exceptions() is C++17: libstdc++ does not declare it with -std=c++11 and
+// -std=c++14. Not inlined: Boost.Core then calls __cxa_get_globals(), which is declared const,
+// so the compiler could reuse its result after another thread has resumed the fiber.
+BOOST_NOINLINE int uncaught_exceptions() {
+    return static_cast< int >( boost::core::uncaught_exceptions() );
+}
 
 int value1 = 0;
 std::string value2;
@@ -347,7 +355,7 @@ void test_ontop_exception() {
                     f = std::move( f).resume();
                 } catch ( my_exception & ex) {
                     value2 = ex.what();
-                    uncaught = std::uncaught_exceptions();
+                    uncaught = uncaught_exceptions();
                     return std::move( ex.f);
                 }
             }
@@ -576,7 +584,7 @@ void test_uncaught_exceptions() {
                         i_(i) {
                     }
                     ~scope_test() {
-                        i_ = std::uncaught_exceptions();
+                        i_ = uncaught_exceptions();
                     }
                 };
                 scope_test scope( i);
@@ -688,7 +696,7 @@ void test_switch_in_cleanups() {
     BOOST_CHECK( a);
     b = std::move( b).resume();
     BOOST_CHECK( b);
-    BOOST_CHECK_EQUAL( 0, std::uncaught_exceptions() );
+    BOOST_CHECK_EQUAL( 0, uncaught_exceptions() );
     a = std::move( a).resume();
     BOOST_CHECK( ! a);
     BOOST_CHECK( a_caught);
@@ -706,7 +714,7 @@ void test_uncaught_exceptions_unwinding() {
             i_(i) {
         }
         ~scope_test() {
-            i_ = std::uncaught_exceptions();
+            i_ = uncaught_exceptions();
         }
     };
     int i = 42;
@@ -740,9 +748,9 @@ void test_uncaught_exceptions_other_thread() {
             f_(f), before_(before), after_(after) {
         }
         ~suspend_test() {
-            before_ = std::uncaught_exceptions();
+            before_ = uncaught_exceptions();
             f_ = std::move( f_).resume();
-            after_ = std::uncaught_exceptions();
+            after_ = uncaught_exceptions();
         }
     };
     int before = 42;
@@ -761,10 +769,10 @@ void test_uncaught_exceptions_other_thread() {
     }};
     f = std::move(f).resume();
     // the exception that unwinds the suspended fiber is not counted in this thread
-    BOOST_CHECK_EQUAL( std::uncaught_exceptions(), 0);
+    BOOST_CHECK_EQUAL( uncaught_exceptions(), 0);
     std::thread t{ [&f,&in_thread]() {
         f = std::move(f).resume();
-        in_thread = std::uncaught_exceptions();
+        in_thread = uncaught_exceptions();
     }};
     t.join();
     BOOST_CHECK( ! f);
@@ -773,7 +781,7 @@ void test_uncaught_exceptions_other_thread() {
     BOOST_CHECK_EQUAL( after, 1);
     BOOST_CHECK( caught);
     BOOST_CHECK_EQUAL( in_thread, 0);
-    BOOST_CHECK_EQUAL( std::uncaught_exceptions(), 0);
+    BOOST_CHECK_EQUAL( uncaught_exceptions(), 0);
 }
 #endif
 
