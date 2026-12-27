@@ -39,8 +39,9 @@ namespace ctx = boost::context;
 // copy, marks them and gives them back: a pool corrupted by concurrent use hands out a stack
 // twice or crashes.
 void test_pooled_threads() {
-    const std::size_t stack_size = 16 * 1024;
-    const int threads = 4, rounds = 5000, held = 8;
+    // static: without /permissive- MSVC wants the lambda to capture const local variables
+    static const std::size_t stack_size = 16 * 1024;
+    static const int threads = 4, rounds = 5000, held = 8;
     ctx::pooled_fixedsize_stack salloc( stack_size, 4);
     std::atomic< int > errors{ 0 };
     std::atomic< bool > go{ false };
