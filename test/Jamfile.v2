@@ -200,6 +200,8 @@ test-suite minimal :
     <conditional>@fcontext-impl
     <cxxflags>-fcf-protection=full
     <define>SHADOW_STACK_SYSCALL=1
+    # dlsym() is in libdl before glibc 2.34
+    <linkflags>-ldl
     <variant>debug
     $(only-with-cet-shadow-stack)
     $(inline-asm-cxx11-requires)
