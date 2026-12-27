@@ -330,8 +330,10 @@ fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) 
     // stack-pointer of the new context when the trampoline is entered; the slot holds the
     // context-function
     std::uintptr_t * const entry = reinterpret_cast< std::uintptr_t * >( top - 0x10);
-    // SEH record of the new context
-    std::uintptr_t * const record = reinterpret_cast< std::uintptr_t * >( top - 0x8);
+    // SEH record of the new context. It ends below StackBase: if the last record of the chain
+    // reaches up to StackBase, Windows calls no handler for an exception (seen on Windows
+    // Server 2022; Windows Server validates the chain by default, SEHOP).
+    std::uintptr_t * const record = reinterpret_cast< std::uintptr_t * >( top - 0xc);
     // context-data, laid out as the asm statement in inline_switch() expects it
     std::uintptr_t * const data = reinterpret_cast< std::uintptr_t * >(
             top - 0x10 - BOOST_CONTEXT_INLINE_FRAME_SIZE);
