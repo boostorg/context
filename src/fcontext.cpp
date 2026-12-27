@@ -313,7 +313,7 @@ __asm__(
     "    movl    (%esp), %edx\n"
     "    pushl   %edx\n"
     "    pushl   %ecx\n"
-    "    pushl   %esi\n"
+    "    pushl   %ebx\n"
     "    pushl   %eax\n"
     "    call    _boost_context_inline_entry\n"
     "    hlt\n"
@@ -360,6 +360,8 @@ fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) 
     data[5] = reinterpret_cast< std::uintptr_t >( sp);
     data[6] = data[7] = reinterpret_cast< std::uintptr_t >( sp) - size;
     data[8] = 0;
+    // esi
+    data[9] = 0;
     // context-function
     entry[0] = reinterpret_cast< std::uintptr_t >( fn);
 

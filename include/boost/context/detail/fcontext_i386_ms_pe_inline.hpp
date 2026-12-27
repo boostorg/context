@@ -13,11 +13,17 @@
 // (src/fcontext.cpp) and shares the context-data layout defined here.
 //
 // The switch is an asm statement in the caller instead of a call into src/asm/*.S.
-// eax, ecx, esi and edi carry the switch contract; every other register but esp and ebp
-// is declared clobbered (the resumed context may have changed all of them), so the
-// compiler spills exactly what is live at the call site. The asm itself only saves ebp,
+// eax, ebx, ecx and edi carry the switch contract; every other register but esp, ebp and
+// esi is declared clobbered (the resumed context may have changed all of them), so the
+// compiler spills exactly what is live at the call site. The asm itself only saves ebp, esi,
 // the FP control words and swaps the exception list, stack and fiber fields of the TIB
 // (fs:0x0.., fs:0xe0c). There is no TLS stack guard on this ABI.
+//
+// esi is restored, neither clobbered nor an operand, because Clang uses it as base pointer
+// in functions with a realigned stack and a variable-sized object. With the Microsoft C++
+// ABI an argument passed by value can be such an object, and the stack is aligned to 4 bytes
+// only. Clang 20 and later reject an asm statement with an operand in the base pointer
+// ("Interference usage of base pointer/frame pointer").
 //
 // Context-data. A fcontext_t addresses its lowest byte. It is placed
 // BOOST_CONTEXT_INLINE_FRAME_SIZE bytes below the stack-pointer E the suspended context had
@@ -32,12 +38,13 @@
 //    0x18  StackLimit             (TIB + 0x8)
 //    0x1c  DeallocationStack      (TIB + 0xe0c)
 //    0x20  FiberData              (TIB + 0x10)
-//    0x24-0x2f unused
+//    0x24  esi
+//    0x28-0x2f unused
 //
-// A suspended context is entered with eax = fctx of the context that left, esi = its `vp`,
-// ecx = its `fn` (0 for jump_fcontext), ebp restored and esp == E. Every asm statement
-// has this very register contract at its resume label, so a context suspended in one
-// statement is resumable from any other.
+// A suspended context is entered with eax = fctx of the context that left, ebx = its `vp`,
+// ecx = its `fn` (0 for jump_fcontext), ebp and esi restored and esp == E. Every asm
+// statement has this very register contract at its resume label, so a context suspended in
+// one statement is resumable from any other.
 //
 // ontop_fcontext() resumes like jump_fcontext() and passes `fn` along in ecx. The resumed
 // context calls `fn` itself directly behind its asm statement and returns the result in
@@ -126,7 +133,7 @@
 #endif
 
 // Everything the i386 ABI treats as caller-saved plus the callee-saved registers that
-// are not preserved by the switch. eax, edi, esi and ecx are operands, esp and ebp are
+// are not preserved by the switch. eax, ebx, ecx and edi are operands, esp, ebp and esi are
 // restored by the asm. An asm statement is no call: nothing is implied clobbered.
 //
 // Registers of ISA extensions (SSE xmm0-xmm7, MMX) are clobbered whenever the compiler may
@@ -172,7 +179,7 @@
 #endif
 
 #define BOOST_CONTEXT_INLINE_CLOBBERS \
-    "ebx", "edx" \
+    "edx" \
     BOOST_CONTEXT_INLINE_CLOBBERS_SSE \
     , "st", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)" \
     BOOST_CONTEXT_INLINE_CLOBBERS_MMX \
@@ -196,6 +203,7 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "movl  $1f, 0xc(%%esp)\n\t"
         BOOST_CONTEXT_INLINE_SAVE_FPU
         "movl  %%ebp, 0x8(%%esp)\n\t"
+        "movl  %%esi, 0x24(%%esp)\n\t"
         // TIB fields of the current context
         "movl  %%fs:0x0, %%edx\n\t"    "movl  %%edx, 0x10(%%esp)\n\t"
         "movl  %%fs:0x4, %%edx\n\t"    "movl  %%edx, 0x14(%%esp)\n\t"
@@ -214,13 +222,14 @@ void * inline_switch( fcontext_t const to, void * & vp, transfer_t (* & fn)( tra
         "movl  0x1c(%%esp), %%edx\n\t" "movl  %%edx, %%fs:0xe0c\n\t"
         "movl  0x20(%%esp), %%edx\n\t" "movl  %%edx, %%fs:0x10\n\t"
         "movl  0x8(%%esp), %%ebp\n\t"
+        "movl  0x24(%%esp), %%esi\n\t"
         "movl  0xc(%%esp), %%edx\n\t"
         "leal  " BOOST_CONTEXT_INLINE_FRAME "(%%esp), %%esp\n\t"
         "jmp   *%%edx\n"
         // loads of MXCSR and of the x87 control-word, reached only where they differ
         BOOST_CONTEXT_INLINE_RESTORE_FPU_COLD
         "1:\n\t"
-        : "=a"( fctx), "+D"( target), "+S"( vp), "+c"( fn) BOOST_CONTEXT_INLINE_XMM_OUTPUTS
+        : "=a"( fctx), "+D"( target), "+b"( vp), "+c"( fn) BOOST_CONTEXT_INLINE_XMM_OUTPUTS
         :
         : BOOST_CONTEXT_INLINE_CLOBBERS);
     return fctx;
