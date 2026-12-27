@@ -154,6 +154,9 @@ jobs:
         include:
           - { os: macos, toolset: darwin, options: cxxstd=17 }
           - { os: macos, toolset: clang, options: cxxstd=17 }
+          # libc++ before C++17: Boost.Core then declares __cxa_get_globals(), and
+          # test_fiber checks that fiber.hpp compiles with it
+          - { os: macos, toolset: clang, options: cxxstd=14 }
           - { os: windows, toolset: gcc }
           - { os: windows, toolset: clang-win, options: embed-manifest-via=linker }
           - { os: windows, toolset: clang-win, options: "address-model=32 embed-manifest-via=linker" }
