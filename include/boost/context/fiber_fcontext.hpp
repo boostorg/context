@@ -106,8 +106,12 @@ struct __cxa_eh_globals {
 };
 
 #if defined(_LIBCPP_VERSION)
-// libc++abi and libcxxrt export the function, but <cxxabi.h> of libc++abi does not declare it
-extern "C" __cxa_eh_globals * __cxa_get_globals();
+// libc++abi and libcxxrt export __cxa_get_globals(), but <cxxabi.h> of libc++abi does not
+// declare it. A name of our own for the symbol: a second declaration of __cxa_get_globals()
+// does not compile if it has another exception specification than the first (Boost.Core
+// declares it noexcept, libcxxrt does not).
+extern "C" __cxa_eh_globals * boost_context_cxa_get_globals()
+    __asm__( BOOST_STRINGIZE( __USER_LABEL_PREFIX__) "__cxa_get_globals");
 #endif
 
 // Gives every fiber an exception state of its own. The constructor runs before
@@ -163,7 +167,11 @@ private:
         // result after the switch, but the fiber may be resumed in another
         // thread; a call through a volatile pointer is never reused
         // (libc++abi does not declare it noexcept)
+#if defined(_LIBCPP_VERSION)
+        static __cxa_eh_globals * ( * const volatile get)() = & boost_context_cxa_get_globals;
+#else
         static __cxa_eh_globals * ( * const volatile get)() = & __cxa_get_globals;
+#endif
         return get();
     }
 };
