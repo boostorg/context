@@ -53,6 +53,12 @@
  * *****************************************************/
 
 .file "make_mips64_n64_elf_gas.S"
+#ifdef __PIC__
+/* GCC configured with --with-mips-plt lets the assembler generate non-PIC code here, unlike
+   for C++. The absolute reference to _exit then needs a PLT entry, which a program at the
+   default address of n64 (0x120000000, no PIE) can not have. */
+.abicalls
+#endif
 .text
 .globl make_fcontext
 .hidden make_fcontext
