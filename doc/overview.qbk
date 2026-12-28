@@ -24,6 +24,18 @@ execution from within nested functions and, later, to resume from where it was
 suspended. While the execution path represented by a __con__ only runs on a
 single thread, it can be migrated to another thread at any given time.
 
+[warning A context that is resumed by another thread must not use `thread_local`
+variables, `errno`, `std::this_thread::get_id()`, `pthread_self()` or other
+thread-local state reliably. The compiler may compute the address of a
+`thread_local` object once and reuse it after a call that suspends the context;
+after the migration the function reads or writes the object of the thread it
+left: a data race, or a use-after-destruction if that thread has already ended.
+This applies to every function on the stack of the context, including functions
+in other libraries. GCC has no switch to disable this optimization (GCC bug
+26461, WONTFIX), and Clang has none either (LLVM issue 19551); MSVC `/GT` makes
+accesses to `__declspec(thread)` variables fiber-safe. See [link migrating_threads
+Migrating fibers and continuations between threads].]
+
 A [@http://en.wikipedia.org/wiki/Context_switch context switch] between threads
 requires system calls (involving the OS kernel), which can cost more than
 thousand CPU cycles on x86 CPUs. By contrast, transferring control vias

@@ -151,6 +151,14 @@ can be used to transfer exceptions between different continuations.
 
 [important Do not jump from inside a catch block.]
 
+[warning A continuation that is resumed by another thread obeys the same rules
+as a fiber, but its exception state does not travel with it: on every
+implementation a continuation shares the exception state of the thread. Do not
+call anything that may suspend the continuation inside a catch block or a
+destructor run by unwinding when another thread may resume it, and `thread_local`
+objects on its stack still break; see [link migrating_threads Migrating fibers
+and continuations between threads].]
+
 
 [#cc_ontop]
 [heading Executing function on top of a continuation]

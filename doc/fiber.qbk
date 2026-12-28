@@ -148,6 +148,14 @@ A fiber that is suspended in such a destructor must be resumed and not be
 destroyed. __con__, __ucontext__, __winfib__ and other C++ runtimes share the
 exception state of the thread.
 
+[warning Exception state travels with a migrating fiber only for
+`fcontext_t`/inline-asm on libstdc++/libc++abi. With `ucontext_t`, WinFiber or
+MSVC the fiber uses the exception state of the thread: do not call anything that
+may suspend the fiber inside a catch block or a destructor run by unwinding when
+another thread may resume it. Any `thread_local` objects on the stack still
+break as warned in [link migrating_threads Migrating fibers and continuations
+between threads].]
+
 If the copy or move of the __context_fn__ or of the __stack_allocator__ throws
 while a __fib__ is constructed, the constructor gives the stack back to the
 allocator (also a stack passed with `preallocated`) and passes the exception on.

@@ -14,6 +14,15 @@ enables a fiber to suspend execution from within nested functions and, later, to
 was suspended. While the execution path represented by a fiber only runs on a single thread, it can be
 migrated to another thread at any given time.
 
+**Warning:** A context that is resumed by another thread must not rely on `thread_local` variables,
+`errno`, `std::this_thread::get_id()` or other thread-local state. The compiler may cache the address of
+a `thread_local` object across a suspension, so after migration the code accesses the object of the
+thread it left (a data race, or a use-after-destruction if that thread has already ended). GCC has no
+switch to disable this (GCC bug 26461, WONTFIX), Clang neither (LLVM issue 19551); MSVC `/GT` makes
+`__declspec(thread)` accesses fiber-safe. Do not hold references to thread-local objects across a
+suspension point; see the Boost.Context documentation section "Migrating fibers and continuations
+between threads".
+
 A context switch between threads requires system calls (involving the OS kernel), which can cost more than
 thousand CPU cycles on x86 CPUs. By contrast, transferring control among fibers requires only fewer than
 hundred CPU cycles because it does not involve system calls as it is done within a single thread.

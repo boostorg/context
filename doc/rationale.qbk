@@ -252,6 +252,63 @@ into a function which was exited via a call to ['longjmp()] is undefined
 [footnote ISO/IEC 9899:1999, 2005, 7.13.2.1:2].
 
 
+[#migrating_threads]
+[heading Migrating fibers and continuations between threads]
+
+A fiber or continuation can be suspended on one thread and resumed on another:
+after `resume()` has returned on the source thread, the object can be handed to
+another thread with synchronization.
+
+What moves with the context:
+
+* the stack and stack pointer, the callee-saved registers, the split-stack
+  context (`segmented_stack`) and the shadow stack where present;
+* the floating-point control state only where the implementation keeps it per
+  context: x86 unless built with `htm=tsx`, s390x and ppc32 with hard floating
+  point. The other implementations leave the thread's floating-point control
+  register alone, so a migrated context runs with the settings of the new
+  thread;
+* the exception state of a `boost::context::fiber` with `fcontext_t` and
+  `inline-asm` on libstdc++ and libc++abi: `manage_exception_state` reads
+  `__cxa_get_globals()` through a volatile function pointer on every switch.
+  A continuation (`callcc()`) uses the exception state of the thread on every
+  implementation, like `ucontext_t`, WinFiber and MSVC. Do not resume such a
+  context on another thread while it handles an exception or is unwinding.
+
+What does not move:
+
+* `thread_local` storage, `errno`, thread identity and thread-owned
+  synchronization primitives, and the stacks or TLS of other frameworks.
+
+[warning A context that is resumed by another thread must not use `thread_local`
+variables, `errno`, `std::this_thread::get_id()`, `pthread_self()` or other
+thread-local state reliably. The compiler may compute the address of a
+`thread_local` object once and reuse it after a call that suspends the context;
+after the migration the function reads or writes the object of the thread it
+left: a data race, or a use-after-destruction if that thread has already ended.
+This applies to every function on the stack of the context, including functions
+in other libraries. GCC has no switch to disable this optimization (GCC bug
+26461, WONTFIX), and Clang has none either (LLVM issue 19551); MSVC `/GT` makes
+accesses to `__declspec(thread)` variables fiber-safe. A function must not use
+`errno` or another thread-local value both before and after a call that may
+suspend: evaluate it before the suspension, or in a function that is entered
+after the resume.]
+
+Calling rules:
+
+* Only one thread may resume a context at a time. Hand the `fiber` or
+  `continuation` object to the other thread with synchronization after
+  `resume()` has returned on the source thread.
+* Destroy or resume only a suspended context.
+* The `std::experimental::fiber_context` class of P0876 (branch `p0876` of
+  Boost.Context) forbids migration: its `can_resume()` asserts that the owning
+  thread resumes it.
+
+MSVC `/GT` makes `__declspec(thread)` accesses fiber-safe; GCC and Clang have
+no equivalent option. In Boost.Fiber the scheduler
+`boost::fibers::algo::shared_work` is the provided scheduler that uses
+migration.
+
 [#ucontext]
 [heading ucontext_t]
 
