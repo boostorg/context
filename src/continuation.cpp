@@ -42,6 +42,9 @@ activation_record_initializer::~activation_record_initializer() {
 
 namespace detail {
 
+// Not inlined, also not by link-time optimization: another thread might resume the continuation, but
+// the compiler would use the address of the thread_local variable again after the context switch.
+BOOST_NOINLINE
 activation_record *&
 activation_record::current() noexcept {
     // initialized the first time control passes; per thread
