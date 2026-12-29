@@ -63,6 +63,7 @@ project
       <toolset>msvc,<address-model>32:<asmflags>/safeseh
       <toolset>clang-win,<address-model>32:<asmflags>/safeseh
     : usage-requirements
+      <context-impl>winfib:<define>BOOST_USE_WINFIB
       <link>shared:<define>BOOST_CONTEXT_DYN_LINK=1
       <define>BOOST_CONTEXT_NO_LIB=1
       <optimization>speed:<define>BOOST_DISABLE_ASSERTS
