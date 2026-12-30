@@ -4,13 +4,13 @@
 #    (See accompanying file LICENSE_1_0.txt or copy at
 #          http://www.boost.org/LICENSE_1_0.txt)
 
-# Recursive Fibonacci solved by generators (fibonacci.cpp), for n = 2 to 30 and relative
-# to function recursion with a callback:
+# Recursive Fibonacci solved by generators (fibonacci.cpp), for n = 2 to 30: a generator on a
+# fiber_context compared with a generator of C++20 coroutines:
 #
 #   cd libs/context/performance
 #   ../../../b2 toolset=gcc
 #
-# builds fibonacci_fcontext and fibonacci_coroutine.
+# builds fibonacci.
 
 import-search /boost/config/checks ;
 import config : requires ;
@@ -34,25 +34,11 @@ project boost/context/performance
 obj is_fcontext_supported : ../test/is_fcontext_supported.cpp ;
 explicit is_fcontext_supported ;
 
-# stackful: std::experimental::fiber_context with fcontext_t (GNU inline assembly at the call
-# site)
-exe fibonacci_fcontext
+# stackful fiber_context and stackless C++20 coroutines in one program, so that it can
+# compare them
+exe fibonacci
     : fibonacci.cpp
       /boost/context//boost_context
     : [ check-target-builds is_fcontext_supported "fcontext_t (GNU inline assembly)" : : <build>no ]
-    ;
-
-# stackless: C++20 coroutines; both programs compile fibonacci.cpp with the same
-# properties except a define, so this one needs an obj target of its own name (one shared
-# fibonacci.o was linked into both)
-obj fibonacci_coroutine_obj
-    : fibonacci.cpp
-    : <define>FIBONACCI_CXX20_COROUTINE
       [ requires cxx20_hdr_coroutine ]
-    ;
-explicit fibonacci_coroutine_obj ;
-
-exe fibonacci_coroutine
-    : fibonacci_coroutine_obj
-    : [ requires cxx20_hdr_coroutine ]
     ;
