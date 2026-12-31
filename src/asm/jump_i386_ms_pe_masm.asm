@@ -19,6 +19,12 @@
 ;  |   ESI   |   EBX   |   EBP   |   EIP   |    to   |   data  |  EH NXT |SEH HNDLR|
 ;  ---------------------------------------------------------------------------------
 
+; b2 runs the C preprocessor over this file, which would replace BOOST_USE_TSX by its value,
+; but IFNDEF needs the name. MASM skips the comment block, the C preprocessor does not.
+COMMENT ~
+#undef BOOST_USE_TSX
+~
+
 .386
 .XMM
 .model flat, c

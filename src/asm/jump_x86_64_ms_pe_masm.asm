@@ -82,6 +82,12 @@
 ;  |       FCTX        |        DATA        |                                       |
 ;  ----------------------------------------------------------------------------------
 
+; b2 runs the C preprocessor over this file, which would replace BOOST_USE_TSX by its value,
+; but IFNDEF needs the name. MASM skips the comment block, the C preprocessor does not.
+COMMENT ~
+#undef BOOST_USE_TSX
+~
+
 .code
 
 jump_fcontext PROC BOOST_CONTEXT_EXPORT FRAME
