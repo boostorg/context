@@ -71,6 +71,11 @@ make_fcontext proc
     ; reserve space for context-data on context-stack
     sub  x0, x0, #0xd0
 
+    ; zero the saved frame-pointer slot (x29, at offset 0x90 of the context block) so a fiber
+    ; starts with a null frame-pointer terminator; a frame-pointer stack walker then stops at the
+    ; fiber entry instead of following an uninitialized value off the stack.
+    str  xzr, [x0, #0x90]
+
     ; save top address of context_stack as 'base'
     str  x3, [x0, #0xa0]
     ; save bottom address of context-stack as 'limit' and 'deallocation stack'
