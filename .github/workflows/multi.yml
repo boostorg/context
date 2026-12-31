@@ -213,3 +213,64 @@ jobs:
       # b2 builds the suite fc, the tests of fcontext_t, only if it is named
       - name: Build and test
         run: b2 libs/context/test libs/context/test//fc toolset=${{ matrix.toolset }} ${{ matrix.options }}
+
+  # On arm64 Windows b2 replaces fcontext_t by WinFiber. Only CMake builds the assembler sources
+  # there: *_armasm.asm with MSVC, *_armclang.S with the Clang of MSYS2.
+  cmake:
+    name: cmake windows-11-arm ${{ matrix.toolset }}
+    runs-on: windows-11-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { toolset: msvc, shell: bash, generator: '-A ARM64' }
+          - { toolset: mingw-clang, shell: 'msys2 {0}', generator: '-G "Ninja Multi-Config"' }
+
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+
+    steps:
+      - name: Checkout Boost super-repo
+        shell: bash
+        run: git clone --depth=1 --no-tags
+             --branch=${{ (github.base_ref || github.ref_name) == 'master' && 'master' || 'develop' }}
+             https://github.com/boostorg/boost.git '${{ github.workspace }}'
+
+      - name: Checkout boostdep
+        shell: bash
+        run: git submodule update --init --depth 1 tools/boostdep
+
+      - name: Checkout the commit
+        uses: actions/checkout@v7
+        with:
+          path: libs/context
+
+      - name: Checkout library dependencies
+        shell: bash
+        run: python tools/boostdep/depinst/depinst.py --git_args "--jobs 10" context
+
+      - name: Set up MSYS2
+        if: ${{ matrix.toolset == 'mingw-clang' }}
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANGARM64
+          update: true
+          pacboy: clang:p cmake:p ninja:p
+
+      - name: Configure
+        run: cmake -S . -B __build__ ${{ matrix.generator }} -DBOOST_INCLUDE_LIBRARIES=context
+             -DBOOST_CONTEXT_IMPLEMENTATION=fcontext -DBUILD_TESTING=ON
+
+      - name: Build tests
+        run: |
+          cmake --build __build__ --target tests --config Debug --parallel 4
+          cmake --build __build__ --target tests --config Release --parallel 4
+
+      # a defect of the assembler sources can also hang a test
+      - name: Run tests
+        run: |
+          status=0
+          ctest --test-dir __build__ -C Debug --output-on-failure --no-tests=error --timeout 300 || status=1
+          ctest --test-dir __build__ -C Release --output-on-failure --no-tests=error --timeout 300 || status=1
+          exit $status
