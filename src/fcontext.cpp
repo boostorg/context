@@ -189,9 +189,9 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 // A context made by make_fcontext() enters boost_context_inline_trampoline with the
 // contract registers of the switch (fctx, vp and fn of the context that left) and its
-// context-function in a frame slot. The trampoline loads it and calls this helper with the
-// C calling convention, so the context-function and the pending ontop call are ordinary
-// C++ calls.
+// context-function in a frame slot (arm64 PE: in x19). The trampoline loads it and calls
+// this helper with the C calling convention, so the context-function and the pending ontop
+// call are ordinary C++ calls.
 extern "C" BOOST_NORETURN void BOOST_CONTEXT_CALLDECL boost_context_inline_entry(
         void * fctx, void * vp, boost::context::detail::transfer_t (* fn)( boost::context::detail::transfer_t),
         void (* ctxfn)( boost::context::detail::transfer_t) )
@@ -1399,7 +1399,11 @@ fcontext_t make_fcontext( void * sp, std::size_t /* size */, void (* fn)( transf
 
 #elif defined(_WIN32) && defined(__aarch64__) && ! defined(__ILP32__)
 
-// arm64 AAPCS PE. The context-function is at E where the trampoline loads it.
+// arm64 AAPCS PE. The context-function is in x19, which the switch restores.
+//
+// The trampoline is the outermost frame: its return-address is null, and the stack-pointer
+// is equal to StackBase once it is unwound. A null return-address alone does not stop the
+// unwinder, an access violation in the context would hang the process.
 __asm__(
     ".text\n"
     ".def boost_context_inline_trampoline; .scl 2; .type 32; .endef\n"
@@ -1407,12 +1411,14 @@ __asm__(
     ".p2align 2\n"
     ".seh_proc boost_context_inline_trampoline\n"
     "boost_context_inline_trampoline:\n"
+    "    mov x30, xzr\n"
+    "    .seh_nop\n"
     "    stp x29, x30, [sp, #-16]!\n"
-    "    mov x29, sp\n"
     "    .seh_save_fplr_x 16\n"
+    "    mov x29, sp\n"
     "    .seh_set_fp\n"
     "    .seh_endprologue\n"
-    "    ldr x3, [sp, #16]\n"
+    "    mov x3, x19\n"
     "    bl boost_context_inline_entry\n"
     "    brk #0xf000\n"
     ".seh_endproc\n");
@@ -1423,31 +1429,25 @@ namespace detail {
 
 fcontext_t make_fcontext( void * sp, std::size_t size, void (* fn)( transfer_t) )
 {
-    // shift address to the lower 16 byte boundary
-    std::uintptr_t const top = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
-    // stack-pointer of the new context when the trampoline is entered; the slot holds the
-    // context-function
-    std::uintptr_t const E = top - 16;
-    std::uintptr_t * const entry = reinterpret_cast< std::uintptr_t * >( E);
+    // stack-pointer of the new context when the trampoline is entered: the lower 16 byte
+    // boundary
+    std::uintptr_t const E = reinterpret_cast< std::uintptr_t >( sp) & ~ static_cast< std::uintptr_t >( 15);
     // context-data, laid out as the asm statement in inline_switch() expects it
     std::uintptr_t * const data = reinterpret_cast< std::uintptr_t * >(
             E - BOOST_CONTEXT_INLINE_FRAME_SIZE);
 
-    std::uintptr_t const stack_base = reinterpret_cast< std::uintptr_t >( sp);
-    std::uintptr_t const stack_limit = stack_base - size;
+    std::uintptr_t const stack_limit = reinterpret_cast< std::uintptr_t >( sp) - size;
     // null frame-pointer terminator
     data[0] = 0;
     // resume address: entered by jump_fcontext() and ontop_fcontext()
     data[1] = reinterpret_cast< std::uintptr_t >( boost_context_inline_trampoline);
-    // TEB fields of the new context
-    data[2] = stack_base;
+    // TEB fields of the new context; StackBase is aligned like the stack-pointer
+    data[2] = E;
     data[3] = stack_limit;
     data[4] = stack_limit;
     data[5] = 0;
-    // saved x19
-    data[6] = 0;
-    // context-function
-    entry[0] = reinterpret_cast< std::uintptr_t >( fn);
+    // saved x19: the context-function
+    data[6] = reinterpret_cast< std::uintptr_t >( fn);
 
     return reinterpret_cast< fcontext_t >( data);
 }
