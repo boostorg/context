@@ -57,6 +57,9 @@ project
       <toolset>embarcadero,<address-model>32,<link>static:<define>BOOST_CONTEXT_EXPORT=
       <toolset>borland,<link>shared:<define>BOOST_CONTEXT_EXPORT=EXPORT
       <toolset>borland,<link>static:<define>BOOST_CONTEXT_EXPORT=
+      # tells AddressSanitizer about the switches between the stacks
+      <context-impl>ucontext,<address-sanitizer>on:<define>BOOST_USE_ASAN
+      <context-impl>ucontext,<address-sanitizer>norecover:<define>BOOST_USE_ASAN
       <link>shared:<define>BOOST_CONTEXT_DYN_LINK=1
       <define>BOOST_CONTEXT_SOURCE
       <threading>multi
@@ -64,6 +67,8 @@ project
       <toolset>clang-win,<address-model>32:<asmflags>/safeseh
     : usage-requirements
       <context-impl>winfib:<define>BOOST_USE_WINFIB
+      <context-impl>ucontext,<address-sanitizer>on:<define>BOOST_USE_ASAN
+      <context-impl>ucontext,<address-sanitizer>norecover:<define>BOOST_USE_ASAN
       <link>shared:<define>BOOST_CONTEXT_DYN_LINK=1
       <define>BOOST_CONTEXT_NO_LIB=1
       <optimization>speed:<define>BOOST_DISABLE_ASSERTS
