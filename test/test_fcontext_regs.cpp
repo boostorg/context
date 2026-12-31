@@ -1564,7 +1564,8 @@ static BOOST_NOINLINE bool switch_with_large_frame( ctx::fcontext_t & c) {
 static BOOST_NOINLINE bool switch_with_realigned_frame( ctx::fcontext_t & c) {
     std::size_t const n = alloca_size;
     char * p = static_cast< char * >( __builtin_alloca( n) );
-    alignas( 64) char buf[ 64];
+    // GCC 8 ignores alignas( 64) for a local (mips, arm, arm64), but not the attribute
+    char buf[ 64] __attribute__(( aligned( 64) ));
     for ( std::size_t i = 0; i < n; ++i) {
         p[ i] = 'p';
     }
