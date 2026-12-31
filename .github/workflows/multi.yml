@@ -70,6 +70,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 -y install qemu-user-binfmt
 
+      # b2 builds the suite fc, the tests of fcontext_t, only if it is named
       - name: "Building and testing on ${{ matrix.container }} ${{ matrix.platform }}"
         uses: addnab/docker-run-action@v3
         with:
@@ -92,7 +93,7 @@ jobs:
             echo "::endgroup::"
 
             echo "::group::Run tests"
-              ./b2 libs/context/test
+              ./b2 libs/context/test libs/context/test//fc
             echo "::endgroup::"
 
       # b2 also succeeds if it skips all tests because the compiler does not support the library
@@ -148,8 +149,9 @@ jobs:
       - name: Bootstrap
         run: ./bootstrap.sh
 
+      # b2 builds the suite fc, the tests of fcontext_t, only if it is named
       - name: Build and test
-        run: ./b2 libs/context/test toolset=gcc-cross target-os=linux architecture=mips
+        run: ./b2 libs/context/test libs/context/test//fc toolset=gcc-cross target-os=linux architecture=mips
              address-model=${{ matrix.address-model }}
              "testing.launcher=${{ matrix.qemu }} -L /usr/${{ matrix.target }}"
 
@@ -225,8 +227,9 @@ jobs:
       - name: Dump toolset info
         run: b2 libs/config/test//print_config_info toolset=${{ matrix.toolset }} ${{ matrix.options }}
 
+      # b2 builds the suite fc, the tests of fcontext_t, only if it is named
       - name: Build and test
-        run: b2 libs/context/test toolset=${{ matrix.toolset }} ${{ matrix.options }}
+        run: b2 libs/context/test libs/context/test//fc toolset=${{ matrix.toolset }} ${{ matrix.options }}
 
       # b2 also succeeds if it skips all tests because the compiler does not support the library
       - name: Check that tests have passed

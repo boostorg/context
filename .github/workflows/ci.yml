@@ -45,10 +45,11 @@ jobs:
           ./bootstrap.sh
           ./b2 -d0 headers
 
+      # b2 builds the suite fc, the tests of fcontext_t, only if it is named
       - name: Run tests
         run: |
           cd ../boost-root
-          ./b2 -j3 libs/$LIBRARY/test variant=debug,release
+          ./b2 -j3 libs/$LIBRARY/test libs/$LIBRARY/test//fc variant=debug,release
 
       # b2 also succeeds if it skips all tests because the compiler does not support the library
       - name: Check that tests have passed
@@ -99,11 +100,12 @@ jobs:
           & "$bin\clang-cl.exe" --version
           $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      # b2 builds the suite fc, the tests of fcontext_t, only if it is named
       - name: Run tests
         shell: cmd
         run: |
           cd ../boost-root
-          b2 -j3 libs/%LIBRARY%/test toolset=clang-win embed-manifest-via=linker variant=debug,release
+          b2 -j3 libs/%LIBRARY%/test libs/%LIBRARY%/test//fc toolset=clang-win embed-manifest-via=linker variant=debug,release
 
       # b2 also succeeds if it skips all tests because the compiler does not support the library
       - name: Check that tests have passed
