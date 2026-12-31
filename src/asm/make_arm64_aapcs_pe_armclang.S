@@ -65,9 +65,7 @@
 
 .globl	make_fcontext
 .def	make_fcontext;	.scl	2;	.type	32;	.endef
-.seh_proc	make_fcontext
 make_fcontext:
-.seh_endprologue
     // save stack top address to x3
     mov x3, x0
 
@@ -82,8 +80,10 @@ make_fcontext:
     // fiber entry instead of following an uninitialized value off the stack.
     str  xzr, [x0, #0x90]
 
-    // save top address of context_stack as 'base'
-    str  x3, [x0, #0xa0]
+    // save top address of context_stack as 'base', aligned like SP: the unwinder stops
+    // if SP is equal to it
+    add  x4, x0, #0xd0
+    str  x4, [x0, #0xa0]
     // save bottom address of context-stack as 'limit' and 'deallocation stack'
     sub  x3, x3, x1
     stp  x3, x3, [x0, #0xa8]
@@ -103,7 +103,11 @@ make_fcontext:
 
     ret  x30 // return pointer to context-data (x0)
 
+// The trampoline is the outermost frame: it needs unwind information (.xdata and .pdata below) and
+// a null return-address. Otherwise the unwinder takes the return-address from LR, finds the address
+// of finish again and again, and an access violation in the context-function hangs the process.
 trampoline:
+    mov  lr, xzr
     stp  fp, lr, [sp, #-0x10]!
     mov  fp, sp
     blr x19
@@ -113,10 +117,28 @@ finish:
     mov  x0, #0
     // exit application
     bl  _exit
-
-.seh_endproc
+trampoline_end:
 
 .def	_exit;	.scl	2;	.type	32;	.endef  /* standard C library function */
+
+// unwind information of trampoline, written out because GNU as does not know the .seh_ directives
+// for its prolog; make_fcontext() does not change SP and needs none
+.section .xdata,"dr"
+.balign 4
+trampoline_xdata:
+    // function length in instructions, one word of unwind codes, no epilog
+    .long  ((trampoline_end - trampoline) / 4) | (1 << 27)
+    // unwind codes, one for each instruction of the prolog in reverse order
+    .byte  0xe1 // set_fp: mov fp, sp
+    .byte  0x81 // save_fplr_x: stp fp, lr, [sp, #-0x10]!
+    .byte  0xe3 // nop: mov lr, xzr
+    .byte  0xe4 // end
+
+.section .pdata,"dr"
+.balign 4
+    // addresses relative to the image base
+    .rva  trampoline
+    .rva  trampoline_xdata
 
 .section .drectve
 .ascii " -export:\"make_fcontext\""

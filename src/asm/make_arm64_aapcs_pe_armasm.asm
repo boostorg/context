@@ -76,8 +76,10 @@ make_fcontext proc
     ; fiber entry instead of following an uninitialized value off the stack.
     str  xzr, [x0, #0x90]
 
-    ; save top address of context_stack as 'base'
-    str  x3, [x0, #0xa0]
+    ; save top address of context_stack as 'base', aligned like SP: the unwinder stops
+    ; if SP is equal to it
+    add  x4, x0, #0xd0
+    str  x4, [x0, #0xa0]
     ; save bottom address of context-stack as 'limit' and 'deallocation stack'
     sub  x3, x3, x1
     stp  x3, x3, [x0, #0xa8]
@@ -96,8 +98,13 @@ make_fcontext proc
     str  x2, [x0, #0x98]
 
     ret  x30 ; return pointer to context-data (x0)
+    ENDP
 
-trampoline
+; The trampoline is the outermost frame: it needs unwind information (.xdata and .pdata below) and
+; a null return-address. Otherwise the unwinder takes the return-address from LR, finds the address
+; of finish again and again, and an access violation in the context-function hangs the process.
+trampoline proc
+    mov  lr, xzr
     stp  fp, lr, [sp, #-0x10]!
     mov  fp, sp
     blr x19
@@ -107,5 +114,25 @@ finish
     mov  x0, #0
     ; exit application
     bl  _exit
+trampoline_end
     ENDP
+
+    ; unwind information of trampoline; make_fcontext() does not change SP and needs none
+    AREA |.xdata|, DATA, READONLY, ALIGN=2
+trampoline_xdata
+    ; function length in instructions, one word of unwind codes, no epilog
+    DCD  ((trampoline_end - trampoline) / 4) :OR: (1 :SHL: 27)
+    ; unwind codes, one for each instruction of the prolog in reverse order
+    DCB  0xe1 ; set_fp: mov fp, sp
+    DCB  0x81 ; save_fplr_x: stp fp, lr, [sp, #-0x10]!
+    DCB  0xe3 ; nop: mov lr, xzr
+    DCB  0xe4 ; end
+
+    AREA |.pdata|, DATA, READONLY, ALIGN=2
+    ; relocation 2 == IMAGE_REL_ARM64_ADDR32NB, address relative to the image base
+    DCD  trampoline
+    RELOC 2
+    DCD  trampoline_xdata
+    RELOC 2
+
     END
