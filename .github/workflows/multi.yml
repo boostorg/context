@@ -66,6 +66,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 -y install qemu-user-binfmt
 
+      # b2 builds the suite fc, the tests of fcontext_t, only if it is named
       - name: "Building and testing on ${{ matrix.container }} ${{ matrix.platform }}"
         uses: addnab/docker-run-action@v3
         with:
@@ -91,7 +92,7 @@ jobs:
             echo "::endgroup::"
 
             echo "::group::Run tests"
-              ./b2 libs/context/test
+              ./b2 libs/context/test libs/context/test//fc
             echo "::endgroup::"
 
   # mips64el: Debian has no image any more. The cross compiler of ubuntu-24.04 (ubuntu-26.04
@@ -139,8 +140,9 @@ jobs:
       - name: Bootstrap
         run: ./bootstrap.sh
 
+      # b2 builds the suite fc, the tests of fcontext_t, only if it is named
       - name: Build and test
-        run: ./b2 libs/context/test toolset=gcc-cross target-os=linux
+        run: ./b2 libs/context/test libs/context/test//fc toolset=gcc-cross target-os=linux
              "testing.launcher=${{ matrix.qemu }} -L /usr/${{ matrix.target }}"
 
   native:
@@ -208,5 +210,6 @@ jobs:
       - name: Dump toolset info
         run: b2 libs/config/test//print_config_info toolset=${{ matrix.toolset }} ${{ matrix.options }}
 
+      # b2 builds the suite fc, the tests of fcontext_t, only if it is named
       - name: Build and test
-        run: b2 libs/context/test toolset=${{ matrix.toolset }} ${{ matrix.options }}
+        run: b2 libs/context/test libs/context/test//fc toolset=${{ matrix.toolset }} ${{ matrix.options }}

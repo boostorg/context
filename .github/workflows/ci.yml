@@ -45,10 +45,11 @@ jobs:
           ./bootstrap.sh
           ./b2 -d0 headers
 
+      # b2 builds the suite fc, the tests of fcontext_t, only if it is named
       - name: Run tests
         run: |
           cd ../boost-root
-          ./b2 -j3 libs/$LIBRARY/test variant=debug,release
+          ./b2 -j3 libs/$LIBRARY/test libs/$LIBRARY/test//fc variant=debug,release
 
   windows:
     strategy:
@@ -83,8 +84,9 @@ jobs:
           cmd /c bootstrap
           b2 -d0 headers
 
+      # b2 builds the suite fc, the tests of fcontext_t, only if it is named
       - name: Run tests
         shell: cmd
         run: |
           cd ../boost-root
-          b2 -j3 libs/%LIBRARY%/test variant=debug,release
+          b2 -j3 libs/%LIBRARY%/test libs/%LIBRARY%/test//fc variant=debug,release
