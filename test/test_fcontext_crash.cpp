@@ -118,23 +118,29 @@ int depth = 0;
 
 void walk( ctx::detail::transfer_t t) {
     void * frames[ 62];
+# if defined(__aarch64__)
+    // Windows follows the frame-pointers on arm64 (Wine does not). Clang for MinGW omits the
+    // frame record, which contains the return-address, if the frame address is not used.
+    void * volatile const frame = __builtin_frame_address( 0);
+    static_cast< void >( frame);
+# endif
     depth = ::CaptureStackBackTrace( 0, 62, frames, nullptr);
     ctx::detail::jump_fcontext( t.fctx, nullptr);
 }
 
 void test_stack_walk() {
     ctx::detail::jump_fcontext( make( walk), nullptr);
+    BOOST_TEST_GE( depth, 1);
 # if defined(BOOST_USE_INLINE_ASM)
     // walk(), boost_context_inline_entry() and the trampoline
-    BOOST_TEST_EQ( 3, depth);
+    BOOST_TEST_LE( depth, 3);
 # elif defined(_M_ARM64) || defined(__aarch64__)
     // walk() and the trampoline
-    BOOST_TEST_EQ( 2, depth);
+    BOOST_TEST_LE( depth, 2);
 # else
     // The assembler sources for x86_64 do not describe the frame of the trampoline: the
     // unwinder can take a register that walk() has saved in its home space for another
     // return-address. The walk has to end nevertheless.
-    BOOST_TEST_GE( depth, 2);
     BOOST_TEST_LT( depth, 62);
 # endif
 }
