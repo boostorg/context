@@ -21,7 +21,7 @@
 #include <boost/context/detail/fcontext.hpp>
 #include <boost/core/lightweight_test.hpp>
 
-#if defined(__aarch64__) || defined(__arm64__) || \
+#if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64) || \
     ( defined(BOOST_USE_INLINE_ASM) && defined(__x86_64__) && ! defined(__ILP32__) && \
       ( defined(__ELF__) || ( defined(__APPLE__) && defined(__MACH__) ) ) )
 
@@ -31,6 +31,14 @@
 # include <windows.h>
 #else
 # include <sys/mman.h>
+#endif
+
+// frame-pointer of the calling function
+#if defined(_MSC_VER) && ! defined(__clang__)
+# include <intrin.h>
+# define BOOST_CONTEXT_TEST_FRAME_POINTER reinterpret_cast< void * >( __getReg( 29) )
+#else
+# define BOOST_CONTEXT_TEST_FRAME_POINTER __builtin_frame_address( 0)
 #endif
 
 namespace ctx = boost::context::detail;
@@ -60,7 +68,7 @@ static char * map_stack( std::size_t size, std::size_t guard) {
 // The loads are volatile: their results are unused, so an optimizer drops a plain walk.
 static void walk_fiber_fp_chain( ctx::transfer_t t) {
     void * const volatile * fp =
-        static_cast< void * const volatile * >( __builtin_frame_address( 0) );
+        static_cast< void * const volatile * >( BOOST_CONTEXT_TEST_FRAME_POINTER);
     for ( int i = 0; i < 100000 && fp != nullptr; ++i) {
         void * saved_fp = fp[0];   // dereference: faults if fp points into the guard page
         void * saved_lr = fp[1];
