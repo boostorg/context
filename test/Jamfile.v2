@@ -522,6 +522,29 @@ test-suite fc :
 [ run test_fp_terminator.cpp :
     : :
     <conditional>@fcontext-impl
+    ]
+
+# Windows: an access violation in a context ends the program, and a stack walk ends at the
+# entry of the context (a no-op elsewhere)
+[ run test_fcontext_crash.cpp :
+    : :
+    <context-impl>inline-asm
+    $(only-when-inline-asm-is-supported)
+    $(inline-asm-cxx11-requires)
+    : test_fcontext_crash_inline_asm ]
+
+[ run test_fcontext_crash.cpp :
+    : :
+    <context-impl>inline-asm
+    <variant>debug
+    $(only-when-inline-asm-is-supported)
+    $(inline-asm-cxx11-requires)
+    : test_fcontext_crash_inline_asm_debug ]
+
+[ run test_fcontext_crash.cpp :
+    : :
+    <conditional>@fcontext-impl
+    $(inline-asm-cxx11-requires)
     ] ;
 
 explicit minimal ;
