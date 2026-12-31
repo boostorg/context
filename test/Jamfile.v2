@@ -179,6 +179,19 @@ test-suite minimal :
     $(only-when-segmented-stack-is-available)
     : test_fiber_context_overflow_segmented ]
 
+# Windows: an access violation in a fiber ends the program, and the unwinder stops at the
+# entry of the fiber (a no-op elsewhere)
+[ run test_fiber_context_crash.cpp :
+    : :
+    $(only-when-fcontext-is-supported)
+    : test_fiber_context_crash ]
+
+[ run test_fiber_context_crash.cpp :
+    : :
+    <variant>debug
+    $(only-when-fcontext-is-supported)
+    : test_fiber_context_crash_debug ]
+
 # A prepared fiber that another thread resumes first uses the thread_local objects of that
 # thread. In position-independent code their addresses come from a call, which the compiler
 # may place ahead of a switch.
