@@ -82,7 +82,7 @@
 * ---------------------------------------------------------------------------------- *
 * |  0x140  |  0x144  |  0x148   |  0x14c  |  0x150  |  0x154  |  0x158  |  0x15c  | *
 * ---------------------------------------------------------------------------------- *
-* |       FCTX        |        DATA        |                                       | *
+* |       FCTX        |        DATA        |    <alignment>    |null return-address| *
 * ---------------------------------------------------------------------------------- *
 **************************************************************************************/
 
@@ -104,14 +104,15 @@ make_fcontext:
 
     /* reserve space for context-data on context-stack */
     /* on context-function entry: (RSP -0x8) % 16 == 0 */
-    leaq  -0x150(%rax), %rax
+    leaq  -0x160(%rax), %rax
 
     /* third arg of make_fcontext() == address of context-function */
     movq  %r8, 0x100(%rax)
 
-    /* first arg of make_fcontext() == top of context-stack */
-    /* save top address of context stack as 'base' */
-    movq  %rcx, 0xc8(%rax)
+    /* save top address of context stack as 'base', aligned like RSP: the unwinder */
+    /* stops if RSP is equal to it */
+    leaq  0x160(%rax), %r9
+    movq  %r9, 0xc8(%rax)
     /* second arg of make_fcontext() == size of context-stack */
     /* negate stack size for LEA instruction (== subtraction) */
     negq  %rdx
@@ -124,6 +125,9 @@ make_fcontext:
 	/* set fiber-storage to zero */
     xorq  %rcx, %rcx
     movq  %rcx, 0xb0(%rax)
+    /* null frame-pointer (RBP) and null return-address: the trampoline is the outermost frame */
+    movq  %rcx, 0x108(%rax)
+    movq  %rcx, 0x158(%rax)
 
 	/* save MMX control- and status-word */
     stmxcsr  0xa0(%rax)
@@ -137,33 +141,31 @@ make_fcontext:
 
     /* compute abs address of label trampoline */
     leaq  trampoline(%rip), %rcx
-    /* save address of finish as return-address for context-function */
+    /* save address of trampoline as return-address for context-function */
     /* will be entered after jump_fcontext() first time */
     movq  %rcx, 0x118(%rax)
 
-    /* compute abs address of label finish */
-    leaq  finish(%rip), %rcx
-    /* save address of finish as return-address for context-function */
-    /* will be entered after context-function returns */
-    movq  %rcx, 0x108(%rax)
-
     ret /* return pointer to context-data */
+.seh_endproc
 
+/* The trampoline needs unwind information of its own: between RSP and its null return-address */
+/* lie 0x38 bytes, the parameter area of the context-function, transport_t and <alignment>. */
+/* Otherwise the unwinder takes what the parameter area contains for return-addresses and calls */
+/* the exception handlers of the functions they belong to. */
+.def	trampoline;	.scl	3;	.type	32;	.endef
+.seh_proc	trampoline
 trampoline:
-    /* store return address on stack */
-    /* fix stack alignment */
-    pushq %rbp
+    /* make_fcontext() has reserved the frame, the trampoline does not change RSP */
+    .seh_stackalloc	0x38
+.seh_endprologue
+
     /* transport_t as 1.arg of context-function: RAX holds its address after */
     /* jump_fcontext() and after an ontop-function, which returns it in RAX */
     movq  %rax, %rcx
-    /* jump to context-function */
-    jmp *%rbx
+    /* call context-function */
+    call  *%rbx
 
-finish:
-    /* 32byte shadow-space for _exit() */
-    andq  $-32, %rsp
-    /* 32byte shadow-space for _exit() are */
-    /* already reserved by make_fcontext() */
+    /* the 32byte shadow-space for _exit() is already reserved by make_fcontext() */
     /* exit code is zero */
     xorq  %rcx, %rcx
     /* exit application */

@@ -79,7 +79,7 @@
 ;  ----------------------------------------------------------------------------------
 ;  |  0x140  |  0x144  |  0x148   |  0x14c  |  0x150  |  0x154  |  0x158  |  0x15c  |
 ;  ----------------------------------------------------------------------------------
-;  |       FCTX        |        DATA        |                                       |
+;  |       FCTX        |        DATA        |    <alignment>    |null return-address|
 ;  ----------------------------------------------------------------------------------
 
 ; standard C library function
@@ -100,15 +100,16 @@ make_fcontext PROC BOOST_CONTEXT_EXPORT FRAME
 
     ; reserve space for context-data on context-stack
     ; on context-function entry: (RSP -0x8) % 16 == 0
-    sub  rax, 0150h
+    sub  rax, 0160h
 
     ; third arg of make_fcontext() == address of context-function
     ; stored in RBX
     mov  [rax+0100h], r8
 
-    ; first arg of make_fcontext() == top of context-stack
-    ; save top address of context stack as 'base'
-    mov  [rax+0c8h], rcx
+    ; save top address of context stack as 'base', aligned like RSP: the unwinder
+    ; stops if RSP is equal to it
+    lea  r9, [rax+0160h]
+    mov  [rax+0c8h], r9
     ; second arg of make_fcontext() == size of context-stack
     ; negate stack size for LEA instruction (== subtraction)
     neg  rdx
@@ -121,6 +122,9 @@ make_fcontext PROC BOOST_CONTEXT_EXPORT FRAME
 	; set fiber-storage to zero
 	xor  rcx, rcx
     mov  [rax+0b0h], rcx
+    ; null frame-pointer (RBP) and null return-address: the trampoline is the outermost frame
+    mov  [rax+0108h], rcx
+    mov  [rax+0158h], rcx
 
 	; save MMX control- and status-word
     stmxcsr  [rax+0a0h]
@@ -138,29 +142,31 @@ make_fcontext PROC BOOST_CONTEXT_EXPORT FRAME
     ; will be entered after calling jump_fcontext() first time
     mov  [rax+0118h], rcx
 
-    ; compute abs address of label finish
-    lea  rcx, finish
-    ; save address of finish as return-address for context-function in RBP
-    ; will be entered after context-function returns
-    mov  [rax+0108h], rcx
-
     ret ; return pointer to context-data
+make_fcontext ENDP
 
+; The trampoline needs unwind information of its own: between RSP and its null return-address
+; lie 038h bytes, the parameter area of the context-function, transport_t and <alignment>.
+; Otherwise the unwinder takes what the parameter area contains for return-addresses and calls
+; the exception handlers of the functions they belong to.
+; make_fcontext() uses the label: the PROC is PUBLIC (llvm-ml does not know PRIVATE), and the
+; address of a PUBLIC symbol can be a jump thunk without unwind information (/INCREMENTAL).
 trampoline:
-    ; store return address on stack
-    ; fix stack alignment
-    push rbp
+trampoline_fcontext PROC FRAME
+    ; make_fcontext() has reserved the frame, the trampoline does not change RSP
+    .allocstack 038h
+    .endprolog
+
     ; transport_t as 1.arg of context-function: RAX holds its address after
     ; jump_fcontext() and after an ontop-function, which returns it in RAX
     mov rcx, rax
-    ; jump to context-function
-    jmp rbx
+    ; call context-function
+    call rbx
 
-finish:
     ; exit code is zero
     xor  rcx, rcx
     ; exit application
     call  _exit
     hlt
-make_fcontext ENDP
+trampoline_fcontext ENDP
 END
