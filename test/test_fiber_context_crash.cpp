@@ -37,7 +37,8 @@ extern "C" char const boost_context_inline_trampoline[];
 namespace {
 
 [[gnu::noinline]] void access_violation() {
-    int * volatile null = nullptr;
+    // GCC 14 removes the write if only the pointer is volatile
+    int volatile * volatile null = nullptr;
     *null = 1;
 }
 
